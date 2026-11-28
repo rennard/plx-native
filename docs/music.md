@@ -1,7 +1,7 @@
 # Music in this fork: design record
 
-Status on 2026-11-28: **plan only, no code yet.** Branch `music-playback`, cut from upstream
-`main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
+Status on 2026-11-28: **stage 1 (the audio driver) is written; nothing after it is.** Branch
+`music-playback`, cut from upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
 this fork adds it.
 
 Everything under "What upstream has" was read from the source at that commit. Everything under
@@ -82,10 +82,11 @@ pointed at a track before writing the driver.
 
 ## Stages
 
-1. **Audio driver.** `rust-modules/play-uri/src/music.rs`: a Sans-IO machine over `Lifecycle`.
-   Inputs: start (URL), pause, resume, seek, stop, transport replies, tick. Outputs: transport
-   effects, and loaded, playing, paused, position, ended, failed. Host tests against the fake
-   transport. No device needed to land it.
+1. **Audio driver.** `rust-modules/play-uri/src/music.rs`: `AudioDriver`, over the same
+   `Lifecycle` and transport executor as the video driver. `start` (a track token and a URL),
+   `pause`, `resume`, `seek`, `stop`, and `poll`, which returns loaded, playing, paused, position,
+   buffering, ended, failed and released. Host tests against a scripted bus. Nothing composes it
+   yet, so no build plays music.
 2. **App wiring.** A runner that executes the driver's effects on `plx_os::tv::uri::installed()`,
    an `AppFx` to start and control it, an `AppMsg` for what it reports. Stop music before any
    video Start.

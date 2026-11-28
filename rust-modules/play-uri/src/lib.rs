@@ -17,6 +17,7 @@ mod event_text;
 mod uri_trace;
 mod session_io;
 pub mod backend;
+pub mod music;
 #[cfg(feature = "devtriggers")]
 pub mod uriprobe;
 #[cfg(feature = "devtriggers")]
