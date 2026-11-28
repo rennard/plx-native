@@ -1,0 +1,117 @@
+# Music in this fork: design record
+
+Status on 2026-11-28: **plan only, no code yet.** Branch `music-playback`, cut from upstream
+`main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
+this fork adds it.
+
+Everything under "What upstream has" was read from the source at that commit. Everything under
+"Not verified" is device behaviour nobody has measured yet.
+
+## What upstream has
+
+**Library types.** `SecKind` in `rust-modules/data/src/browse/mod.rs` is `Movie | Show`.
+`SecKind::from_wire` returns `None` for `artist`, which keeps a music library out of the strip,
+the Sources panel and the grid. The type's own doc records why: a Music tab shipped once and was
+removed, because an artist opened the movie detail page, which had nothing to play. It says to
+re-add the variant "in the commit that builds its level".
+
+**Two-valued assumptions.** A third `SecKind` is not a one-line change. These files index by
+"movie is 0, show is 1" or list exactly two kinds:
+
+- `data/src/browse/view.rs` (`kind_shelves`, `preferred`, several `[Movie, Show]` arrays)
+- `data/src/browse/mod.rs` (`kind_offers_plays_sort` is an exhaustive match on purpose)
+- `src/app/chrome.rs`, `src/app/bridge.rs`, `src/app/content.rs` (`SecKind` to pill to `HomeTab`)
+- `screens/src/registry.rs` (`HomeTab`), `ui/src/widgets.rs` (`TAB_KEY_MOVIES`, `TAB_KEY_SHOWS`)
+- `screens/src/library/menu.rs`, `screens/src/library/transactions.rs`,
+  `screens/src/settings_library_order.rs`
+- `src/dev/scenarios.rs`
+
+**Item kinds.** `pms::listable` (`data/src/pms.rs`) admits `movie | show | season | episode`, so
+albums and tracks are dropped from hub shelves. Search fetches the `music` kinds and does not
+draw them (`data/src/search.rs`).
+
+**Detail page.** The `Detail` model (`data/src/metadata.rs`) is show-shaped: `is_show` is
+`kind == "show"`, `fetch_seasons` keeps `/children` rows whose kind is `season`, and
+`fetch_episodes` pages a season's `/children`. PMS serves artist, album and track through the
+same `/children` shape as show, season and episode.
+
+**Playback, Standard engine.** The buffer-feed engine cannot play a track today:
+
+- `play-feed/src/ff.rs` treats a part with no video stream as a fault
+  (`DemuxFault::NoVideoStream`), and the rest of the feeder is keyed on the video stream.
+- The bundled FFmpeg has only the `matroska`, `mov` and `mpegts` demuxers
+  (`ci/build-ffmpeg.sh`). It has the `mp3`, `flac`, `aac`, `alac`, `opus` and `vorbis` decoders,
+  but no demuxer for a bare `.mp3`, `.flac` or `.ogg` file.
+- Nothing in the app opens an SDL audio device.
+
+**Playback, URI transport.** `plx_os::tv::uri::UriMedia` is a small addressed transport to
+`com.webos.media`: `open`, `call`, `poll`, `close`. `plx_play_uri::uri_protocol` already builds
+the calls (`build_load`, `UriCall::{Play, Pause, Seek, Unload, Subscribe}`) and decodes the
+service's events (`parse_event`: `loadCompleted`, `playing`, `paused`, `currentTime`,
+`endOfStream`, `error`). `plx_play_uri::uri_lifecycle::Lifecycle` owns registration and request
+correlation. The product driver on top, `UriBackend`, is bound to a video display path (ACB or
+the exported window, the picture gate) and is offered a source only for a viewer who opted in.
+
+## Engine decision
+
+Play music through `com.webos.media`, with a **separate audio driver** beside `UriBackend` in
+`plx_play_uri`, and keep it out of the video route planner.
+
+| Option | Why not, or why |
+|---|---|
+| Audio-only through the Standard (feed) engine | Needs an audio-only Starfish Load, a feeder with no video clock, and new FFmpeg demuxers. All of it is device behaviour in the most delicate code in the tree. |
+| Tracks through the route planner to `UriBackend` | Reuses the HUD, queue and timeline, but `route/decision.rs` and `route/plan.rs` assume a video facet throughout, and `UriBackend` presents only once a picture is shown. |
+| **Separate audio driver over `UriMedia`** | Additive. The transport, the call builders, the event decoder and the registration machine already exist. The television's own pipeline demuxes and decodes, so no FFmpeg change. A fork that adds files merges upstream more easily than one that edits the planner. |
+
+The transport has one session slot (`SessionSlot`). Music and the video URI engine therefore
+cannot both hold it: starting a video stops music first.
+
+### Not verified
+
+1. Whether `com.webos.media/load` plays an audio-only URL **with no `windowId`** on webOS 5 and
+   newer. A video Load without one fails there with error 104 (`docs/uri-mode.md`). Audio may not
+   build that part of the pipeline at all; nobody has tried.
+2. Whether a Developer Mode install (not rooted) may register with `com.webos.media`.
+3. Which containers and codecs each firmware's pipeline plays from a URL. The fallback for
+   anything it refuses is PMS's universal music transcode to MP3.
+4. Whether the television keeps playing audio while the app draws other pages.
+
+Point 1 decides the whole approach, so it is the first thing to test on a set. The developer
+probe (`plxnative-uriprobe`) already drives a URL through this transport; check whether it can be
+pointed at a track before writing the driver.
+
+## Stages
+
+1. **Audio driver.** `rust-modules/play-uri/src/music.rs`: a Sans-IO machine over `Lifecycle`.
+   Inputs: start (URL), pause, resume, seek, stop, transport replies, tick. Outputs: transport
+   effects, and loaded, playing, paused, position, ended, failed. Host tests against the fake
+   transport. No device needed to land it.
+2. **App wiring.** A runner that executes the driver's effects on `plx_os::tv::uri::installed()`,
+   an `AppFx` to start and control it, an `AppMsg` for what it reports. Stop music before any
+   video Start.
+3. **Reach.** `SecKind::Artist` and a Music pill (the files listed above). `pms::listable` admits
+   `artist | album | track`. The first artist page rides the show path: artist as show, album as
+   season, track as episode. Play on a track goes to the audio driver with the album as its queue.
+4. **Now Playing.** A screen with the album art, title, artist, a scrubber and transport keys.
+   Auto-advance on `endOfStream`. Report progress to PMS so plays are scrobbled.
+5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
+   background while browsing.
+
+Stages 1 and 2 answer whether a track plays at all. Stage 3 is what makes it reachable, and per
+upstream's own lesson the Music pill must not land before something below it can play.
+
+## Verification
+
+- The cloud session this plan was written in could not compile: the pinned toolchain
+  (`rust-modules/rust-toolchain.toml`) and the crates were not installed and package installs
+  were blocked. Code lands through the fork's CI (`.github/workflows/ci.yml` runs on pull
+  requests, on GitHub-hosted runners) or a local `make check`.
+- Host tests can prove the driver's logic. They cannot prove any of the four points above.
+  Those need a television.
+
+## Keeping the fork mergeable
+
+- Prefer new modules to edits in upstream's large files.
+- Keep `main` identical to upstream `main`; do the work on branches.
+- The licence is GPL-3.0-or-later (`LICENSING.md`). Read `TRADEMARKS.md` before publishing a
+  build under the PlxNative name; that has not been checked for this plan.
