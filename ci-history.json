@@ -1,0 +1,9 @@
+{"updated":"2026-11-28T23:34:34Z",
+"ci":[
+{"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}}
+],
+"sim":[],
+"nightly":[],
+"cancelled":{},
+"daily":[],
+"flaky":[]}
