@@ -294,5 +294,10 @@
   "browse.detail.minutes_left": "Noch {minutes} Min.",
   "browse.server_security.notice": "Plex-Server {name} benötigt ein Sicherheitsupdate.",
   "browse.kind.music": "Musik",
-  "browse.library.no_artists": "Keine Interpreten in {library}"
+  "browse.library.no_artists": "Keine Interpreten in {library}",
+  "browse.music.now_playing": "Aktuelle Wiedergabe",
+  "browse.music.pause": "Pause",
+  "browse.music.next": "Nächster Titel",
+  "browse.music.previous": "Vorheriger Titel",
+  "browse.music.stop": "Stopp"
 }

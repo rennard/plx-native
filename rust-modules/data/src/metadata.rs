@@ -63,6 +63,10 @@ impl<'a> MetadataView<'a> {
     pub fn now_playing(&self) -> Option<&'a NowPlaying> {
         self.state.now.as_ref()
     }
+    /// The track the music engine holds, while it holds one ([`MusicNow`]).
+    pub fn music(&self) -> Option<&'a MusicNow> {
+        self.state.music.as_ref()
+    }
     pub fn playing(&self) -> Option<&'a PlayingItem> {
         self.state.playing.as_ref()
     }
@@ -248,6 +252,9 @@ pub struct MetadataState {
     /// [`DetailSlot`], never as a flag.
     detail_failure: Option<DetailFailure>,
     now: Option<NowPlaying>,
+    /// The music engine's track ([`MetadataCmd::SetMusic`]); nothing to do with `now`, which is the
+    /// video player's.
+    music: Option<MusicNow>,
     playing: Option<PlayingItem>,
     /// Segments the user has already skipped in THIS playback — see the retired `SKIPPED` static's
     /// doc.
@@ -2413,6 +2420,18 @@ pub struct NowPlaying {
 }
 fn set_now_playing(state: &mut MetadataState, np: Option<NowPlaying>) {
     state.now = np;
+}
+/// The track the app's music engine is playing (`docs/music.md`), as the Now Playing sheet reads
+/// it. The position is deliberately absent: a store change relayouts a mounted Detail page, so a
+/// value that moved every second would relayout the album page under the sheet every second.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MusicNow {
+    pub title: String,
+    pub paused: bool,
+    /// The track's place in the queue, from 1, and the queue's length.
+    pub at: u32,
+    pub of: u32,
+    pub dur_ms: i64,
 }
 /// Refresh `now_playing` from `current()` — call after a leaf `load_detail` (Continue-Watching /
 /// off-catalog play, where `current()` becomes the played leaf). A show/season load leaves it None.
@@ -4770,6 +4789,11 @@ pub fn run_with_keys(state: &mut MetadataState, adapter: &std::sync::Arc<Metadat
         MetadataCmd::SetNowPlaying(np) => {
             set_now_playing(state, np);
             true
+        }
+        MetadataCmd::SetMusic(now) => {
+            let changed = state.music != now;
+            state.music = now;
+            changed
         }
         MetadataCmd::ApplyView { at, edit } => match edit {
             crate::viewstate::ViewEdit::Watched(on) => set_watched_local(state, &at, on),

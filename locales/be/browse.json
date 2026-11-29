@@ -318,5 +318,10 @@
   "browse.detail.minutes_left": "Засталося {minutes} хв",
   "browse.server_security.notice": "Абнавіце сервер Plex «{name}»: патрэбнае выпраўленне бяспекі.",
   "browse.kind.music": "Музыка",
-  "browse.library.no_artists": "У бібліятэцы {library} няма выканаўцаў"
+  "browse.library.no_artists": "У бібліятэцы {library} няма выканаўцаў",
+  "browse.music.now_playing": "Зараз іграе",
+  "browse.music.pause": "Паўза",
+  "browse.music.next": "Наступны трэк",
+  "browse.music.previous": "Папярэдні трэк",
+  "browse.music.stop": "Спыніць"
 }

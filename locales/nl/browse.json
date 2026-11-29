@@ -294,5 +294,10 @@
   "browse.detail.minutes_left": "Nog {minutes} min",
   "browse.server_security.notice": "Werk Plex-server {name} bij voor de beveiliging.",
   "browse.kind.music": "Muziek",
-  "browse.library.no_artists": "Geen artiesten in {library}"
+  "browse.library.no_artists": "Geen artiesten in {library}",
+  "browse.music.now_playing": "Speelt nu",
+  "browse.music.pause": "Pauze",
+  "browse.music.next": "Volgend nummer",
+  "browse.music.previous": "Vorig nummer",
+  "browse.music.stop": "Stoppen"
 }

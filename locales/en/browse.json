@@ -2383,5 +2383,25 @@
       "library": "str"
     },
     "description": "Empty read-out for a music library that lists no artists; {library} is the library title"
+  },
+  "browse.music.now_playing": {
+    "value": "Now Playing",
+    "description": "Heading of the Now Playing sheet shown while a music track plays"
+  },
+  "browse.music.pause": {
+    "value": "Pause",
+    "description": "Now Playing sheet row that pauses the playing music track"
+  },
+  "browse.music.next": {
+    "value": "Next track",
+    "description": "Now Playing sheet row that skips to the next track of the queue"
+  },
+  "browse.music.previous": {
+    "value": "Previous track",
+    "description": "Now Playing sheet row that goes back to the previous track of the queue"
+  },
+  "browse.music.stop": {
+    "value": "Stop",
+    "description": "Now Playing sheet row that stops the music and clears the queue"
   }
 }

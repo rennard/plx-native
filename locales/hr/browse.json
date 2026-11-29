@@ -306,5 +306,10 @@
   "browse.livetv.filter_later_today": "Kasnije danas",
   "browse.livetv.browse_empty": "Ništa ne odgovara ovom filtru",
   "browse.kind.music": "Glazba",
-  "browse.library.no_artists": "Nema izvođača u biblioteci {library}"
+  "browse.library.no_artists": "Nema izvođača u biblioteci {library}",
+  "browse.music.now_playing": "Trenutno svira",
+  "browse.music.pause": "Pauza",
+  "browse.music.next": "Sljedeća pjesma",
+  "browse.music.previous": "Prethodna pjesma",
+  "browse.music.stop": "Zaustavi"
 }

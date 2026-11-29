@@ -306,5 +306,10 @@
   "browse.detail.minutes_left": "{minutes} min restantes",
   "browse.server_security.notice": "Mettez à jour le serveur Plex {name} pour votre sécurité.",
   "browse.kind.music": "Musique",
-  "browse.library.no_artists": "Aucun artiste dans {library}"
+  "browse.library.no_artists": "Aucun artiste dans {library}",
+  "browse.music.now_playing": "Lecture en cours",
+  "browse.music.pause": "Pause",
+  "browse.music.next": "Piste suivante",
+  "browse.music.previous": "Piste précédente",
+  "browse.music.stop": "Arrêter"
 }

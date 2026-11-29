@@ -53,6 +53,7 @@ pub(crate) fn content_command_label(request: &ContentReq) -> &'static str {
         ContentReq::PreviewStart { .. } => "content:PreviewStart", ContentReq::PreviewStop => "content:PreviewStop",
         ContentReq::PreviewTransport(_) => "content:PreviewTransport", ContentReq::PreviewSeek(_) => "content:PreviewSeek",
         ContentReq::Panel(_) => "content:Panel", ContentReq::ItemMenu => "content:ItemMenu",
+        ContentReq::Music(_) => "content:Music",
         ContentReq::CommitPreplayPick { .. } => "content:CommitPreplayPick",
     }
 }
@@ -583,7 +584,10 @@ mod held_feature_tests {
 pub(crate) fn content_requests(app: &mut App, fr: &mut Frame) {
     halt_preview_off_its_page(app);
     drain_held_feature(app);
-    super::music::pump();
+    {
+        let mut bridge = app.runtime.bridge(&mut app.bridge);
+        super::music::pump(bridge.metadata_mut());
+    }
     let bridge = app.runtime.bridge(&mut app.bridge);
     fr.ctrl = plx_appkit::player_hud::slot_with_preferences(&app.player.session,
         bridge.metadata_view(), bridge.marker_preferences());
@@ -699,11 +703,24 @@ fn content_command(app: &mut ScreenCommandApp<'_, '_>, source: MachineId, reques
                 halt_screen_preview(app);
                 content_back(&mut app.pages, source, entry, ret);
             }
+            // A transport row of the Now Playing sheet. What it changed reaches the sheet through
+            // the store, from the engine's next pump.
+            ContentReq::Music(cmd) => super::music::command(cmd),
             ContentReq::Play { play, resume_ns } => {
                 // A music track never enters the video player: the audio driver plays it and the
                 // page stays where it is (`docs/music.md`, stage 2).
                 if let Some(track) = super::music::track_request(app.bridge.metadata_mut(), &play) {
-                    super::music::toggle(track);
+                    // The sheet reads the store, so the track is published before it mounts. A
+                    // request nothing could be started from opens no sheet.
+                    if super::music::play(track, app.bridge.metadata_mut()) {
+                        halt_screen_preview(app);
+                        bridge::open_content_panel(
+                            &mut app.pages,
+                            instance,
+                            None,
+                            plx_screens::registry::ContentPanel::NowPlaying,
+                        );
+                    }
                     return AppCommandOutcome::Completed;
                 }
                 // The media service has one registration: a video start ends the music first.
