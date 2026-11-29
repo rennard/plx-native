@@ -1,7 +1,8 @@
 # Music in this fork: design record
 
-Status on 2026-11-29: **stages 1 and 2 are written, and a first, plain reach from stage 3.** A
-build can start a track; nothing has been tried on a television. Branch `music-playback`, cut from
+Status on 2026-11-29: **stages 1 to 3 are written, with the queue and the remote's transport keys
+from stage 4. The Now Playing screen is not.** A build can start a track from the Music tab;
+nothing has been tried on a television. Branch `music-playback`, cut from
 upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
 this fork adds it.
 
@@ -103,11 +104,24 @@ pointed at a track before writing the driver.
    Known gaps: only the original file's URL is tried (no transcode fallback), a card's hold-menu
    Play opens the page instead of playing, and music does not stop for a Live TV tune or a
    held trailer start.
-3. **Reach.** `SecKind::Artist` and a Music pill (the files listed above). `pms::listable` admits
-   `artist | album | track`. The first artist page rides the show path: artist as show, album as
-   season, track as episode. Play on a track goes to the audio driver with the album as its queue.
-4. **Now Playing.** A screen with the album art, title, artist, a scrubber and transport keys.
-   Auto-advance on `endOfStream`. Report progress to PMS so plays are scrobbled.
+3. **Reach.** Written. `SecKind::Artist` is a library type again: a music library gets a pill
+   after TV Shows (`TAB_KEY_MUSIC`, `HomeTab::Music`), its grid lists artists (`type=8`), and an
+   artist opens the show-shaped page above. The per-type tables in `browse/view.rs` are indexed
+   by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family,
+   shows no sort value and counts as "items".
+4. **Now Playing.** Partly written.
+   - The queue (`app/music.rs`): Play on a track queues every track its album or artist page has
+     loaded and starts at the pressed one; a track that ends is followed by the next; a failed
+     one ends the queue.
+   - The remote: while a track is held and no video player is mounted, PAUSE, PLAY, PLAY/PAUSE
+     and STOP act on it, and REWIND / FAST-FORWARD move to the previous / next track.
+   - **Not written: the screen** (album art, title, artist, a scrubber), and reporting progress
+     to PMS so plays are scrobbled. A new surface is declared in about fifteen places
+     (`screens/src/registry.rs`: the `AppArg` variant, `ARG_SHAPE`, the canon tag, `ScreenId`,
+     the mount arm, the sample arguments, the conformance coverage; `app/recorder.rs`'s pinned
+     state fingerprint; `tests/manifest.json`; a scenario), and it needs a way to read the
+     engine's state, which today lives in an app-side `thread_local`. The smallest shape is a
+     `plx_ui::menu` sheet modelled on `screens/src/alt_sources.rs`.
 5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
    background while browsing.
 
