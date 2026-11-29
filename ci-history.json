@@ -1,6 +1,7 @@
-{"updated":"2026-11-29T00:09:55Z",
+{"updated":"2026-11-29T00:11:43Z",
 "ci":[
-{"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}}
+{"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}},
+{"id":46204598143,"at":"2026-11-29T00:04:12Z","sha":"d33324759","title":"music: play a track from its album or artist page","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":6,"host harness tests":220,"armv7 cross-build and artifact assertions":423,"host python/shell/C gates":239,"host unit tests (hostsim)":276,"host unit tests (default features)":312,"host lint + type-checks":279,"host checks (NOT a device gate)":3,"cross-build (armv7) + artifact assertions":4}}
 ],
 "sim":[
 {"id":46201556119,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"Windows launcher syntax":19,"macOS simulator build + launch":555,"macOS tests against bundled FFmpeg and ASS":388,"Linux simulator build + launch":483}},
