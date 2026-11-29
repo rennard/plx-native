@@ -1,27 +1,34 @@
-//! Music for the app: the play request that names a track, the one audio driver it reaches, and
-//! that driver's per-frame pump. `docs/music.md`, stage 2.
+//! Music for the app: the play request that names a track, the queue it starts, the one audio
+//! driver that plays it, and that driver's per-frame pump. `docs/music.md`, stages 2 and 4.
 //!
 //! A track is recognised from the Detail the page is showing, never from the play intent alone:
 //! an intent carries no item type, and an episode whose streams have not landed yet has an empty
 //! video codec just as a track does.
 //!
-//! One track plays at a time and nothing draws it yet: Play on a track starts it, Play on the
-//! track that is playing stops it, Play on another replaces it, and a video start stops it. The
-//! event log's `music:` lines are the only read-out.
+//! **The queue.** Play on a track of an album or artist page queues every track that page has
+//! loaded, in the page's order, and starts at the pressed one; a track's own page queues that one
+//! track. A track that plays to its end is followed by the next. Play on the track that is playing
+//! stops the queue, Play on another replaces it, and a video start stops it.
 //!
 //! **Not measured on a television.** Whether the media service plays an audio-only URL at all is
 //! what this wiring exists to find out.
 
 use plx_screens::registry::PlayIntent;
 
-/// A track the page asked to play. The locator carries the Plex token: it is handed to the driver
-/// and never logged.
-pub(super) struct TrackRequest {
+/// One queued track. The locator carries the Plex token: it is handed to the driver and never
+/// logged.
+pub(super) struct Track {
     rk: String,
     url: String,
 }
 
-/// The track `play` names, when the page it came from is a track's own page or the album or
+/// The queue a page asked to play, and where in it to start.
+pub(super) struct TrackRequest {
+    tracks: Vec<Track>,
+    start: usize,
+}
+
+/// The queue `play` asks for, when the page it came from is a track's own page or the album or
 /// artist page that lists it. `None` for everything the video player plays.
 pub(super) fn track_request(
     meta: &plx_data::stores::metadata::MetadataStore,
@@ -33,44 +40,52 @@ pub(super) fn track_request(
         PlayIntent::Live { .. } => return None,
     };
     let detail = meta.view().current()?.clone();
-    let part = match detail.kind.as_str() {
-        "track" if detail.rk == rk => detail.part.clone(),
+    let client = plx_plex::plex::client_for(detail.sid);
+    // A track with no part, or on a server with no client, is still a track: it must not fall
+    // through to the video route. Its empty locator is refused by the driver and the queue moves on.
+    let track = |rk: &str, part: &str| Track {
+        rk: rk.to_owned(),
+        url: match client {
+            Some(client) if !part.is_empty() => {
+                client.direct_play_url(part, &format!("music-{rk}")).to_url()
+            }
+            _ => String::new(),
+        },
+    };
+    let tracks: Vec<Track> = match detail.kind.as_str() {
+        "track" if detail.rk == rk => vec![track(&detail.rk, &detail.part)],
         "album" | "artist" => {
-            let track = detail.episodes.position(rk).and_then(|i| detail.episodes.get(i))?;
-            track.part.clone()
+            detail.episodes.iter_loaded().map(|(_, row)| track(&row.rk, &row.part)).collect()
         }
         _ => return None,
     };
-    // A track with no part, or on a server with no client, is still a track: it must not fall
-    // through to the video route. The empty locator is refused by the driver and logged there.
-    let url = match plx_plex::plex::client_for(detail.sid) {
-        Some(client) if !part.is_empty() => {
-            client.direct_play_url(&part, &format!("music-{rk}")).to_url()
-        }
-        _ => String::new(),
-    };
-    Some(TrackRequest { rk: rk.to_owned(), url })
+    let start = tracks.iter().position(|queued| queued.rk == rk)?;
+    Some(TrackRequest { tracks, start })
 }
 
-/// Start `request`, or stop it when it is the track already playing.
+/// Start `request`'s queue, or stop the queue when its pressed track is the one already playing.
 pub(super) fn toggle(request: TrackRequest) {
     #[cfg(feature = "play-uri")]
     engine::toggle(request);
     #[cfg(not(feature = "play-uri"))]
-    plx_base::eventlog::log(&format!(
-        "music: rk={} not played: this build has no URI engine ({} byte locator dropped)",
-        request.rk,
-        request.url.len()
-    ));
+    {
+        let pressed = request.tracks.get(request.start);
+        plx_base::eventlog::log(&format!(
+            "music: rk={} not played: this build has no URI engine ({} byte locator dropped)",
+            pressed.map_or("", |track| track.rk.as_str()),
+            pressed.map_or(0, |track| track.url.len())
+        ));
+    }
 }
 
-/// Stop whatever is playing. A video start calls this: the media service has one registration.
+/// Stop whatever is playing and forget the queue. A video start calls this: the media service has
+/// one registration.
 pub(super) fn stop() {
     #[cfg(feature = "play-uri")]
     engine::stop();
 }
 
-/// Once per frame: drain the driver's notices.
+/// Once per frame: drain the driver's notices and move the queue on.
 pub(super) fn pump() {
     #[cfg(feature = "play-uri")]
     engine::pump();
@@ -78,9 +93,9 @@ pub(super) fn pump() {
 
 #[cfg(feature = "play-uri")]
 mod engine {
-    use super::TrackRequest;
+    use super::{Track, TrackRequest};
     use plx_play_uri::backend::MonotonicClock;
-    use plx_play_uri::music::{AudioDriver, Config, Notice, State, TrackToken};
+    use plx_play_uri::music::{AudioDriver, Config, Fault, Notice, State, TrackToken};
 
     /// The player's IO-boundary monotonic clock behind the driver's trait, as the video URI driver
     /// takes it (the `wall` gate keeps raw clock reads out of `app/`).
@@ -94,10 +109,13 @@ mod engine {
     struct Engine {
         driver: AudioDriver,
         serial: u64,
-        /// The rating key of the track the driver holds.
-        current: Option<String>,
-        /// The track to start once the held one's release is confirmed.
-        queued: Option<TrackRequest>,
+        queue: Vec<Track>,
+        /// The queue position the driver holds, while it holds one.
+        at: Option<usize>,
+        /// The held track played to its end: its release starts the next.
+        ended: bool,
+        /// The queue to start once the held track's release is confirmed.
+        replacement: Option<TrackRequest>,
     }
 
     thread_local! {
@@ -116,40 +134,73 @@ mod engine {
                 release_allowance_ms: 10_000,
             }),
             serial: 0,
-            current: None,
-            queued: None,
+            queue: Vec::new(),
+            at: None,
+            ended: false,
+            replacement: None,
         }
     }
 
     impl Engine {
-        fn start(&mut self, request: TrackRequest) {
-            self.serial += 1;
-            match self.driver.start(TrackToken::new(self.serial), &request.url) {
-                Ok(()) => {
-                    plx_base::eventlog::log(&format!("music: rk={} requested", request.rk));
-                    self.current = Some(request.rk);
-                }
-                Err(fault) => {
-                    plx_base::eventlog::log(&format!(
-                        "music: rk={} not started ({fault:?})",
-                        request.rk
-                    ));
+        /// Start the first track at or after `from` that the driver accepts. A track it refuses
+        /// (no locator) is skipped; a busy driver ends the walk, and the queue with it.
+        fn start_from(&mut self, from: usize) {
+            self.at = None;
+            self.ended = false;
+            for at in from..self.queue.len() {
+                self.serial += 1;
+                let track = &self.queue[at];
+                match self.driver.start(TrackToken::new(self.serial), &track.url) {
+                    Ok(()) => {
+                        plx_base::eventlog::log(&format!(
+                            "music: rk={} requested ({} of {})",
+                            track.rk,
+                            at + 1,
+                            self.queue.len()
+                        ));
+                        self.at = Some(at);
+                        return;
+                    }
+                    Err(Fault::Busy) => {
+                        plx_base::eventlog::log(&format!(
+                            "music: rk={} not started: the driver still holds a track",
+                            track.rk
+                        ));
+                        break;
+                    }
+                    Err(fault) => {
+                        plx_base::eventlog::log(&format!(
+                            "music: rk={} skipped ({fault:?})",
+                            track.rk
+                        ));
+                    }
                 }
             }
+            self.queue.clear();
+        }
+
+        fn load(&mut self, request: TrackRequest) {
+            self.queue = request.tracks;
+            self.start_from(request.start);
         }
 
         fn toggle(&mut self, request: TrackRequest) {
             if self.driver.state() == State::Idle {
-                self.start(request);
-            } else if self.current.as_deref() == Some(request.rk.as_str()) && self.queued.is_none() {
-                plx_base::eventlog::log(&format!("music: rk={} stopped from its page", request.rk));
-                self.driver.stop();
+                self.load(request);
+                return;
+            }
+            let pressed = request.tracks.get(request.start).map(|track| track.rk.as_str());
+            let held = self.at.and_then(|at| self.queue.get(at)).map(|track| track.rk.as_str());
+            if pressed == held && self.replacement.is_none() {
+                plx_base::eventlog::log("music: stopped from the playing track's page");
+                self.queue.clear();
             } else {
                 // The driver holds its track until the release is confirmed: the pump starts this
-                // one then.
-                self.driver.stop();
-                self.queued = Some(request);
+                // queue then.
+                self.replacement = Some(request);
             }
+            self.ended = false;
+            self.driver.stop();
         }
 
         fn pump(&mut self) {
@@ -157,16 +208,26 @@ mod engine {
                 match notice {
                     // One line a second would drown the log: the position is not recorded.
                     Notice::Position { .. } => {}
-                    Notice::Released { .. } => {
-                        self.current = None;
-                        plx_base::eventlog::log("music: released");
+                    Notice::Ended { .. } => {
+                        self.ended = true;
+                        plx_base::eventlog::log("music: track ended");
                     }
+                    Notice::Released { .. } => plx_base::eventlog::log("music: released"),
                     other => plx_base::eventlog::log(&format!("music: {other:?}")),
                 }
             }
-            if self.driver.state() == State::Idle {
-                if let Some(next) = self.queued.take() {
-                    self.start(next);
+            if self.driver.state() != State::Idle {
+                return;
+            }
+            if let Some(next) = self.replacement.take() {
+                self.load(next);
+            } else if let Some(at) = self.at.take() {
+                // Only a track that played to its end is followed: a failed one ends the queue,
+                // so a fault every track would meet is not walked through the whole album.
+                if self.ended {
+                    self.start_from(at + 1);
+                } else {
+                    self.queue.clear();
                 }
             }
         }
@@ -179,7 +240,9 @@ mod engine {
     pub(super) fn stop() {
         ENGINE.with(|slot| {
             if let Some(engine) = slot.borrow_mut().as_mut() {
-                engine.queued = None;
+                engine.replacement = None;
+                engine.queue.clear();
+                engine.ended = false;
                 if engine.driver.state() != State::Idle {
                     plx_base::eventlog::log("music: stopped for a video start");
                     engine.driver.stop();
