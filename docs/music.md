@@ -1,8 +1,8 @@
 # Music in this fork: design record
 
-Status on 2026-11-29: **stages 1 to 3 are written, with the queue and the remote's transport keys
-from stage 4. The Now Playing screen is not.** A build can start a track from the Music tab;
-nothing has been tried on a television. Branch `music-playback`, cut from
+Status on 2026-11-29: **stages 1 to 4 are written, except reporting plays to the server.** A build
+can start a track from the Music tab and shows a Now Playing sheet; nothing has been tried on a
+television or seen in the simulator. Branch `music-playback`, cut from
 upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
 this fork adds it.
 
@@ -109,19 +109,27 @@ pointed at a track before writing the driver.
    artist opens the show-shaped page above. The per-type tables in `browse/view.rs` are indexed
    by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family,
    shows no sort value and counts as "items".
-4. **Now Playing.** Partly written.
+4. **Now Playing.** Written, except scrobbling.
    - The queue (`app/music.rs`): Play on a track queues every track its album or artist page has
      loaded and starts at the pressed one; a track that ends is followed by the next; a failed
      one ends the queue.
    - The remote: while a track is held and no video player is mounted, PAUSE, PLAY, PLAY/PAUSE
      and STOP act on it, and REWIND / FAST-FORWARD move to the previous / next track.
-   - **Not written: the screen** (album art, title, artist, a scrubber), and reporting progress
-     to PMS so plays are scrobbled. A new surface is declared in about fifteen places
-     (`screens/src/registry.rs`: the `AppArg` variant, `ARG_SHAPE`, the canon tag, `ScreenId`,
-     the mount arm, the sample arguments, the conformance coverage; `app/recorder.rs`'s pinned
-     state fingerprint; `tests/manifest.json`; a scenario), and it needs a way to read the
-     engine's state, which today lives in an app-side `thread_local`. The smallest shape is a
-     `plx_ui::menu` sheet modelled on `screens/src/alt_sources.rs`.
+   - The sheet (`screens/src/now_playing.rs`, `AppArg::NowPlaying`): presented when a track is
+     asked for, over the page that asked. The track's title and length, then Pause or Resume,
+     Next track, Previous track and Stop. It is a host of the shared `plx_ui::menu::Menu`,
+     modelled on `alt_sources.rs`. The engine publishes what it holds to the Metadata store
+     (`MetadataCmd::SetMusic`, `MusicNow`) whenever that changes, the sheet reads it there, and
+     its rows come back as `ContentReq::Music`. Pressing the playing track again brings the
+     sheet back.
+   - It shows no elapsed time. A store change relayouts the Detail page under the sheet, so a
+     position published every second would relayout the album page every second.
+   - **Fork debt: the shape inventory.** `AppArg::NowPlaying` is not in `ARG_SHAPE` and the sheet
+     has no entry in `SCREEN_SHAPES`. Adding either moves `SCREEN_SHAPES_PIN`, and the replay
+     fixtures under `tests/fixtures/replay/` would have to be re-recorded in the simulator. No
+     recording holds this surface (canon tag 18 and `ScreenId` 35 are allocated forward), so the
+     existing fixtures stay valid. Add both and re-record when a simulator is at hand.
+   - **Not written:** reporting progress to PMS, so plays are not scrobbled.
 5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
    background while browsing.
 
