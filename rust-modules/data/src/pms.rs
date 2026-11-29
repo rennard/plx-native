@@ -60,7 +60,9 @@ pub const KIND_EPISODE: c_int = 3;
 pub const KIND_COLLECTION: c_int = 4;
 
 pub fn listable(type_str: &str) -> bool {
-    matches!(type_str, "movie" | "show" | "season" | "episode")
+    // The music kinds are this fork's (`docs/music.md`): an album or artist opens the show-shaped
+    // page with its tracks, and a track plays through the audio driver.
+    matches!(type_str, "movie" | "show" | "season" | "episode" | "artist" | "album" | "track")
 }
 
 /// Items asked of each hub endpoint, per source. `/hubs?count=` is items-per-hub, so this bounds

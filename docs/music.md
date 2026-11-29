@@ -1,7 +1,8 @@
 # Music in this fork: design record
 
-Status on 2026-11-28: **stage 1 (the audio driver) is written; nothing after it is.** Branch
-`music-playback`, cut from upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
+Status on 2026-11-29: **stages 1 and 2 are written, and a first, plain reach from stage 3.** A
+build can start a track; nothing has been tried on a television. Branch `music-playback`, cut from
+upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
 this fork adds it.
 
 Everything under "What upstream has" was read from the source at that commit. Everything under
@@ -87,9 +88,21 @@ pointed at a track before writing the driver.
    `pause`, `resume`, `seek`, `stop`, and `poll`, which returns loaded, playing, paused, position,
    buffering, ended, failed and released. Host tests against a scripted bus. Nothing composes it
    yet, so no build plays music.
-2. **App wiring.** A runner that executes the driver's effects on `plx_os::tv::uri::installed()`,
-   an `AppFx` to start and control it, an `AppMsg` for what it reports. Stop music before any
-   video Start.
+2. **App wiring.** `rust-modules/src/app/music.rs` holds the one `AudioDriver` (made on the first
+   track, over `plx_os::tv::uri::installed()`) and pumps it once a frame from
+   `content::content_requests`. `ContentReq::Play` asks `music::track_request` first: a play
+   that names a track on a track, album or artist page goes to the driver and the page stays;
+   any other play stops the music. Play on the playing track stops it. Nothing draws it: the
+   event log's `music:` lines are the read-out.
+
+   The reach it ships with, ahead of stage 3: `pms::listable` admits `artist | album | track`, so
+   the music hubs PMS already sends reach Home's shelves, and the Detail fetch gives an artist
+   and an album the show's shape (an artist's albums are its seasons, numbered by position; an
+   album is its own one season; tracks are the episodes). The page still words itself as a show.
+
+   Known gaps: only the original file's URL is tried (no transcode fallback), a card's hold-menu
+   Play opens the page instead of playing, and music does not stop for a Live TV tune or a
+   held trailer start.
 3. **Reach.** `SecKind::Artist` and a Music pill (the files listed above). `pms::listable` admits
    `artist | album | track`. The first artist page rides the show path: artist as show, album as
    season, track as episode. Play on a track goes to the audio driver with the album as its queue.

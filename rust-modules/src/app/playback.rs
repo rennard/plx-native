@@ -601,6 +601,11 @@ fn tune_live_channel(
 /// Legacy card launches resolve media data without creating an invisible Detail screen.
 pub(crate) fn request_loaded_hero(ps: &mut plx_media::route::PlaybackSession, meta: &mut plx_data::stores::metadata::MetadataStore) -> Option<i64> {
     let d = meta.view().current()?.clone();
+    // Music never takes the video route (`docs/music.md`): answering "nothing playable" makes the
+    // caller open the page, where a track's Play reaches the audio driver.
+    if matches!(d.kind.as_str(), "artist" | "album" | "track") {
+        return None;
+    }
     if d.kind == "show" || !d.seasons.is_empty() {
         let ep = d.play_episode()?;
         request_episode(ps, meta, &d, ep, None).then(|| plx_data::metadata::resume_ns(ep.resume_ms, ep.dur_ms))

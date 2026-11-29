@@ -583,6 +583,7 @@ mod held_feature_tests {
 pub(crate) fn content_requests(app: &mut App, fr: &mut Frame) {
     halt_preview_off_its_page(app);
     drain_held_feature(app);
+    super::music::pump();
     let bridge = app.runtime.bridge(&mut app.bridge);
     fr.ctrl = plx_appkit::player_hud::slot_with_preferences(&app.player.session,
         bridge.metadata_view(), bridge.marker_preferences());
@@ -699,6 +700,14 @@ fn content_command(app: &mut ScreenCommandApp<'_, '_>, source: MachineId, reques
                 content_back(&mut app.pages, source, entry, ret);
             }
             ContentReq::Play { play, resume_ns } => {
+                // A music track never enters the video player: the audio driver plays it and the
+                // page stays where it is (`docs/music.md`, stage 2).
+                if let Some(track) = super::music::track_request(app.bridge.metadata_mut(), &play) {
+                    super::music::toggle(track);
+                    return AppCommandOutcome::Completed;
+                }
+                // The media service has one registration: a video start ends the music first.
+                super::music::stop();
                 let mounted = bridge::player(&app.pages).is_some();
                 if !clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
                     hold_feature(play, resume_ns, Some(ret));
