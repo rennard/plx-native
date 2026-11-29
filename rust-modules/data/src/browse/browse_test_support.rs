@@ -261,6 +261,7 @@ impl TestBrowse {
         match self.state.tab_kinds().nth(tab) {
             Some(SecKind::Movie) => "Movies",
             Some(SecKind::Show) => "TV Shows",
+            Some(SecKind::Artist) => "Music",
             None => "",
         }
     }
