@@ -453,6 +453,8 @@ pub enum HomeTab {
     Home,
     Movies,
     Shows,
+    /// A music library's grid of artists (`docs/music.md`), with the library type pills.
+    Music,
     /// The Watchlist mark, before Search (docs/watchlist-plan.md §2.4 W45).
     Watchlist,
     Search,

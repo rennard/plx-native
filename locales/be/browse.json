@@ -316,5 +316,7 @@
   "browse.detail.mark_episode_watched": "Пазначыць серыю прагледжанай",
   "browse.detail.mark_episode_unwatched": "Пазначыць серыю непрагледжанай",
   "browse.detail.minutes_left": "Засталося {minutes} хв",
-  "browse.server_security.notice": "Абнавіце сервер Plex «{name}»: патрэбнае выпраўленне бяспекі."
+  "browse.server_security.notice": "Абнавіце сервер Plex «{name}»: патрэбнае выпраўленне бяспекі.",
+  "browse.kind.music": "Музыка",
+  "browse.library.no_artists": "У бібліятэцы {library} няма выканаўцаў"
 }

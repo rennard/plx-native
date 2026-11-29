@@ -1242,6 +1242,7 @@ impl Bridge<'_> {
         match tab {
             HomeTab::Movies => self.retained.directory.view().preferred(plx_data::browse::SecKind::Movie).is_some(),
             HomeTab::Shows => self.retained.directory.view().preferred(plx_data::browse::SecKind::Show).is_some(),
+            HomeTab::Music => self.retained.directory.view().preferred(plx_data::browse::SecKind::Artist).is_some(),
             HomeTab::LiveTv => self.livetv_available(),
             _ => true,
         }
@@ -5204,13 +5205,18 @@ pub(crate) fn nav_tab(
                     Pill::LiveTv => HomeTab::LiveTv,
                     Pill::Section(plx_data::browse::SecKind::Movie) => HomeTab::Movies,
                     Pill::Section(plx_data::browse::SecKind::Show) => HomeTab::Shows,
+                    Pill::Section(plx_data::browse::SecKind::Artist) => HomeTab::Music,
                 };
                 rig.home_command(HomeCmd::FocusStrip(want));
             }
             AppArg::Home
         }
-        HomeTab::Movies | HomeTab::Shows => {
-            let kind = if tab == HomeTab::Movies { plx_data::browse::SecKind::Movie } else { plx_data::browse::SecKind::Show };
+        HomeTab::Movies | HomeTab::Shows | HomeTab::Music => {
+            let kind = match tab {
+                HomeTab::Shows => plx_data::browse::SecKind::Show,
+                HomeTab::Music => plx_data::browse::SecKind::Artist,
+                _ => plx_data::browse::SecKind::Movie,
+            };
             if let Some((child, machine, key)) = rig.remembered_library_child(kind) {
                 let already_open = rig.retained.library_page_visit.as_ref().is_some_and(|visit|
                     d.nav.top_page().is_some_and(|entry| entry.id == visit.entry)

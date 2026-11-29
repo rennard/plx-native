@@ -304,5 +304,7 @@
   "browse.livetv.filter_just_started": "Upravo počelo",
   "browse.livetv.filter_ending_soon": "Uskoro završava",
   "browse.livetv.filter_later_today": "Kasnije danas",
-  "browse.livetv.browse_empty": "Ništa ne odgovara ovom filtru"
+  "browse.livetv.browse_empty": "Ništa ne odgovara ovom filtru",
+  "browse.kind.music": "Glazba",
+  "browse.library.no_artists": "Nema izvođača u biblioteci {library}"
 }

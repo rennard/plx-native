@@ -2372,5 +2372,16 @@
       "name": "str"
     },
     "description": "System toast naming a Plex Media Server whose reported full build predates 1.43.3.10861, affected by the September 2026 security advisory. Ask the owner to update the server; do not claim the server is compromised. The server name is at most 24 characters. Keep the full toast under 120 characters."
+  },
+  "browse.kind.music": {
+    "value": "Music",
+    "description": "Label of the top strip pill and the library type for a music library (artists, albums, tracks)"
+  },
+  "browse.library.no_artists": {
+    "value": "No artists in {library}",
+    "args": {
+      "library": "str"
+    },
+    "description": "Empty read-out for a music library that lists no artists; {library} is the library title"
   }
 }

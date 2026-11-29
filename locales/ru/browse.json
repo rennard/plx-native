@@ -316,5 +316,7 @@
   "browse.detail.mark_episode_watched": "Отметить серию просмотренной",
   "browse.detail.mark_episode_unwatched": "Отметить серию непросмотренной",
   "browse.detail.minutes_left": "Осталось {minutes} мин",
-  "browse.server_security.notice": "Обновите сервер Plex «{name}»: требуется исправление безопасности."
+  "browse.server_security.notice": "Обновите сервер Plex «{name}»: требуется исправление безопасности.",
+  "browse.kind.music": "Музыка",
+  "browse.library.no_artists": "В медиатеке «{library}» нет исполнителей"
 }

@@ -304,5 +304,7 @@
   "browse.detail.mark_episode_watched": "Marquer l’épisode comme vu",
   "browse.detail.mark_episode_unwatched": "Marquer l’épisode comme non vu",
   "browse.detail.minutes_left": "{minutes} min restantes",
-  "browse.server_security.notice": "Mettez à jour le serveur Plex {name} pour votre sécurité."
+  "browse.server_security.notice": "Mettez à jour le serveur Plex {name} pour votre sécurité.",
+  "browse.kind.music": "Musique",
+  "browse.library.no_artists": "Aucun artiste dans {library}"
 }

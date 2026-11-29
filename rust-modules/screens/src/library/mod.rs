@@ -125,6 +125,8 @@ fn value_row_kind(kind: SecKind, listed: plx_data::browse::LibraryType) -> Optio
         (SecKind::Show, Seasons) => Some(KIND_SEASON),
         (SecKind::Show, Episodes) => Some(KIND_EPISODE),
         (SecKind::Movie, Seasons | Episodes) => None,
+        // An artist row shows no sort value yet.
+        (SecKind::Artist, _) => None,
     }
 }
 
@@ -1107,6 +1109,7 @@ impl LibraryScreen {
             TAB_KEY_SEARCH => Some(LibraryReq::Tab(HomeTab::Search)),
             TAB_KEY_WATCHLIST => Some(LibraryReq::Tab(HomeTab::Watchlist)),
             plx_ui::widgets::TAB_KEY_LIVETV => Some(LibraryReq::Tab(HomeTab::LiveTv)),
+            plx_ui::widgets::TAB_KEY_MUSIC => Some(LibraryReq::Tab(HomeTab::Music)),
             TAB_KEY_CHIP => Some(LibraryReq::Account),
             _ => None,
         };
@@ -1826,8 +1829,8 @@ impl<H: LibraryLike> Screen<H> for LibraryScreen {
 impl LogicalState for LibraryScreen {
     fn write(&self, c: &mut Canon) {
         c.u32(self.entry.0).u32(self.instance.0);
-        c.u32(match self.kind { SecKind::Movie => 0, SecKind::Show => 1 });
-        c.option(self.wanted_kind, |c, kind| { c.u32(match kind { SecKind::Movie => 0, SecKind::Show => 1 }); });
+        c.u32(match self.kind { SecKind::Movie => 0, SecKind::Show => 1, SecKind::Artist => 2 });
+        c.option(self.wanted_kind, |c, kind| { c.u32(match kind { SecKind::Movie => 0, SecKind::Show => 1, SecKind::Artist => 2 }); });
         c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.scroll_target);
         c.option(self.restore_scroll, |c, value| { c.f32(value); });
         c.bool(self.live).bool(self.initial);

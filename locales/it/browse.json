@@ -304,5 +304,7 @@
   "browse.detail.mark_episode_watched": "Segna episodio come visto",
   "browse.detail.mark_episode_unwatched": "Segna episodio come non visto",
   "browse.detail.minutes_left": "{minutes} min rimanenti",
-  "browse.server_security.notice": "Aggiorna il server Plex {name} per sicurezza."
+  "browse.server_security.notice": "Aggiorna il server Plex {name} per sicurezza.",
+  "browse.kind.music": "Musica",
+  "browse.library.no_artists": "Nessun artista in {library}"
 }

@@ -412,6 +412,8 @@ impl LibraryType {
         match kind {
             SecKind::Movie => &[Self::Primary, Self::Collections],
             SecKind::Show => &[Self::Primary, Self::Seasons, Self::Episodes, Self::Collections],
+            // A music library lists its artists; albums and tracks are reached through an artist.
+            SecKind::Artist => &[Self::Primary],
         }
     }
 
@@ -428,6 +430,8 @@ impl LibraryType {
         match (self, kind) {
             (Self::Primary, SecKind::Movie) => msg::browse_person_films(n),
             (Self::Primary, SecKind::Show) => msg::browse_person_shows(n),
+            // No noun of its own yet: an artist count reads as items, as a collection listing does.
+            (Self::Primary, SecKind::Artist) => msg::browse_search_items(n),
             (Self::Seasons, _) => msg::browse_detail_seasons(n),
             (Self::Episodes, _) => msg::browse_detail_episodes(n),
             (Self::Collections, _) => msg::browse_search_items(n),
@@ -438,6 +442,7 @@ impl LibraryType {
         match (self, kind) {
             (Self::Primary, SecKind::Movie) => plx_os::i18n::msg::browse_kind_movies_in(locale),
             (Self::Primary, SecKind::Show) => plx_os::i18n::msg::browse_kind_tv_shows_in(locale),
+            (Self::Primary, SecKind::Artist) => plx_os::i18n::msg::browse_kind_music_in(locale),
             (Self::Seasons, _) => plx_os::i18n::msg::browse_kind_seasons_in(locale),
             (Self::Episodes, _) => plx_os::i18n::msg::browse_kind_episodes_in(locale),
             (Self::Collections, _) => plx_os::i18n::msg::browse_kind_collections_in(locale),
@@ -451,6 +456,7 @@ impl LibraryType {
         match (self, kind) {
             (Self::Primary, SecKind::Movie) => plx_os::i18n::msg::browse_library_no_movies(library),
             (Self::Primary, SecKind::Show) => plx_os::i18n::msg::browse_library_no_shows(library),
+            (Self::Primary, SecKind::Artist) => plx_os::i18n::msg::browse_library_no_artists(library),
             (Self::Seasons, _) => plx_os::i18n::msg::browse_library_no_seasons(library),
             (Self::Episodes, _) => plx_os::i18n::msg::browse_library_no_episodes(library),
             (Self::Collections, _) => plx_os::i18n::msg::browse_library_no_collections(library),
@@ -464,6 +470,7 @@ impl LibraryType {
         match (self, kind) {
             (Self::Primary, SecKind::Movie) => None,
             (Self::Primary, SecKind::Show) => Some(2),
+            (Self::Primary, SecKind::Artist) => Some(8),
             (Self::Seasons, _) => Some(3),
             (Self::Episodes, _) => Some(4),
             (Self::Collections, _) => Some(18),
@@ -3953,6 +3960,9 @@ fn project_sections(mc: &plx_plex::plex::MediaContainer) -> Vec<(i64, String, Se
 pub enum SecKind {
     Movie,
     Show,
+    /// A music library, this fork's (`docs/music.md`): its grid lists artists, an artist opens the
+    /// show-shaped page with its albums and tracks, and a track plays through the audio driver.
+    Artist,
 }
 
 impl SecKind {
@@ -3964,6 +3974,7 @@ impl SecKind {
         match s {
             "movie" => Some(SecKind::Movie),
             "show" => Some(SecKind::Show),
+            "artist" => Some(SecKind::Artist),
             _ => None,
         }
     }
@@ -3975,6 +3986,7 @@ impl SecKind {
         match self {
             SecKind::Movie => "movie",
             SecKind::Show => "show",
+            SecKind::Artist => "artist",
         }
     }
     /// The same thing as a standalone label ("Films"), for a row whose count has not landed yet.
@@ -3982,6 +3994,17 @@ impl SecKind {
         match self {
             SecKind::Movie => plx_os::i18n::msg::browse_kind_films(),
             SecKind::Show => plx_os::i18n::msg::browse_kind_tv_shows_sentence(),
+            SecKind::Artist => plx_os::i18n::msg::browse_kind_music(),
+        }
+    }
+    /// How many types there are: the length of every per-type table ([`slot`](Self::slot)).
+    pub const COUNT: usize = 3;
+    /// This type's index in a per-type table, which is also its place in [`TAB_KINDS`].
+    pub fn slot(self) -> usize {
+        match self {
+            SecKind::Movie => 0,
+            SecKind::Show => 1,
+            SecKind::Artist => 2,
         }
     }
 }
@@ -4010,6 +4033,8 @@ fn orders_by_viewing(key: &str) -> bool {
 fn kind_offers_plays_sort(kind: SecKind) -> bool {
     match kind {
         SecKind::Movie | SecKind::Show => true,
+        // Not proven for an artist listing, and an unrecognised key 500s the whole listing.
+        SecKind::Artist => false,
     }
 }
 
@@ -4087,7 +4112,7 @@ fn activate_source_of(_i: usize) {
 
 /// Every type this product has a pill for, in strip order. A pill is only DRAWN when the
 /// favourite set can fill it — see [`tab_kinds`] — so this is the vocabulary, not the strip.
-pub const TAB_KINDS: [SecKind; 2] = [SecKind::Movie, SecKind::Show];
+pub const TAB_KINDS: [SecKind; SecKind::COUNT] = [SecKind::Movie, SecKind::Show, SecKind::Artist];
 
 // ---- favourites: the ONE control, it governs the WHOLE APP, and it is PER PROFILE ------------
 //
