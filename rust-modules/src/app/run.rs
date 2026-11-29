@@ -1726,6 +1726,11 @@ unsafe fn ingest_key(app: &mut App, press: KeyPress) {
         // `a_mounted_player_page_owns_input_so_the_ladder_never_sees_ok`), so `tree_owns_key`
         // above took the key; the row's press is the engine's, `PlayerScreen::row_pressed`.
         // The arm stays, empty, so OK keeps its place in front of the arms below.
+    } else if super::bridge::player(&app.pages).is_none() && super::music::transport_key(key) {
+        // Music is playing and no video player is mounted, so the remote's transport keys are
+        // the music's (`app/music.rs`): pause, play, stop, and rewind / fast-forward for the
+        // previous / next track. With no music held the call answers false and the arms below
+        // are what they always were.
     } else if matches!(key, Key::Pause) {
         key_pause(&mut app.player.session, &mut app.adapters.player, app.last_input, &mut app.pages);
     } else if matches!(key, Key::Play) {

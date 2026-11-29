@@ -10,6 +10,10 @@
 //! track. A track that plays to its end is followed by the next. Play on the track that is playing
 //! stops the queue, Play on another replaces it, and a video start stops it.
 //!
+//! **The remote.** While a track is held and no video player is mounted, the transport keys are
+//! the music's: PAUSE, PLAY and PLAY/PAUSE, STOP, and REWIND / FAST-FORWARD for the previous / next
+//! track of the queue (REWIND on the first track restarts it).
+//!
 //! **Not measured on a television.** Whether the media service plays an audio-only URL at all is
 //! what this wiring exists to find out.
 
@@ -85,6 +89,17 @@ pub(super) fn stop() {
     engine::stop();
 }
 
+/// A classified key press, offered to the music before the loop's own transport arms. True when
+/// a track is held and the key was one of its transport keys, so the loop does nothing more.
+#[cfg(feature = "play-uri")]
+pub(super) fn transport_key(key: plx_ui::consts::Key) -> bool {
+    engine::transport_key(key)
+}
+#[cfg(not(feature = "play-uri"))]
+pub(super) fn transport_key(_key: plx_ui::consts::Key) -> bool {
+    false
+}
+
 /// Once per frame: drain the driver's notices and move the queue on.
 pub(super) fn pump() {
     #[cfg(feature = "play-uri")]
@@ -116,6 +131,8 @@ mod engine {
         ended: bool,
         /// The queue to start once the held track's release is confirmed.
         replacement: Option<TrackRequest>,
+        /// The queue position a skip asked for, started once the held track's release is confirmed.
+        jump: Option<usize>,
     }
 
     thread_local! {
@@ -138,6 +155,7 @@ mod engine {
             at: None,
             ended: false,
             replacement: None,
+            jump: None,
         }
     }
 
@@ -200,7 +218,61 @@ mod engine {
                 self.replacement = Some(request);
             }
             self.ended = false;
+            self.jump = None;
             self.driver.stop();
+        }
+
+        /// Move to the next or the previous track of the queue. Past the last track nothing
+        /// happens; before the first, the track restarts.
+        fn skip(&mut self, forward: bool) {
+            let Some(at) = self.at else { return };
+            if forward && at + 1 < self.queue.len() {
+                self.jump = Some(at + 1);
+            } else if !forward && at > 0 {
+                self.jump = Some(at - 1);
+            } else {
+                if !forward {
+                    self.driver.seek(0);
+                }
+                return;
+            }
+            self.ended = false;
+            self.driver.stop();
+        }
+
+        fn transport_key(&mut self, key: plx_ui::consts::Key) -> bool {
+            use plx_ui::consts::Key;
+            let state = self.driver.state();
+            if state == State::Idle || self.at.is_none() {
+                return false;
+            }
+            match key {
+                Key::Pause => {
+                    self.driver.pause();
+                }
+                Key::Play => {
+                    self.driver.resume();
+                }
+                Key::PlayPause => {
+                    if state == State::Paused {
+                        self.driver.resume();
+                    } else {
+                        self.driver.pause();
+                    }
+                }
+                Key::Stop => {
+                    plx_base::eventlog::log("music: stopped by the STOP key");
+                    self.queue.clear();
+                    self.replacement = None;
+                    self.jump = None;
+                    self.ended = false;
+                    self.driver.stop();
+                }
+                Key::Right { alt: true } => self.skip(true),
+                Key::Left { alt: true } => self.skip(false),
+                _ => return false,
+            }
+            true
         }
 
         fn pump(&mut self) {
@@ -221,6 +293,8 @@ mod engine {
             }
             if let Some(next) = self.replacement.take() {
                 self.load(next);
+            } else if let Some(target) = self.jump.take() {
+                self.start_from(target);
             } else if let Some(at) = self.at.take() {
                 // Only a track that played to its end is followed: a failed one ends the queue,
                 // so a fault every track would meet is not walked through the whole album.
@@ -241,6 +315,7 @@ mod engine {
         ENGINE.with(|slot| {
             if let Some(engine) = slot.borrow_mut().as_mut() {
                 engine.replacement = None;
+                engine.jump = None;
                 engine.queue.clear();
                 engine.ended = false;
                 if engine.driver.state() != State::Idle {
@@ -249,6 +324,10 @@ mod engine {
                 }
             }
         });
+    }
+
+    pub(super) fn transport_key(key: plx_ui::consts::Key) -> bool {
+        ENGINE.with(|slot| slot.borrow_mut().as_mut().is_some_and(|engine| engine.transport_key(key)))
     }
 
     pub(super) fn pump() {
