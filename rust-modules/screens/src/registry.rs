@@ -3860,7 +3860,7 @@ mod a11y_coverage_tests {
     /// How many leaf arms the table has: the length of the census `every_arm()` builds, one entry per leaf arm of
     /// [`coverage`]. A new arm fails [`coverage`] to compile, and then this to pass until the census
     /// below holds it too.
-    const ARMS: usize = 54;
+    const ARMS: usize = 55;
 
     /// **A value of every leaf arm** the table names: the registry's own page and surface censuses, plus
     /// the arms those leave out (Filmography and every Settings page).
