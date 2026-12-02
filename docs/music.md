@@ -1,10 +1,11 @@
 # Music in this fork: design record
 
-Status on 2026-11-29: **stages 1 to 4 are written, except reporting plays to the server.** A build
-can start a track from the Music tab and shows a Now Playing sheet; nothing has been tried on a
-television or seen in the simulator. Branch `music-playback`, cut from
-upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`);
-this fork adds it.
+Status on 2026-12-02: **the first slices are written and one of them is proven: a track plays on a
+television** ("Tried on a set"). Everything around that sound is a stand-in (the show page, a sheet
+that never appeared), and `docs/music-plan.md` is the plan that replaces the stand-ins; where the
+stage list below and that plan disagree, the plan is the one in force. Branch `music-playback`, cut
+from upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`,
+`docs/parity-gaps.md`); this fork adds it.
 
 Everything under "What upstream has" was read from the source at that commit. Everything under
 "Not verified" is device behaviour nobody has measured yet.
@@ -55,6 +56,10 @@ correlation. The product driver on top, `UriBackend`, is bound to a video displa
 the exported window, the picture gate) and is offered a source only for a viewer who opted in.
 
 ## Engine decision
+
+*As first made, for the slices. The plan keeps the transport and drops the separate driver: music
+goes through the common player with an audio binding in `UriBackend` (`docs/music-plan.md`, stage 0
+point 2 and stage 3).*
 
 Play music through `com.webos.media`, with a **separate audio driver** beside `UriBackend` in
 `plx_play_uri`, and keep it out of the video route planner.
@@ -151,12 +156,14 @@ upstream's own lesson the Music pill must not land before something below it can
 
 ## Verification
 
-- The cloud session this plan was written in could not compile: the pinned toolchain
-  (`rust-modules/rust-toolchain.toml`) and the crates were not installed and package installs
-  were blocked. Code lands through the fork's CI (`.github/workflows/ci.yml` runs on pull
+- The cloud session this is written in cannot compile: the pinned toolchain
+  (`rust-modules/rust-toolchain.toml`) and the crates are not installed and package installs
+  are blocked. Code lands through the fork's CI (`.github/workflows/ci.yml` runs on pull
   requests, on GitHub-hosted runners) or a local `make check`.
-- Host tests can prove the driver's logic. They cannot prove any of the four points above.
-  Those need a television.
+- It cannot download an Actions artifact either, so what is drawn is seen through
+  `.github/workflows/music-captures.yml`: simulator scenes pushed as JPEGs to `captures/<branch>`.
+- Host tests can prove the driver's logic and a capture can prove a layout. Neither can prove the
+  points under "Not verified". Those need a television.
 
 ## Keeping the fork mergeable
 

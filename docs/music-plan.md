@@ -1,15 +1,17 @@
 # Music: the plan to make it well engineered
 
 Written 2026-11-29, after the first working slices on `music-playback` (`docs/music.md` records what
-those are). This replaces that document's stage list. It does not describe finished work: every stage
-below is still to do.
+those are), and revised 2026-12-02 after the first trial on a television. This replaces that
+document's stage list. Stage 0 is closed except for one log; every stage after it is still to do.
 
 ## What was decided
 
 | Question | Answer | What it changes |
 |---|---|---|
 | Goal | A fork now, an upstream pull request later | Build to upstream's standard: its conventions, its evidence tiers, no fork-only debts. |
-| Test equipment | A rooted LG television. No simulator at hand. | Playback is verified on the set; drawing needs a simulator somewhere (stage 0). |
+| Test equipment | A rooted LG television (OLED55BX6LB, webOS 5.6.2). No simulator at hand. | Playback is verified on the set; drawing is seen through CI captures (stage 0). |
+| Seeing what is drawn | A CI job that captures simulator scenes (2026-12-02) | `.github/workflows/music-captures.yml` pushes JPEGs to `captures/<branch>`. Fork-only. |
+| Upstream | Not asked now (2026-12-02). Asked when the work is done, or never: the owner may simply run this fork. | No design is waiting on the author. Decisions the plan left to him are made here, on evidence, and may be reopened if he is asked. The standard stays upstream's either way. |
 | Playback model | Full screen, like a video | Music plays through the common player, not a second engine beside it. |
 | Must work | Elapsed time and seek, play counts in Plex, shuffle and repeat, playlists and search | Sets stages 3 to 6. |
 
@@ -31,8 +33,8 @@ these go:
 - `MusicNow` and `MetadataCmd::SetMusic` in the Metadata store.
 - The show-shape borrowing in `data/src/metadata.rs`: `is_show` for an artist or album, albums as
   numbered seasons, an album as its own one season.
-- `play-uri/src/music.rs` (`AudioDriver`), unless stage 0 picks the URI engine, in which case its
-  logic folds into `UriBackend` as an audio binding and the separate driver still goes.
+- `play-uri/src/music.rs` (`AudioDriver`): stage 0 picked the URI engine, so its logic folds into
+  `UriBackend` as an audio binding and the separate driver goes.
 
 These stay: `SecKind::Artist`, the Music pill (`TAB_KEY_MUSIC`, `HomeTab::Music`), `SecKind::slot`,
 the `browse.kind.music` and `browse.library.no_artists` messages, and `pms::listable` admitting the
@@ -40,8 +42,12 @@ music kinds.
 
 ## Rules for every stage
 
-1. **One stage is one pull request** into an integration branch `music`, squash-merged. `main` stays
-   identical to upstream `main`, and upstream `main` is merged into `music` at the start of each stage.
+1. **One stage is one pull request** into the integration branch, squash-merged. The integration
+   branch is `music-playback` (it already exists and its draft pull request against `main` is where
+   the whole is read and CI runs); a stage is cut as `music-stage-N`. `main` stays identical to
+   upstream `main`, and upstream `main` is merged into `music-playback` at the start of each stage.
+   Stage 0 is the exception: it is notes and a fork-only workflow, no product code, and landed on the
+   integration branch directly.
 2. **Evidence is named by tier** (the `which-tier` skill). Logic: host tests in CI. Anything drawn:
    simulator captures. Playback: the television. A stage is not done on a tier that cannot see it.
 3. **No ledger grows** (`ci/allow/`), no machine reads a global, starts a worker or reads a clock
@@ -58,28 +64,33 @@ music kinds.
 
 ## Stage 0: ground truth and a place to see drawing
 
-No product code. Three outcomes, each written into `docs/music.md`.
+No product code. What each of its four questions came to:
 
-1. **The set.** Record its model and webOS version. Install the current debug build and run the
-   four-step trial already described (music shelf, album page, a track plays, it stops), pulling the
-   event log over SSH. This says whether `com.webos.media` plays an audio-only URL at all.
-2. **The engine.** Decide between the two candidates with evidence from the set:
-   - *URI engine, audio binding.* The player page binds a display path anyway, so the "no window" doubt
-     from `docs/music.md` largely disappears. The TV's own pipeline demuxes and decodes.
-   - *Standard (feed) engine, audio only.* Needs an audio-only Starfish Load and a feeder with no video
-     clock (`play-feed/src/ff.rs` treats no video stream as a fault today), plus `flac`, `mp3`, `ogg`
-     and `wav` demuxers in the bundled FFmpeg (`ci/build-ffmpeg.sh` ships three, none of them these).
-   The URI engine is opt-in and experimental upstream, so the preferred outcome is whichever the author
-   would ship by default. That is a question for the author (item 4).
-3. **A simulator.** Drawing cannot be judged, and fixtures cannot be re-recorded, without one. Either a
-   cloud session with package installs allowed (it builds `make sim-linux` and runs `make check`
-   locally), or a CI job that uploads simulator captures of named scenarios. Pick one and prove it by
-   capturing an existing screen.
-4. **The author.** Open a discussion upstream: is music welcome, and which engine and page design would
-   be accepted. A reply before stage 2 saves building something that cannot land.
+1. **The set.** Done, 2026-12-02: an OLED55BX6LB on webOS 5.6.2 played a track from the current debug
+   build. `docs/music.md`, "Tried on a set", has the table. It is the owner's report; no event log was
+   pulled, so the log of one track playing is still wanted (which rung registered, what the pipeline
+   said about the file).
+2. **The engine.** Decided: **the URI engine, with an audio binding.** `com.webos.media` loaded and
+   played an audio-only URL on the set, with no window at all, which was the one doubt about that
+   route; the television's own pipeline demuxes and decodes, so no FFmpeg change is needed. The other
+   candidate, audio-only through the Standard (feed) engine, needs an audio-only Starfish Load, a
+   feeder with no video clock (`play-feed/src/ff.rs` treats no video stream as a fault today) and
+   `flac`, `mp3`, `ogg` and `wav` demuxers in the bundled FFmpeg (`ci/build-ffmpeg.sh` ships three,
+   none of them these): all of it unproven device work, against a route already heard working. The
+   plan first left this to the author because the URI engine is opt-in and experimental upstream for
+   video. He is not being asked now, so it is decided on the evidence; a track takes this engine
+   whatever the viewer's video engine setting says. What would reopen it: a firmware that refuses the
+   Load, or the author preferring the other route if this is ever offered upstream.
+3. **A simulator.** Decided: a CI capture job, `.github/workflows/music-captures.yml`. On a push to the
+   integration branch or a stage branch it builds the screenshots simulator, renders named scenes of
+   `tests/screenshots/scenes.json` against the mock server's demo library, and force-pushes the JPEGs
+   as one commit to `captures/<branch>`, where `git fetch` and the GitHub app both reach them. It
+   proves layout, focus and content; it says nothing about the television's text, frame rate or
+   playback. It does not re-record replay fixtures: `plxnative-rec rerecord` needs its own job when
+   the first stage moves `SCREEN_SHAPES_PIN` (stage 2).
+4. **The author.** Not asked, by the owner's decision of 2026-12-02 (the table above).
 
-*Exit:* the engine is chosen with a log to show for it, a capture of an existing screen exists, and the
-upstream question is asked.
+*Exit:* met when the capture job has published an existing screen and the log in point 1 is in hand.
 
 ## Stage 1: music as data
 
@@ -114,10 +125,10 @@ fit tests green; focus travel checked in the simulator.
 
 - **The request names its kind.** `PlayIntent` gains a track form, so nothing infers "this is music"
   from the page on screen.
-- **The route** (`media/src/route/`): an audio-only source qualifies for the engine chosen in stage 0,
+- **The route** (`media/src/route/`): an audio-only source qualifies for the URI engine (stage 0),
   with a server transcode fallback for a codec the set cannot decode.
-- **The engine work** stage 0 chose, behind `fw-compat-reviewer`, with a `make build-bench` table if
-  the FFmpeg build or `Cargo` inputs change.
+- **The engine work**: an audio binding in `UriBackend`, taking over what `play-uri/src/music.rs`
+  proved, behind `fw-compat-reviewer`, with a `make build-bench` table if `Cargo` inputs change.
 - **Music mode of the player page** (`screens/src/player/music.rs`, beside `live.rs`): the album art as
   the ground (`plx_ui::art_ground`), title, artist and album, the shared scrubber with time played and
   left, play and pause, previous and next. No track or subtitle menus.
@@ -153,13 +164,16 @@ finished track raises its play count on the server.
 
 *Exit:* simulator captures; a playlist plays through on the set.
 
-## Stage 7: ready for upstream
+## Stage 7: finished, and ready for upstream if it is offered
 
 - `README.md`, `docs/parity-gaps.md`, `docs/pms-api.md` and the player guide say what is now true;
   `docs/music.md` becomes the design record and this plan is deleted.
 - A frame-rate check of the two new pages on the set (the `profile-tv` skill if anything is late).
 - Read `TRADEMARKS.md` and `LICENSING.md` for what a fork build may be called.
-- Offer the stages upstream as separate pull requests, in order.
+- The owner decides then whether to ask the author. If yes: the stages are offered as separate pull
+  requests, in order, without the fork-only files (`.github/workflows/music-captures.yml`, this plan),
+  and each one that touches a workflow, `Cargo` input or the module layout carries the
+  `make build-bench` table upstream requires, which nothing on this fork has been able to run.
 
 ## Order, and why
 
@@ -169,8 +183,12 @@ playing session. Stage 6 last because it reuses the tiles, the track table and t
 
 ## Needed from the owner
 
-1. ~~The television's model and webOS version, and the trial result from stage 0.~~ Given on
-   2026-12-02 and recorded in `docs/music.md`, "Tried on a set". Still wanted: the event log of one
-   track playing, pulled over SSH, for the engine decision.
-2. A choice for the simulator: allow package installs for a cloud session, or accept a CI capture job.
-3. Agreement to open the upstream discussion, since it is posted in the owner's name.
+1. The event log of one track playing on the set, pulled over SSH (stage 0, point 1). Not blocking
+   stages 1 and 2.
+2. A word to merge each stage's pull request once its evidence is in: a merge needs the owner's
+   authorization.
+3. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
+   to a real viewing record while it is being tested.
+
+Given already: the television's model and firmware and the first trial (2026-12-02), the capture job
+as the way to see screens, and the decision not to ask upstream yet.
