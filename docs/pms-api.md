@@ -2045,6 +2045,24 @@ is the album's tracks. `/library/metadata/{artist}/allLeaves` is every track of 
 one level up). A section's `/recentlyAdded` lists **albums**, and Home's `home.music.recent` hub
 (§3) is `type: "album"`.
 
+### What the app asks for a page
+
+The Music store (`data/src/stores/music.rs`) reads an artist's page and an album's page with two
+calls, built in `plex/src/plex/music.rs`:
+
+| Call | Read as |
+|---|---|
+| `GET /library/metadata/{rk}` | The item's own record, `Metadata[0]`. No `includeChapters`, `includeMarkers` or `includeOnDeck` (a video's), and no `skipRefresh`: it is the item the viewer opened. A record whose `type` is not the page's (`artist`, `album`) is treated as absent. |
+| `GET /library/metadata/{rk}/children?X-Plex-Container-Start={n}&X-Plex-Container-Size=60` | One window of the artist's albums or the album's tracks. The next window starts `Metadata.length` rows further on, and the listing is over when that reaches `totalSize` or a window comes back empty. |
+
+A 401 or 403 and a 404 each end the page (it reads as unavailable); any other failure is retried.
+
+*Assumed:* that `/children` of an artist and of an album honours the window and states `totalSize`,
+as a season's does (the call upstream pages episodes with). The read does not depend on it: an
+answer with no `totalSize` states its own `size`, so a server that ignores the window and sends
+everything is read as the whole listing in one answer. What is not covered is a server that cuts
+the answer short without saying so, which no call in this file has been seen to do.
+
 ### The mock
 
 `tests/mock_pms.py --music` serves section `4` with three artists (ratingKeys 930001+): a two-disc
@@ -2056,8 +2074,10 @@ section, so it shares every assumption in it.
 
 One artist, one of its albums and one track of that album, read from a real server with
 `Accept: application/json`: `/library/sections/{id}/all?type=8&includeMeta=1`, the same with
-`type=9` and `type=10`, the artist's and the album's `/children`, and
-`/library/metadata/{album}` and `/library/metadata/{track}`. Only the KEY NAMES are needed, not
+`type=9` and `type=10`, the artist's and the album's `/children` (each also once with
+`X-Plex-Container-Start=0&X-Plex-Container-Size=1`, whose `size`, `totalSize` and `offset` say
+whether the window is honoured), and `/library/metadata/{artist}`, `/library/metadata/{album}` and
+`/library/metadata/{track}`. Only the KEY NAMES are needed, not
 the values, so nothing from a household's library has to leave it. For the rail of the album and
 track listings, two more: the `Sort[]` keys each of the three `includeMeta=1` answers declares, and
 `/library/sections/{id}/firstCharacter?type=9` (and `type=10`) beside the first titles of the same

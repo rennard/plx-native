@@ -158,10 +158,22 @@ upstream's own lesson the Music pill must not land before something below it can
 
 ## Verification
 
-- The cloud session this is written in cannot compile: the pinned toolchain
-  (`rust-modules/rust-toolchain.toml`) and the crates are not installed and package installs
-  are blocked. Code lands through the fork's CI (`.github/workflows/ci.yml` runs on pull
-  requests, on GitHub-hosted runners) or a local `make check`.
+- Until 2026-12-02 the cloud session this is written in could not compile, and every change went
+  through the fork's CI to find out. Since the owner allowed package downloads it can: it installs
+  the pinned toolchain (`rustup toolchain install`, from `rust-modules/rust-toolchain.toml`),
+  fetches the crates, and with `libsdl2-dev`, `libsdl2-ttf-dev` and `libgl1-mesa-dev` from apt links
+  the application crate's host tests. Each new session starts from nothing and pays that once.
+  Measured in one (2 cores, 7 GB): a cold `cargo check -p plx_data --tests` 46 s; a cold build of
+  the application crate's test binary about two and a half minutes; `make test-crate` for the
+  application, screens and machine crates 98 s once that binary existed; `make lint` 152 s and
+  `make check-nodef` 25 s.
+  The whole of `make check` was not run there (its notes put a run at 5 to 6 GB).
+- That session runs as root, and root can write into a read-only directory, so the tests that
+  stage an unwritable disk fail there: 20 in `plx_plex` (`session::persistence_tests`) and 3 in the
+  application (`adapters::session`, `session_erase_retry_tests`). They pass as another user (the
+  built test binary run under `nobody`). CI stays the gate for the full suite.
+- Not tried there: the ARM cross-build (it needs the webOS toolchain) and `make sim-linux`. Not
+  possible there: the macOS simulator and anything on the television.
 - It cannot download an Actions artifact either, so what is drawn is seen through
   `.github/workflows/music-captures.yml`: simulator scenes pushed as JPEGs to `captures/<branch>`.
 - Host tests can prove the driver's logic and a capture can prove a layout. Neither can prove the

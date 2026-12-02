@@ -2,8 +2,8 @@
 
 Written 2026-11-29, after the first working slices on `music-playback` (`docs/music.md` records what
 those are), and revised 2026-12-02 after the first trial on a television. This replaces that
-document's stage list. Stage 0 is closed except for one log; stage 1 is part written (its table says
-which parts); every stage after it is still to do.
+document's stage list. Stage 0 is closed except for one log; stage 1 is written and waits on its
+exit's one read of a real server; every stage after it is still to do.
 
 ## What was decided
 
@@ -106,7 +106,8 @@ met a path it does not know. The mock now answers it with no Live TV provider. W
 
 On `music-playback` (rule 1; it began on `music-stage-1`, pull request #2). Written means "in the
 branch with its host tests". Nothing in this stage adds a page or a player, but two parts of it change
-what the existing screens show, and nobody has seen either on a simulator or a television yet.
+what the existing screens show, and nobody has seen either on a simulator or a television yet. The
+Music store changes nothing a viewer sees: no screen sends it a command until stage 2.
 
 | Part | State |
 |---|---|
@@ -114,7 +115,7 @@ what the existing screens show, and nobody has seen either on a simulator or a t
 | **The calls**, in `docs/pms-api.md` section 11. | Written, and marked there as NOT read from a server. Four calls have a television's evidence; the field sets are assumed. |
 | **Models** (`plex/src/plex/models.rs`): a track's own performer and album year, an album's `Format` and `Subformat`. The rest of an artist, album or track was already on the common row. | Written. |
 | **Rows** (`data/src/music.rs`): album and track rows, an album's kind, an artist's albums grouped by kind and newest first, an album's tracks by disc. Pure. | Written. |
-| **A Music store** (`data/src/stores/music.rs`, per `data/src/AGENTS.md`): an artist's page and an album's page. Jobs out, ports back, keys handed in, on the tape like Collection; the runner's launch, the Bridge's pump and drain, `Stores::take_jobs_of`. | To do. The last part of this stage, and the largest: it is the one that touches the runner, the Bridge and the tape. |
+| **A Music store** (`data/src/stores/music.rs` and `music_job.rs`, per `data/src/AGENTS.md`): an artist's page and an album's page. Jobs out, ports back, keys handed in, on the tape like Collection; the runner's launch, the Bridge's pump and drain, `Stores::take_jobs_of`; the two reads in `plex/src/plex/music.rs`. | Written. See "What the Music store is". |
 | **Card kinds** (`data/src/pms.rs`): an artist, an album and a track are kinds of their own (`KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`). `parse_item` mapped every kind it did not know to `0`, the movie, which is why a music tile on the set read "Movie". | Written. See "What the card kinds changed". |
 | **Library types** (`data/src/browse/mod.rs`): a music library lists Artists, Albums or Tracks (`type=8/9/10`), each with its title, its count noun as a plural message and its empty read-out in every language. Its sorts are taken from `Meta.Type[].Sort[]`, as for every other type. | Written, without a rail for albums and tracks. See "What the library types left open". |
 
@@ -156,13 +157,65 @@ A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile 
 - A track in the grid opens its own page, the borrowed Detail page, where Play starts it. An album
   opens the show-shaped page. Both are stage 2's to replace.
 
+### What the Music store is
+
+`StoreId::Music` (ordinal 14, appended, so no recorded ordinal moves), `StoreCmd::Music` and
+`StoreJob::Music`. In the order a reader of stage 2 needs it:
+
+- **Two pages at once.** The store holds one artist's page and one album's page
+  (`MusicSlot::Artist`, `MusicSlot::Album`), because an album is opened from its artist's page and
+  Back returns to it without reading the artist again. Each page has its own mailbox and one request
+  out at a time; the tape records them as `"store":"music"`, slot 0 and slot 1.
+- **What a page reads.** The item's own record (`GET /library/metadata/{rk}`), then its
+  `/children` in windows of 60 rows until the server has no more (`docs/pms-api.md` §11, "What the
+  app asks for a page"). Nothing bounds the listing.
+- **The listing is shown whole or not at all.** An artist's albums are grouped by kind and sorted by
+  year, an album's tracks ordered by disc, and §11 does not know the server's order; rows published
+  window by window would move under the viewer as later windows sorted in. So a page publishes its
+  rows once, when the last window has landed, and until then says how far it has read
+  (`progress()`: server rows consumed, and the size the server stated). An artist with sixty albums
+  or fewer, and an album with sixty tracks or fewer, is one window.
+- **What a page says about itself** (`MusicStatus`): Loading; Ready; Empty (the listing was read
+  and has no rows); Unavailable (the server refused the item, does not hold it, or the key names
+  something of another kind, and nothing more is asked); Failed (a read failed or the server holds
+  no client; it asks again after 120 frames, at the window that failed, keeping what it had read).
+  A launch the runner refused backs off the same 120 frames without marking the page Failed.
+- **The commands.** `Open { slot, id }` leaves a page already open on that item as it is (one that
+  failed asks again at once) and replaces any other. `Close { slot, id }` closes the item it names
+  and no other, so a page that closes late cannot take a newer page's listing with it. `Reset` drops
+  both; a change of server or identity sends it (`boot::activate_server_owned`).
+- **Not in it.** No view-state edit and no view-ledger stamp: a music row wears no watched mark, and
+  play counts are stage 5's. No re-read when the server's library changes under an open page: a
+  page is read again when it is closed and opened. No `ContentArg`, `ARG_SHAPE` or page memory:
+  those are stage 2's, with the pages.
+
+Evidence, by tier: host tests only. 34 in the data crate (the step as a machine: what a pump emits
+and when, each answer, a refusal, a failed read, a server with no client, a changed client, a reset,
+the dump wait, a replay; and the request's body against a table of answers), 2 in the plex crate
+(the two request lines and the status mapping, against a loopback socket), 10 in the application
+(the runner's admission, launch, refusal and parking; the Bridge's admission order). Once, by hand
+and not kept as a test, the real client, runner, Bridge and store were run against
+`tests/mock_pms.py --music`: artist 930001 came back as two albums, two singles or EPs and one live
+album in that order, album 931101 as fourteen tracks on two discs, 931301 as forty tracks, and an
+unknown key as Unavailable. No real server has answered these calls for the store yet (the exit).
+
+Found on the way, and left alone: the **Collection store stops after its first answer under a
+replay**. A replayed answer comes from the recording and never touches the mailbox, so the claim
+its request made is never released and the next request (the members, after the header) is never
+emitted. A probe test showed it: header replayed, zero jobs after it. The Music store releases the
+claim for a replayed answer (`Slot::pump`, and
+`a_replayed_answer_releases_the_claim_so_the_next_request_is_asked`). Whether any upstream
+recording opens a Collection page was not checked, so this may never have bitten; it is upstream's
+to hear about if this is ever offered.
+
 Moved out of this stage: removing the show-shape borrowing from `metadata.rs`. It goes with stage 2,
 when the artist and album pages replace it, so the integration branch can still open an album and play
 a track on the set in between.
 
-*Exit:* host tests for the store and the parsers; `docs/pms-api.md` documents each call; and the field
-sets in section 11 read from a real server (key names only), which needs the owner once. That read
-now also decides the rail of the album and track listings.
+*Exit:* host tests for the store and the parsers (done); `docs/pms-api.md` documents each call
+(done); and the field sets in section 11 read from a real server (key names only), which needs the
+owner once and is the one part left. That read now also decides the rail of the album and track
+listings, and says whether an artist's and an album's `/children` honour a window.
 
 ## Stage 2: artist and album pages
 
@@ -246,9 +299,12 @@ playing session. Stage 6 last because it reuses the tiles, the track table and t
 
 1. The event log of one track playing on the set, pulled over SSH (stage 0, point 1). Not blocking
    stages 1 and 2.
-2. A word that a stage's evidence is accepted before the next one starts, now that stages are not
+2. The read of a real server that closes stage 1: the key names `docs/pms-api.md` §11 lists under
+   "To turn the assumptions into observations". Not blocking stage 2's first parts (the square tile,
+   the page layouts), which are drawn from the mock.
+3. A word that a stage's evidence is accepted before the next one starts, now that stages are not
    separate pull requests (rule 1), and the authorization for any merge into `main` or offer upstream.
-3. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
+4. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
    to a real viewing record while it is being tested.
 
 Given already: the television's model and firmware and the first trial (2026-12-02), the capture job
