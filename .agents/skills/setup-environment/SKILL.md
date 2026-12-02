@@ -50,7 +50,8 @@ rustfmt and the armv7 rust-std (safe to re-run). Then the host tools:
 make setup-rust           # only the Rust half; `make -s print-rust-toolchain` prints the pinned release
 brew install cmake        # builds the pinned, statically linked Sentry Native capture backend
 brew install pkgconf      # pkg-config: the libass build (ci/build-libass.py) refuses to start without it
-brew install sdl2_ttf ffmpeg  # host tests (make check) and the simulator: every host test binary links SDL2 and SDL2_ttf; the ffmpeg CLI writes ff::late_audio_tests' fixtures
+brew install sdl2_ttf     # host tests (make check) and the simulator: every host test binary links SDL2 and SDL2_ttf
+brew install ffmpeg       # only for make check-ffmpeg: its --ignored FFmpeg tests write fixtures with the ffmpeg CLI
 brew install sshpass      # deploy/run fallback when the TV refuses your ssh key; skip if you won't touch the TV
 ```
 
