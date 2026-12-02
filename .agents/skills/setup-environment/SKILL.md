@@ -50,6 +50,7 @@ rustfmt and the armv7 rust-std (safe to re-run). Then the host tools:
 make setup-rust           # only the Rust half; `make -s print-rust-toolchain` prints the pinned release
 brew install cmake        # builds the pinned, statically linked Sentry Native capture backend
 brew install pkgconf      # pkg-config: the libass build (ci/build-libass.py) refuses to start without it
+brew install sdl2_ttf ffmpeg  # host tests (make check) and the simulator: every host test binary links SDL2 and SDL2_ttf; the ffmpeg CLI writes ff::late_audio_tests' fixtures
 brew install sshpass      # deploy/run fallback when the TV refuses your ssh key; skip if you won't touch the TV
 ```
 
@@ -219,6 +220,7 @@ the path with `make -s print-eventlog FLAVOR=debug` rather than typing one. The
 | E0463 "can't find crate for core", or "toolchain is not installed" | The pinned toolchain or its armv7 target is missing: `make setup-rust` (`rustup toolchain install <pin> --profile minimal --target armv7-unknown-linux-gnueabi`). No nightly or `rust-src` is involved. |
 | `make check` dies at `make lint` with `no such command: clippy` | The toolchain was installed without clippy: `make setup-rust` (or `rustup component add clippy --toolchain $(make -s print-rust-toolchain)`). `make check` runs `lint` first; the cross-build itself never needs clippy. |
 | `build-libass: cmake and pkg-config are required` | `brew install cmake pkgconf`. Both run on the Mac only to drive the webOS cross-build of libass and its font libraries. |
+| `make check` fails with `ld: library 'SDL2_ttf' not found` (`plx_shell_sdl`) | The host test binaries link SDL2 and SDL2_ttf: `brew install sdl2_ttf` (it pulls in `sdl2`). The cross-build never needs it, so `make` can pass while `make check` fails. |
 | `build-sentry-native: cmake is required` | Install the host build generator with `brew install cmake`. It runs the webOS cross-compiler; it does not compile target code with the Mac toolchain. |
 | Binary is `Tag_CPU_arch: v6`, or SIGILLs on the TV at first atomic | `RUST_CODEGEN` got dropped, or the build targeted `arm-unknown-linux-gnueabi` (ARMv6 std). Ensure `--target armv7-unknown-linux-gnueabi` and `-C target-cpu=cortex-a9` are intact (`make -s print-rust-codegen`); `rm` the stale `libplx_platform_webos.a` and rebuild. |
 | `relocation R_ARM_MOVW_ABS_NC ... recompile with -fPIC` when building a stub | A stub needs PIC. Stubs already use `-fPIC` in `STUBFLAGS`; if you added a bespoke stub rule, add `-fPIC`. |
