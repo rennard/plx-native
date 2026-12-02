@@ -107,8 +107,15 @@ jobs:
           key: demo-src-${{ hashFiles('tests/demo_library/assets.json') }}
       - name: Fetch and derive the demo library
         timeout-minutes: 20
+        # `fetch` retries an HTTP error itself but not a refused connection (the first run of this
+        # job died on one from upload.wikimedia.org, 44 files in). It keeps every file it has
+        # verified, so running it again resumes.
         run: |
-          python3 tools/demo_library.py fetch
+          for attempt in 1 2 3 4; do
+            python3 tools/demo_library.py fetch && break
+            [ "$attempt" -lt 4 ] || exit 1
+            sleep 60
+          done
           python3 tools/demo_library.py derive
 
       - name: Render the scenes
