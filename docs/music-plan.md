@@ -169,6 +169,8 @@ playing session. Stage 6 last because it reuses the tiles, the track table and t
 
 ## Needed from the owner
 
-1. The television's model and webOS version, and the trial result from stage 0.
+1. ~~The television's model and webOS version, and the trial result from stage 0.~~ Given on
+   2026-12-02 and recorded in `docs/music.md`, "Tried on a set". Still wanted: the event log of one
+   track playing, pulled over SSH, for the engine decision.
 2. A choice for the simulator: allow package installs for a cloud session, or accept a CI capture job.
 3. Agreement to open the upstream discussion, since it is posted in the owner's name.

@@ -68,19 +68,32 @@ Play music through `com.webos.media`, with a **separate audio driver** beside `U
 The transport has one session slot (`SessionSlot`). Music and the video URI engine therefore
 cannot both hold it: starting a video stops music first.
 
+### Tried on a set
+
+One trial, on 2026-12-02: an LG OLED55BX6LB on webOS 5.6.2-21, rooted, running the debug package
+from CI run 46271203088 of this branch, installed over SSH with `dev/install`. The evidence is the
+owner's report from the sofa. No event log was pulled, so nothing here says which container or codec
+the tracks were, or which rung of the registration ladder answered.
+
+| Step | Result |
+|---|---|
+| Music tab lists the library's artists | Yes. Every tile reads "Movie" underneath. |
+| Artist page | Opens, as the show page: albums are listed as episodes. Play on the artist responds badly. |
+| OK on a track | **Plays, with sound.** |
+| Now Playing sheet | Never appeared. |
+
+So `com.webos.media/load` plays an audio-only URL with no `windowId` on webOS 5.6: the Load that
+fails with error 104 for video does not fail for audio. That was the question the approach rested
+on. The rest of the table is the borrowed show page and the side-engine sheet behaving as
+`docs/music-plan.md` says they would, and that plan removes both; none of it is fixed in place.
+
 ### Not verified
 
-1. Whether `com.webos.media/load` plays an audio-only URL **with no `windowId`** on webOS 5 and
-   newer. A video Load without one fails there with error 104 (`docs/uri-mode.md`). Audio may not
-   build that part of the pipeline at all; nobody has tried.
+1. Whether the same Load works on webOS 4.5, 6 and newer. One set on 5.6 is one data point.
 2. Whether a Developer Mode install (not rooted) may register with `com.webos.media`.
 3. Which containers and codecs each firmware's pipeline plays from a URL. The fallback for
    anything it refuses is PMS's universal music transcode to MP3.
 4. Whether the television keeps playing audio while the app draws other pages.
-
-Point 1 decides the whole approach, so it is the first thing to test on a set. The developer
-probe (`plxnative-uriprobe`) already drives a URL through this transport; check whether it can be
-pointed at a track before writing the driver.
 
 ## Stages
 
