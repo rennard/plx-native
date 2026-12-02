@@ -1,5 +1,5 @@
 //! Resource boundary for the controlled content domain: the record/replay tape the Metadata,
-//! Person and Collection stores call through. It lives with the stores it serves (and names only
+//! Person, Collection and Music stores call through. It lives with the stores it serves (and names only
 //! data modules, `plex` and `plx_machine::landgate`), so the data layer reaches no application module.
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -113,7 +113,8 @@ fn person_completion(t: &mut Tape, slot: u32, data: &Value) -> Result<(), &'stat
 }
 /// A generation-stamped store's landing take, recorded or gated: under controlled bootstrap the
 /// tape answers ([`poll`]) and the landing is reported to the gate itself; otherwise the landing
-/// gate schedules the take. The one spelling of that choice for the Person and Collection stores.
+/// gate schedules the take. The one spelling of that choice for the Person, Collection and Music
+/// stores.
 /// `#[track_caller]`, like every wrapper between a gated take and its caller: the paced dump keys a
 /// claim by call site.
 #[track_caller]
@@ -221,6 +222,10 @@ pub fn validate_result(value: &Value) -> Result<(super::StoreId, u32), &'static 
             crate::collection::validate_record(slot, &value["data"])?;
             super::StoreId::Collection
         }
+        Some("music") => {
+            super::music_job::validate_record(slot, &value["data"])?;
+            super::StoreId::Music
+        }
         _ => return Err("unsupported content result"),
     };
     Ok((store, slot))
@@ -265,6 +270,9 @@ pub fn validate_admission(value: &Value, client: u32) -> Result<(), &'static str
         Some("collection") if keys(r, &["store","slot","gen","sid","client","job"])
             && r["slot"] == 0 && r["sid"].as_u64().is_some()
             && r["client"].as_u64().is_some() && r["job"].is_object() => {}
+        Some("music") if keys(r, &["store","slot","gen","sid","client","job"])
+            && r["sid"].as_u64().is_some() && r["client"].as_u64().is_some()
+            && r["slot"].as_u64().is_some_and(|slot| super::music_job::admission_job_is_valid(slot, &r["job"])) => {}
         _ => return Err("unsupported content admission"),
     }
     Ok(())

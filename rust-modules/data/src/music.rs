@@ -3,8 +3,8 @@
 //!
 //! This module is pure. It parses rows, names an album's kind, and orders and groups what it
 //! parsed. It asks no server, holds no state and starts nothing: the store that reads a server
-//! through it is the next step of `docs/music-plan.md`, stage 1, and the pages that draw it are
-//! stage 2.
+//! through it is `stores::music` (its request's body is `stores::music_job`), and the pages that
+//! draw it are stage 2 of `docs/music-plan.md`.
 //!
 //! Two things §11 does not know decide the shapes here. An album row may or may not carry its
 //! `Format` and `Subformat` tags depending on the listing it came from, so a row with neither is a

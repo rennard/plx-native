@@ -2,7 +2,7 @@
 //!
 //! A store's step asks for IO by pushing a typed job on its outbox; it starts no thread and reads
 //! no clock. The `Bridge` takes the jobs right after the step that emitted them
-//! (`Bridge::metadata_run`, `Bridge::person_pump`, `Bridge::collection_pump`,
+//! (`Bridge::metadata_run`, `Bridge::person_pump`, `Bridge::collection_pump`, `Bridge::music_pump`,
 //! `Bridge::catalog_open`, `Bridge::catalog_pump`, `Bridge::subsearch_pump`, `Bridge::search_pump`,
 //! `Bridge::reconcile_pump`, `Bridge::viewstate_run`, `Bridge::viewstate_pump`,
 //! `Bridge::browse_discover_pump`, or
@@ -72,6 +72,7 @@ use plx_data::metadata::{
 };
 use plx_data::person::{finish_person_job, PersonPort, PersonReq};
 use plx_data::stores::catalog::{finish_catalog_job, CatalogPort, CatalogReq};
+use plx_data::stores::music_job::{finish_music_job, MusicPort, MusicReq};
 use plx_data::stores::viewreconcile::{finish_reconcile_job, ReconcilePort, ReconcileReq};
 use plx_data::pms::{launch_hubs_job, HubRequest, HubsPort};
 use plx_data::stores::{Admission, StoreJob};
@@ -375,7 +376,7 @@ impl StoreRunner {
     }
 
     /// Start `job`, admitting it through the tape when its kind is taped (Detail, Collection,
-    /// Person; Catalog, subtitle search and view reconcile are not). Exactly one answer reaches its
+    /// Person, Music; Catalog, subtitle search and view reconcile are not). Exactly one answer reaches its
     /// port: the fetch's own, or a refusal when nothing was started.
     pub(crate) fn start(&mut self, job: StoreJob) {
         match job {
@@ -386,6 +387,7 @@ impl StoreRunner {
             StoreJob::WatchlistWrite(job, port) => self.start_watchlist_write(job, port),
             StoreJob::Detail(job, port) => self.start_detail(job, port),
             StoreJob::Collection(job, port) => self.start_collection(job, port),
+            StoreJob::Music(job, port) => self.start_music(job, port),
             StoreJob::LiveTv(job, port) => self.start_livetv(job, port),
             StoreJob::Person(job, port) => self.start_person(job, port),
             StoreJob::Hubs(job, port) => self.start_hubs(job, port),
@@ -446,6 +448,7 @@ impl StoreRunner {
                 | StoreJob::WatchlistWrite(..) | StoreJob::WatchlistResolve(..)
                 | StoreJob::Detail(..)
                 | StoreJob::Collection(..)
+                | StoreJob::Music(..)
                 | StoreJob::LiveTv(..)
                 | StoreJob::Person(..)
                 | StoreJob::Catalog(..)
@@ -548,6 +551,7 @@ impl StoreRunner {
                     | StoreJob::WatchlistWrite(..)
                     | StoreJob::WatchlistResolve(..)
                     | StoreJob::Collection(..)
+                    | StoreJob::Music(..)
                     | StoreJob::LiveTv(..)
                     | StoreJob::Person(..)
                     | StoreJob::Hubs(..)
@@ -621,6 +625,38 @@ impl StoreRunner {
             #[cfg(test)]
             Self::Held { parked: held, .. } => {
                 held.push(StoreJob::Collection(job, port));
+                true
+            }
+        }
+    }
+
+    fn start_music(&mut self, job: Job<MusicReq>, port: MusicPort) {
+        let addr = job.addr;
+        let request = job.req.admission(addr);
+        let admission = port.clone();
+        if !plx_data::stores::tape::admit(request, || self.launch_music(job, port)) {
+            // Nothing was started, so nothing will ever answer on its own: the refusal hands the
+            // page's claim back and tells its next pump, which backs off before it asks again.
+            admission.refused(addr);
+        }
+    }
+
+    /// Start the request on a worker, if the registry still holds the client the step decided on.
+    /// The check is made HERE, at the launch the tape records, so a replay (which never launches)
+    /// and a recording agree on the one boolean they both hold.
+    fn launch_music(&mut self, job: Job<MusicReq>, port: MusicPort) -> bool {
+        let (sid, key) = job.req.server();
+        let Some(client) = resolve(sid, key) else { return false };
+        match self {
+            Self::Live => {
+                let Job { addr, req } = job;
+                plx_base::task::spawn_small("music", move || {
+                    finish_music_job(&port, addr, client, req);
+                })
+            }
+            #[cfg(test)]
+            Self::Held { parked: held, .. } => {
+                held.push(StoreJob::Music(job, port));
                 true
             }
         }
@@ -1207,7 +1243,7 @@ fn start_watchlist_stream(&mut self, job: StoreJob) {
     }
 
     /// TEST ONLY: run every parked job on THIS thread through the production completion path
-    /// (`finish_detail_fetch` over `fetch_full`, `finish_collection_job`, `finish_person_job`,
+    /// (`finish_detail_fetch` over `fetch_full`, `finish_collection_job`, `finish_music_job`, `finish_person_job`,
     /// `finish_hubs_job`, `finish_catalog_job`, `finish_subsearch_job`, `finish_search_job`,
     /// `finish_save_recents_job`, `finish_season_job`, `finish_episodes_job`, `finish_reconcile_job`,
     /// `finish_browse_hubs_job`, `finish_view_write_job`, `finish_browse_directory_job`,
@@ -1356,6 +1392,14 @@ fn start_watchlist_stream(&mut self, job: StoreJob) {
                         None => port.refused(job.addr),
                     }
                 }
+                StoreJob::Music(job, port) => {
+                    // As for a collection job: a request whose client is gone is refused.
+                    let (sid, key) = job.req.server();
+                    match resolve(sid, key) {
+                        Some(client) => finish_music_job(&port, job.addr, client, job.req),
+                        None => port.refused(job.addr),
+                    }
+                }
                 StoreJob::Person(job, port) => {
                     // As above, for a local job; the two plex.tv reads name no client.
                     match person_client(&job.req) {
@@ -1492,6 +1536,7 @@ mod tests {
     use plx_data::stores::collection::{CollectionCmd, CollectionStore};
     use plx_data::stores::hubs::{HubsCmd, HubsStore};
     use plx_data::stores::metadata::{MetadataCmd, MetadataStore};
+    use plx_data::stores::music::{MusicCmd, MusicRef, MusicSlot, MusicStatus, MusicStore};
     use plx_data::stores::person::{PersonCmd, PersonStore};
     use plx_data::stores::search::{SearchCmd, SearchStore};
     use plx_data::stores::subsearch::SubSearchStore;
@@ -1788,6 +1833,167 @@ mod tests {
 
         assert!(!collection_claim_held(&store), "the refusal handed the claim back");
         assert!(!store.adapter_for_test().has_mail_for_test());
+    }
+
+    // ---- the Music lane: each outcome of a music job reaches its port once ----
+
+    /// A server registered at a port nothing listens on (a read that starts fails at once) and a
+    /// music store whose album page's first request, the record of `931101`, is out: the job its
+    /// pump emitted, keyed to the client the registry held when it did. The album's mailbox is
+    /// slot 1, so every assertion below is about a slot the Collection lane's tests never touch.
+    fn music_request() -> (ServerId, MusicStore, StoreJob) {
+        plx_plex::plex::reset_servers_for_test();
+        let sid = plx_plex::plex::register_for_test("runner", "127.0.0.1", 9, "t", "cid");
+        let keys = registry_keys();
+        let mut store = MusicStore::default();
+        assert!(store.run(MusicCmd::Open { slot: MusicSlot::Album, id: MusicRef::new(sid, "931101", "Album") }, &keys));
+        store.pump(plx_machine::landgate::fixture_gate(), &keys);
+        let mut jobs = store.take_jobs();
+        assert_eq!(jobs.len(), 1, "one open page, one request");
+        (sid, store, jobs.remove(0))
+    }
+
+    /// The admission record of that request, `admitted` as given.
+    fn music_admission(sid: ServerId, admitted: bool) -> serde_json::Value {
+        let client = plx_plex::plex::client_for(sid).expect("registered").instance_gen();
+        serde_json::json!({"content_resource":true,"admitted":admitted,
+            "request":{"store":"music","slot":1,"gen":1,"sid":sid.raw(),"client":client,
+                "job":{"Album":{"rk":"931101"}}}})
+    }
+
+    fn music_claim_held(store: &MusicStore) -> bool { store.adapter_for_test().busy_for_test(MusicSlot::Album) }
+    fn music_has_mail(store: &MusicStore) -> bool { store.adapter_for_test().has_mail_for_test(MusicSlot::Album) }
+
+    /// Recording, the registry still holding the client the step decided on: the worker starts,
+    /// reads, and posts its ONE answer into the album's mailbox; taking it releases the claim.
+    #[test]
+    fn a_music_job_whose_client_is_still_held_is_admitted_and_answered_once() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (sid, mut store, job) = music_request();
+        tape::init(None, false);
+
+        StoreRunner::live().start(job);
+        plx_base::task::drain_workers_for_test();
+
+        let admission = music_admission(sid, true);
+        assert_eq!(tape::validate_admission(&admission, 0), Ok(()), "the shape the tape's reader accepts");
+        assert_eq!(tape::finish(), (vec![admission], None),
+            "the request the runner admitted is the recorded shape, admitted");
+        assert!(music_has_mail(&store), "the worker answered");
+        assert!(!store.adapter_for_test().has_mail_for_test(MusicSlot::Artist), "…into its own page's mailbox");
+        tape::reset_for_test();
+        let generation = store.generation_for_test(MusicSlot::Album);
+        store.pump(plx_machine::landgate::fixture_gate(), &registry_keys());
+        assert_eq!(store.generation_for_test(MusicSlot::Album), generation, "the same page took the answer: it was not rebuilt");
+        assert!(!music_claim_held(&store), "the one answer released the claim");
+        assert_eq!(store.view().album().expect("open").status(), MusicStatus::Failed,
+            "the unreachable server's failure is what landed");
+        assert!(!store.has_jobs(), "a failed read is retried after its hold-off, not at once");
+    }
+
+    /// Replay with `"admitted":false`: the recorded run's launch was refused, so nothing starts and
+    /// the runner settles the request with one refusal. The claim comes back, and the page's next
+    /// pump sees the refusal and holds off instead of asking again at once.
+    #[test]
+    fn a_music_job_the_tape_does_not_admit_is_refused_once_and_the_page_backs_off() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (sid, mut store, job) = music_request();
+        let admission = music_admission(sid, false);
+        tape::init(None, true);
+        tape::begin([admission.clone()].into(), Default::default());
+
+        StoreRunner::live().start(job);
+        plx_base::task::drain_workers_for_test();
+
+        assert_eq!(tape::finish(), (vec![admission], None),
+            "the request the runner admitted is byte-for-byte the recorded one");
+        assert!(!music_claim_held(&store), "the refusal handed the claim back");
+        assert!(!music_has_mail(&store), "a refusal answers nothing");
+        tape::reset_for_test();
+        store.pump(plx_machine::landgate::fixture_gate(), &registry_keys());
+        assert!(!store.has_jobs(), "the page saw the refusal and is holding off");
+        assert_eq!(store.view().album().expect("open").status(), MusicStatus::Loading, "a refusal is not a failed read");
+    }
+
+    /// Replay with `"admitted":true`: the recorded run launched a worker and replay never does, so
+    /// the runner answers nothing. The request stays owed, to be settled by the replayed landing
+    /// (`a_replayed_answer_releases_the_claim_so_the_next_request_is_asked`, in the data crate).
+    #[test]
+    fn a_music_job_the_tape_admits_launches_nothing_under_replay_and_stays_owed() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (sid, store, job) = music_request();
+        let admission = music_admission(sid, true);
+        tape::init(None, true);
+        tape::begin([admission.clone()].into(), Default::default());
+
+        StoreRunner::live().start(job);
+        plx_base::task::drain_workers_for_test();
+
+        assert_eq!(tape::finish(), (vec![admission], None));
+        assert!(music_claim_held(&store), "no worker and no refusal answered: the claim is held");
+        assert!(!music_has_mail(&store));
+    }
+
+    /// The registry moved on between the step and the launch (a retoken here): the runner does not
+    /// start a request through a credential the step never asked with. The tape records the launch
+    /// as not admitted, and the refusal hands the claim back.
+    #[test]
+    fn a_music_job_whose_client_the_registry_has_moved_on_from_is_not_started() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (sid, store, job) = music_request();
+        plx_plex::plex::client_for(sid).expect("registered").set_token("rotated");
+        tape::init(None, false);
+
+        StoreRunner::live().start(job);
+        plx_base::task::drain_workers_for_test();
+
+        assert_eq!(tape::finish(), (vec![music_admission(sid, false)], None),
+            "recorded as a launch that did not happen");
+        assert!(!music_claim_held(&store), "the refusal handed the claim back");
+        assert!(!music_has_mail(&store), "nothing was read, so nothing answered");
+    }
+
+    /// `Held` parks an admitted music job and runs it when the test says so, through the production
+    /// completion; a newer DETAIL request retires only detail fetches, so the music job is kept.
+    #[test]
+    fn a_parked_music_job_is_kept_past_a_newer_detail_request_and_answers_when_run() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (_, mut store, job) = music_request();
+        let mut runner = StoreRunner::held();
+        let mut metadata = MetadataStore::default();
+
+        runner.start(job);
+        assert!(music_claim_held(&store) && !music_has_mail(&store), "parked, still out");
+        runner.start(request(&mut metadata, ServerId::UNSET, "d1"));
+        assert_eq!(runner.run_held_of(plx_data::stores::StoreId::Music), 1, "the music job was kept, and runs alone");
+
+        assert!(music_has_mail(&store), "the kept job ran and answered");
+        store.pump(plx_machine::landgate::fixture_gate(), &registry_keys());
+        assert!(!music_claim_held(&store), "the answer released the claim");
+        assert_eq!(runner.run_held(), 1, "the detail job is still parked behind it");
+    }
+
+    /// A parked job runs later, and the registry may have moved on by then: the held runner
+    /// refuses it, as the launch would have, so the claim is handed back and nothing answers.
+    #[test]
+    fn a_parked_music_job_whose_client_is_gone_when_it_runs_is_refused() {
+        let _serial = plx_base::testlock::serial();
+        let _rig = CollectionRig;
+        let (_, store, job) = music_request();
+        let mut runner = StoreRunner::held();
+
+        runner.start(job);
+        assert!(music_claim_held(&store), "parked, still out");
+        plx_plex::plex::reset_servers_for_test();
+        assert_eq!(runner.run_held(), 1);
+
+        assert!(!music_claim_held(&store), "the refusal handed the claim back");
+        assert!(!music_has_mail(&store));
     }
 
     // ---- the Person lane: each outcome of a person job reaches its port once ----

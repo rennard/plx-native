@@ -348,6 +348,14 @@ fn store(command: &plx_data::stores::StoreCmd) -> Result<Value, &'static str> {
                 CollectionCmd::ApplyView { .. } => return Err("unsupported controlled collection command"),
             }})
         }
+        StoreCmd::Music(cmd) => {
+            use plx_data::stores::music::MusicCmd;
+            json!({"music":match cmd {
+                MusicCmd::Open { slot, id } => json!({"open":[slot.ord(),id.sid.raw(),id.rk,id.name]}),
+                MusicCmd::Close { slot, id } => json!({"close":[slot.ord(),id.sid.raw(),id.rk]}),
+                MusicCmd::Reset => json!("reset"),
+            }})
+        }
         _ => return Err("unsupported Home store command"),
     })
 }

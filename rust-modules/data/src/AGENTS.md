@@ -13,6 +13,9 @@ has no outbox and no `Stores` wiring, so rule 6 does not apply to it.
   `enum StoreJob`), a request type that captures everything the worker needs (the server, the
   `ClientKey` the step decided on, the work), a port, and the IO body `finish_<kind>_job(port, addr,
   client, req)`. Model: `collection.rs` (`maybe_spawn`, `CollectionReq`, `CollectionPort`, #987).
+  A second model, for a store with more than one mailbox: `stores/music.rs` and
+  `stores/music_job.rs` (a refusal the step observes, rule 4; the claim released for an answer a
+  replay supplied; a body whose one server call is a parameter, rule 5).
 - **The runner (`rust-modules/src/app/adapters/stores.rs`)** resolves the key, records the tape's
   admission and starts the thread (`launch_collection`). This is the only place in the path that
   calls `client_for` or `spawn_small`.

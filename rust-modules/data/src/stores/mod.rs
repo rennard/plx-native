@@ -72,6 +72,8 @@ pub mod notify_map;
 pub mod person;
 pub mod collection;
 pub mod livetv;
+pub mod music;
+pub mod music_job;
 pub(crate) mod deck;
 pub(crate) mod deck_group;
 pub mod page_cache;
@@ -96,6 +98,8 @@ pub struct Stores {
     pub person: person::PersonStore,
     pub collection: collection::CollectionStore,
     pub livetv: livetv::LiveTvStore,
+    /// An artist's page and an album's page (`stores::music`). Appended last, like its `StoreId`.
+    pub music: music::MusicStore,
     pub search: search::SearchStore,
     /// The player's subtitle search & download (`crate::subsearch`). Appended last.
     pub subtitle_search: subsearch::SubSearchStore,
@@ -133,6 +137,7 @@ impl Default for Stores {
             person: person::PersonStore::default(),
             collection: collection::CollectionStore::default(),
             livetv: livetv::LiveTvStore::default(),
+            music: music::MusicStore::default(),
             search: search::SearchStore::default(),
             subtitle_search: subsearch::SubSearchStore::default(),
             viewstate: std::cell::RefCell::new(viewstate::ViewStateStore::default()),
@@ -246,6 +251,26 @@ pub fn person_run(&mut self, cmd: person::PersonCmd, input: &crate::person::Pers
         self.collection.view()
     }
 
+    /// Run one Music command; `keys` is the registry's answer as of this call. A command emits no
+    /// job.
+    pub fn music_run(&mut self, cmd: music::MusicCmd, keys: &plx_plex::plex::ClientKeys) -> bool {
+        let _step = plx_base::step::StepScope::enter();
+        self.music.run(cmd, keys)
+    }
+
+    /// Pump the Music store; `keys` is the registry's answer as of this call. It does NOT start the
+    /// requests it emitted: a caller that returns without [`Stores::take_jobs_of`] and handing the
+    /// jobs to a runner has stranded a page's fetch. The one production caller is
+    /// `Bridge::music_pump`, which drains in the same call.
+    pub fn music_pump(&mut self, keys: &plx_plex::plex::ClientKeys) -> bool {
+        let _step = plx_base::step::StepScope::enter();
+        self.music.pump(&self.landgate, keys)
+    }
+
+    pub fn music_view(&self) -> music::MusicView<'_> {
+        self.music.view()
+    }
+
     pub fn livetv_run(&mut self, cmd: livetv::LiveTvCmd, input: &livetv::LiveTvInput<'_>) -> bool {
         self.livetv.run(cmd, &self.landgate, input)
     }
@@ -320,6 +345,7 @@ pub fn person_pump(&mut self, input: &crate::person::PersonInput<'_>) -> bool {
         match id {
             StoreId::Notify => self.notify.take_jobs(),
             StoreId::LiveTv => self.livetv.take_jobs(),
+            StoreId::Music => self.music.take_jobs(),
             StoreId::Watchlist => self.watchlist.take_jobs(),
             StoreId::Metadata => self.metadata.take_jobs(),
             StoreId::Collection => self.collection.take_jobs(),
@@ -346,6 +372,7 @@ pub fn person_pump(&mut self, input: &crate::person::PersonInput<'_>) -> bool {
         match id {
             StoreId::Notify => self.notify.has_jobs(),
             StoreId::LiveTv => self.livetv.has_jobs(),
+            StoreId::Music => self.music.has_jobs(),
             StoreId::Watchlist => self.watchlist.has_jobs(),
             StoreId::Metadata => self.metadata.has_jobs(),
             StoreId::Collection => self.collection.has_jobs(),
@@ -705,6 +732,7 @@ pub fn person_pump(&mut self, input: &crate::person::PersonInput<'_>) -> bool {
             StoreId::Browse => self.browse.borrow().gen(),
             StoreId::Collection => self.collection.gen(),
             StoreId::LiveTv => self.livetv.gen(),
+            StoreId::Music => self.music.gen(),
             StoreId::Hubs => self.hubs.gen(),
             StoreId::Metadata => self.metadata.gen(),
             StoreId::Person => self.person.gen(),
@@ -757,6 +785,9 @@ pub fn person_pump(&mut self, input: &crate::person::PersonInput<'_>) -> bool {
         if let Some(generation) = self.livetv.take_notice() {
             notices.push((StoreId::LiveTv, generation));
         }
+        if let Some(generation) = self.music.take_notice() {
+            notices.push((StoreId::Music, generation));
+        }
         notices
     }
 }
@@ -788,6 +819,9 @@ pub enum StoreId {
     Notify,
     /// Independent DVR lineup and guide; appended without moving recorded ordinals.
     LiveTv,
+    /// An artist's page and an album's page (`stores::music`); appended without moving recorded
+    /// ordinals.
+    Music,
 }
 
 /// Route-scoped background work, distinct from a user command. Polling an idle store must not
@@ -834,6 +868,11 @@ pub enum StoreJob {
     /// One collection page request (resolve, header or children), emitted by the Collection pump
     /// and addressed by the listing's generation. One is out at a time.
     Collection(plx_machine::job::Job<crate::collection::CollectionReq>, crate::collection::CollectionPort),
+    /// One music page request (an artist's or an album's own record, or one window of its
+    /// listing), emitted by the Music pump and addressed by the request epoch its page was opened
+    /// under. One is out per page, so at most two at once, each answering into its page's mailbox
+    /// (the port names it).
+    Music(plx_machine::job::Job<music_job::MusicReq>, music_job::MusicPort),
     /// One person fetch (a plex.tv read, or a read of one registered server), emitted by the Person
     /// pump in ascending slot order. Several are out at once (the fan-out), each answering into its
     /// own mailbox slot.
@@ -926,7 +965,7 @@ impl StoreJob {
     /// The admission family of this job's kind.
     pub fn admission(&self) -> Admission {
         match self {
-            Self::Detail(..) | Self::Collection(..) | Self::Person(..) => Admission::Tape,
+            Self::Detail(..) | Self::Collection(..) | Self::Person(..) | Self::Music(..) => Admission::Tape,
             Self::Hubs(..) => Admission::Home,
             // A controlled run never emits the section hubs' work: `bootstrap/effects.rs` `store()`
             // accepts only `Browse(Reset)` and `Browse(Discovery(..))` and `work_value()` refuses
@@ -974,6 +1013,7 @@ impl StoreJob {
             Self::Detail(..) | Self::MetaSeason(..) | Self::MetaEpisodes(..) | Self::MetaRelated(..) | Self::MetaAltSources(..) => StoreId::Metadata,
             Self::Collection(..) => StoreId::Collection,
             Self::LiveTv(..) => StoreId::LiveTv,
+            Self::Music(..) => StoreId::Music,
             Self::Person(..) => StoreId::Person,
             Self::NotifyStream(..) => StoreId::Notify,
             Self::WatchlistList(..) | Self::WatchlistRematch(..) | Self::WatchlistDelta(..)
@@ -990,7 +1030,7 @@ impl StoreJob {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 14] = [
+    pub const ALL: [StoreId; 15] = [
         StoreId::Browse,
         StoreId::Hubs,
         StoreId::Metadata,
@@ -1005,6 +1045,7 @@ impl StoreId {
         StoreId::Catalog,
         StoreId::Notify,
         StoreId::LiveTv,
+        StoreId::Music,
     ];
 
     /// The library's ordinal for this store (spec §5.1: the library never names `StoreId`).
@@ -1032,6 +1073,7 @@ impl StoreId {
             StoreId::Catalog => "catalog",
             StoreId::Notify => "notify",
             StoreId::LiveTv => "livetv",
+            StoreId::Music => "music",
         }
     }
 }
@@ -1049,6 +1091,7 @@ pub enum StoreCmd {
     ViewState(viewstate::ViewStateCmd),
     SubtitleSearch(subsearch::SubSearchCmd),
     LiveTv(livetv::LiveTvCmd),
+    Music(music::MusicCmd),
 }
 
 impl StoreCmd {
@@ -1063,6 +1106,7 @@ impl StoreCmd {
             StoreCmd::ViewState(_) => StoreId::ViewState,
             StoreCmd::SubtitleSearch(_) => StoreId::SubtitleSearch,
             StoreCmd::LiveTv(_) => StoreId::LiveTv,
+            StoreCmd::Music(_) => StoreId::Music,
         }
     }
 }
@@ -1529,7 +1573,9 @@ mod tests {
         assert_eq!(StoreId::Notify.name(), "notify");
         assert_eq!(StoreId::LiveTv.ord(), StoreOrd(13));
         assert_eq!(StoreId::LiveTv.name(), "livetv");
-        assert_eq!(StoreId::from_ord(StoreOrd(14)), None);
+        assert_eq!(StoreId::Music.ord(), StoreOrd(14));
+        assert_eq!(StoreId::Music.name(), "music");
+        assert_eq!(StoreId::from_ord(StoreOrd(15)), None);
         let original = ["browse", "hubs", "metadata", "search", "person", "viewstate",
             "collection", "subsearch", "viewreconcile", "viewstop", "watchlist", "catalog"];
         for (ord, name) in original.into_iter().enumerate() {
