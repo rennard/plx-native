@@ -1,0 +1,160 @@
+name: Music captures
+
+# FORK-ONLY, AND WHY IT EXISTS. The music work on this fork is written from a session that can
+# neither compile the simulator nor download an Actions artifact, so nothing drawn could be looked
+# at before a television showed it. This job renders named scenes of `tests/screenshots/scenes.json`
+# in the Linux simulator against the mock server's demo library (`tools/screenshots.py`, the same
+# driver and build as site-video.yml's `stills` job) and puts the JPEGs where a `git fetch` reaches
+# them: one commit, force-pushed to `captures/<branch>`.
+#
+# WHAT A CAPTURE IS EVIDENCE OF: layout, focus and content of a settled screen, drawn by Mesa's
+# software renderer at 1920x1080. NOT of text rasterization on the set, frame rate, the video plane
+# or playback (the `which-tier` skill). It does not travel upstream: `docs/music-plan.md`, stage 7.
+#
+# The recipe below is `stills`' own, minus the pinned encoder and the determinism pair: these
+# images are looked at, never committed to the site, so the runner's ffmpeg and one capture do.
+
+on:
+  push:
+    branches: [music-playback, 'music-stage-*']
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: 'Comma-separated scene names from tests/screenshots/scenes.json'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  # A newer push of the same branch supersedes the render in flight; its captures are the ones wanted.
+  group: music-captures-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LC_ALL: C
+  TZ: UTC
+  # Mesa software GL, as site-video.yml pins it.
+  LIBGL_ALWAYS_SOFTWARE: "1"
+  GALLIUM_DRIVER: llvmpipe
+  LP_NATIVE_VECTOR_WIDTH: "256"
+  SDL_VIDEODRIVER: x11
+  PLXNATIVE_DEMO_CACHE: ${{ github.workspace }}/.demo-cache
+  SHOT_TDIR: rust-modules/target-sim-shots
+  # The scenes a push captures. None of these composes the link-preview card, which needs a browser.
+  DEFAULT_SCENES: library,detail,search
+
+jobs:
+  render:
+    name: Render the scenes (Linux, llvmpipe)
+    runs-on: ubuntu-24.04
+    # `stills` measures 23 minutes for every scene twice; this is a few scenes once, plus the same builds.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install SDL/OpenGL, the virtual display and the host FFmpeg's assembler
+        timeout-minutes: 15
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libsdl2-dev libsdl2-ttf-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth cmake pkg-config mesa-utils nasm
+          recommends: "true"
+      - name: Install ffmpeg and Pillow (the library's derive step, the JPEG encodes)
+        timeout-minutes: 15
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg python3-pil
+
+      - id: toolchain
+        name: Identify the host toolchain
+        run: echo "id=$(./ci/host-toolchain-id.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache the host libass stack
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor/libass-prefix-host
+          key: host-libass-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('ci/build-libass.sh', 'ci/build-libass.py', 'ci/dependencies.json', 'ci/deps.py', 'ci/arm-cc.py', 'ci/check-link-evidence.py', 'ci/stage-link-evidence.py', 'ci/patches/libass-0001-grow-font-faces.patch', 'src/ass.c', 'src/ass_text.c', 'src/ass_fonts.c', 'src/ass_internal.h', 'src/ass_composite.h', 'include/ass.h') }}
+      - name: Cache the pinned downloads
+        uses: ./.github/actions/deps-cache
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rust-modules -> target-sim-shots
+          key: music-captures
+      - name: Build the host FFmpeg
+        run: HOST=1 ./ci/build-ffmpeg.sh
+      - name: Build the screenshots simulator
+        # `make screenshots-sim` stages `.dylib`s as prerequisites (macOS); the `.so`s are put in place below.
+        run: make screenshots-sim FFMPEG_HOST_STAGED=
+      - name: Put the host FFmpeg beside the simulator
+        # AFTER the make above: on a fresh checkout the Makefile deletes `pkg/lib*-plx.so.*` while parsing.
+        run: |
+          cp -L vendor/ffmpeg-prefix-host/lib/lib*-plx.so.[0-9][0-9] pkg/
+          test -f pkg/libavformat-plx.so.63 -a -f pkg/libavcodec-plx.so.63 -a -f pkg/libavutil-plx.so.61
+
+      - name: Cache the demo library's source images
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PLXNATIVE_DEMO_CACHE }}/src
+          key: demo-src-${{ hashFiles('tests/demo_library/assets.json') }}
+      - name: Fetch and derive the demo library
+        timeout-minutes: 20
+        run: |
+          python3 tools/demo_library.py fetch
+          python3 tools/demo_library.py derive
+
+      - name: Render the scenes
+        timeout-minutes: 20
+        env:
+          SCENES: ${{ inputs.scenes || env.DEFAULT_SCENES }}
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' \
+            python3 tools/screenshots.py --bin "$SHOT_TDIR/debug/plxnative-sim" --out out/captures --only "$SCENES"
+          ls -l out/captures
+      - name: Upload the captures
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: music-captures-${{ github.sha }}
+          path: out/captures/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Push the captures to captures/<branch>
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job that may write, and it runs no code from the tree: it holds the images and git.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: music-captures-${{ github.sha }}
+          path: captures
+      - name: One commit, force-pushed
+        # A single-commit branch: images are replaced, never accumulated, so the repository does not
+        # grow by a set of JPEGs per push. A push made with this token starts no workflow.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ github.ref_name }}
+        run: |
+          cd captures
+          printf '# Simulator captures\n\nOf `%s` at `%s`, by the `Music captures` workflow (run %s).\n\nDrawn by a software renderer against the demo library: evidence of layout and content, not of the television.\n' \
+            "$SOURCE_REF" "$SOURCE_SHA" "$GITHUB_RUN_ID" > README.md
+          git init -q -b captures
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Simulator captures of ${SOURCE_REF} at ${SOURCE_SHA}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "captures:refs/heads/captures/${SOURCE_REF//\//-}"
