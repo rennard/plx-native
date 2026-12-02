@@ -1,6 +1,6 @@
 {
  "flaky": [],
- "generated": "2026-12-02T17:43:30Z",
+ "generated": "2026-12-02T20:11:21Z",
  "metrics": [
   {
    "change30_pct": null,
@@ -14,7 +14,7 @@
    "label": "PR CI wait",
    "n_now": 10,
    "n_prev": 0,
-   "now": 433.0,
+   "now": 429.5,
    "prev7": null,
    "shown": true,
    "state": "new",
