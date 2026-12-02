@@ -33,6 +33,8 @@ mod servers;
 mod hubs;
 mod library;
 pub mod collections;
+/// Music reads: an artist's or an album's own record and its children. `docs/pms-api.md` §11.
+pub mod music;
 /// Live TV reads: DVRs, their guide lineups and what is airing now. `docs/pms-api.md` §10.
 pub mod livetv;
 /// Agent-backed subtitle search & download. `docs/pms-api.md` §8 is the verified contract; the
