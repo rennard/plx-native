@@ -140,6 +140,21 @@ A music row is no longer a movie to anything that asks. In the order a viewer wo
 
 A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile is stage 2's.
 
+### What the first captures showed (2026-12-02)
+
+The capture job drew the music library for the first time (`music-artists`, `music-artists-focus`,
+`music-albums`, `music-tracks` on `captures/music-playback`, against the seeded mock): the Music
+pill after TV Shows, three artists, eight albums and the tracks, each listing under its own type.
+No tile reads "Movie". Two things stage 2's tile has to answer:
+
+- **A music tile has no title under it.** The Library grid captions a focused tile with its facts
+  line, as it does a film ("2022 · 6m"): a focused album reads "2008", a focused track "3m", and a
+  focused artist nothing at all. A film's poster carries its title in the artwork; an artist's
+  photograph and many album covers do not, and a track's tile is its album's cover, the same for
+  every track of the album. (The television trial read "Movie" under every tile, so that set shows
+  titles through its Under posters setting; the default the capture runs with does not.)
+- The tiles are portrait, so a square cover will be cropped to 2:3 until the square tile.
+
 ### What the library types left open
 
 - **No letters rail and no band rail on an album or a track listing.** Which order a server counts
