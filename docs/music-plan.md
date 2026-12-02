@@ -2,7 +2,8 @@
 
 Written 2026-11-29, after the first working slices on `music-playback` (`docs/music.md` records what
 those are), and revised 2026-12-02 after the first trial on a television. This replaces that
-document's stage list. Stage 0 is closed except for one log; every stage after it is still to do.
+document's stage list. Stage 0 is closed except for one log; stage 1 is part written (its table says
+which parts); every stage after it is still to do.
 
 ## What was decided
 
@@ -42,12 +43,14 @@ music kinds.
 
 ## Rules for every stage
 
-1. **One stage is one pull request** into the integration branch, squash-merged. The integration
-   branch is `music-playback` (it already exists and its draft pull request against `main` is where
-   the whole is read and CI runs); a stage is cut as `music-stage-N`. `main` stays identical to
-   upstream `main`, and upstream `main` is merged into `music-playback` at the start of each stage.
-   Stage 0 is the exception: it is notes and a fork-only workflow, no product code, and landed on the
-   integration branch directly.
+1. **Work is committed to the integration branch.** The integration branch is `music-playback`: its
+   draft pull request against `main` (#1) is where the whole is read and where CI runs on every push.
+   This rule first said one stage was one pull request, cut as `music-stage-N` and squash-merged. The
+   owner changed it on 2026-12-02: `music-stage-1` was merged into `music-playback` part-way through
+   stage 1 (a fast-forward, which closed pull request #2 as merged), and the work continues on
+   `music-playback` itself. A stage is still one unit with its own exit, and a stage's commits stay
+   separable so that stage 7 can offer them upstream stage by stage. `main` stays identical to upstream
+   `main`, and upstream `main` is merged into `music-playback` at the start of each stage.
 2. **Evidence is named by tier** (the `which-tier` skill). Logic: host tests in CI. Anything drawn:
    simulator captures. Playback: the television. A stage is not done on a tier that cannot see it.
 3. **No ledger grows** (`ci/allow/`), no machine reads a global, starts a worker or reads a clock
@@ -101,8 +104,9 @@ met a path it does not know. The mock now answers it with no Live TV provider. W
 
 ## Stage 1: music as data
 
-Branch `music-stage-1`, pull request #2 into `music-playback`. Written means "in the branch with its
-host tests"; nothing in this stage is drawn or played.
+On `music-playback` (rule 1; it began on `music-stage-1`, pull request #2). Written means "in the
+branch with its host tests". Nothing in this stage adds a page or a player, but two parts of it change
+what the existing screens show, and nobody has seen either on a simulator or a television yet.
 
 | Part | State |
 |---|---|
@@ -110,16 +114,55 @@ host tests"; nothing in this stage is drawn or played.
 | **The calls**, in `docs/pms-api.md` section 11. | Written, and marked there as NOT read from a server. Four calls have a television's evidence; the field sets are assumed. |
 | **Models** (`plex/src/plex/models.rs`): a track's own performer and album year, an album's `Format` and `Subformat`. The rest of an artist, album or track was already on the common row. | Written. |
 | **Rows** (`data/src/music.rs`): album and track rows, an album's kind, an artist's albums grouped by kind and newest first, an album's tracks by disc. Pure. | Written. |
-| **A Music store** (`data/src/stores/music.rs`, per `data/src/AGENTS.md`): an artist's page and an album's page. Jobs out, ports back, keys handed in, on the tape like Collection; the runner's launch, the Bridge's pump and drain, `Stores::take_jobs_of`. | To do. |
-| **Card kinds** (`data/src/pms.rs`): an artist, an album and a track are kinds of their own. `parse_item` maps every kind it does not know to `0`, the movie, which is why a music tile on the set read "Movie". | To do. |
-| **Library types** (`data/src/browse/mod.rs`): a music library lists Artists, Albums or Tracks (`type=8/9/10`), each with its count noun as a plural message in every language, and its rail. Its sorts are taken from `Meta.Type[].Sort[]`, as for every other type. | To do. |
+| **A Music store** (`data/src/stores/music.rs`, per `data/src/AGENTS.md`): an artist's page and an album's page. Jobs out, ports back, keys handed in, on the tape like Collection; the runner's launch, the Bridge's pump and drain, `Stores::take_jobs_of`. | To do. The last part of this stage, and the largest: it is the one that touches the runner, the Bridge and the tape. |
+| **Card kinds** (`data/src/pms.rs`): an artist, an album and a track are kinds of their own (`KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`). `parse_item` mapped every kind it did not know to `0`, the movie, which is why a music tile on the set read "Movie". | Written. See "What the card kinds changed". |
+| **Library types** (`data/src/browse/mod.rs`): a music library lists Artists, Albums or Tracks (`type=8/9/10`), each with its title, its count noun as a plural message and its empty read-out in every language. Its sorts are taken from `Meta.Type[].Sort[]`, as for every other type. | Written, without a rail for albums and tracks. See "What the library types left open". |
+
+### What the card kinds changed
+
+A music row is no longer a movie to anything that asks. In the order a viewer would meet it:
+
+- The kind word under a tile is gone: an artist, an album or a track is captioned with its title and
+  no "Movie".
+- As a card it wears no watched or unwatched mark and no resume bar, whatever play counts the server
+  sends. Play counts are read from the wire by `data/src/music.rs`, for the pages of stage 2.
+- A track's tile shows its cover (its own thumb, then its album's), not its artist's photograph.
+- **A music card has no hold menu.** `item_menu::has_actions` refuses it, as it refuses a collection:
+  every row that menu builds is worded for video ("Go to Movie", "Mark as Watched", the Watchlist).
+  Until now a hold opened that video menu on a music tile. Music rows of its own are stage 2's (the
+  pages) and stage 4's (the queue).
+- A press that asks to PLAY a music card (Home's hero, a Continue Watching card) no longer takes the
+  movie's arm, which handed a track to the video player. It takes the show's (`activate_card`): the
+  item's page is requested and what Play does is decided when that lands (`menu_play_tick`). What it
+  then does for an artist, an album or a track has not been traced or pressed on a set; stage 3
+  replaces this path when a play request names its kind.
+
+A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile is stage 2's.
+
+### What the library types left open
+
+- **No letters rail and no band rail on an album or a track listing.** Which order a server counts
+  `firstCharacter?type=9` and `type=10` in is not known, and seasons and episodes show it is not
+  always the listing's own title. A wrong guess draws a rail whose jumps land on the wrong row, so
+  `SortEntry::is_title_order` answers no for both until a server is read (`docs/pms-api.md` §11, "To
+  turn the assumptions into observations"). An artist listing keeps the letters it had.
+- **The Unwatched and Genre filters are offered on all three listings**, as they already were on
+  artists, and send what a video listing sends (`unwatched=1`, `genre=`). Whether a server honours
+  either for music is not known.
+- **The translations of the eight new messages were drafted without a native reader**
+  (`browse.kind.artists|albums|tracks`, `browse.count.artists|albums|tracks`,
+  `browse.library.no_albums|no_tracks`, in all thirteen catalogs). `docs/localization.md` asks for a
+  native speaker's reading before a translation is merged upstream.
+- A track in the grid opens its own page, the borrowed Detail page, where Play starts it. An album
+  opens the show-shaped page. Both are stage 2's to replace.
 
 Moved out of this stage: removing the show-shape borrowing from `metadata.rs`. It goes with stage 2,
 when the artist and album pages replace it, so the integration branch can still open an album and play
 a track on the set in between.
 
 *Exit:* host tests for the store and the parsers; `docs/pms-api.md` documents each call; and the field
-sets in section 11 read from a real server (key names only), which needs the owner once.
+sets in section 11 read from a real server (key names only), which needs the owner once. That read
+now also decides the rail of the album and track listings.
 
 ## Stage 2: artist and album pages
 
@@ -203,8 +246,8 @@ playing session. Stage 6 last because it reuses the tiles, the track table and t
 
 1. The event log of one track playing on the set, pulled over SSH (stage 0, point 1). Not blocking
    stages 1 and 2.
-2. A word to merge each stage's pull request once its evidence is in: a merge needs the owner's
-   authorization.
+2. A word that a stage's evidence is accepted before the next one starts, now that stages are not
+   separate pull requests (rule 1), and the authorization for any merge into `main` or offer upstream.
 3. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
    to a real viewing record while it is being tested.
 

@@ -119,14 +119,16 @@ on. The rest of the table is the borrowed show page and the side-engine sheet be
    and an album the show's shape (an artist's albums are its seasons, numbered by position; an
    album is its own one season; tracks are the episodes). The page still words itself as a show.
 
-   Known gaps: only the original file's URL is tried (no transcode fallback), a card's hold-menu
-   Play opens the page instead of playing, and music does not stop for a Live TV tune or a
-   held trailer start.
+   Known gaps: only the original file's URL is tried (no transcode fallback), and music does not
+   stop for a Live TV tune or a held trailer start. A music card has had no hold menu since the
+   card kinds (`docs/music-plan.md`, "What the card kinds changed"); before them a hold opened the
+   video menu, whose Play opened the page instead of playing.
 3. **Reach.** Written. `SecKind::Artist` is a library type again: a music library gets a pill
    after TV Shows (`TAB_KEY_MUSIC`, `HomeTab::Music`), its grid lists artists (`type=8`), and an
    artist opens the show-shaped page above. The per-type tables in `browse/view.rs` are indexed
-   by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family,
-   shows no sort value and counts as "items".
+   by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family and
+   shows no sort value. Since the plan's stage 1 the library also lists its albums (`type=9`) and
+   its tracks (`type=10`) from the type menu, and each count has its own noun ("31 artists").
 4. **Now Playing.** Written, except scrobbling.
    - The queue (`app/music.rs`): Play on a track queues every track its album or artist page has
      loaded and starts at the pressed one; a track that ends is followed by the next; a failed

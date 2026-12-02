@@ -2012,6 +2012,12 @@ A music section is `type: "artist"` in `/library/sections` (§1). Its `/all` tak
 are not listed here because no server was read; the app must take them from `Meta.Type[].Sort[]`
 as it does for every other type, and offer none it was not sent.
 
+The app asks all three (`LibraryType::Primary`, `Albums` and `Tracks` in a music library). *Not
+known:* which order `firstCharacter?type=9` and `type=10` count their letters in (an album's own
+title, or its artist's, as seasons and episodes count by their show's), so the app shows no letters
+rail on either listing; and whether `unwatched=1` and `genre=` filter a music listing, which the app
+sends as it does for video.
+
 ### The rows (assumed field sets)
 
 | Row | Fields beyond the common ones (`ratingKey`, `key`, `guid`, `type`, `title`, `titleSort`, `summary`, `thumb`, `art`, `addedAt`, `updatedAt`) |
@@ -2052,7 +2058,10 @@ One artist, one of its albums and one track of that album, read from a real serv
 `Accept: application/json`: `/library/sections/{id}/all?type=8&includeMeta=1`, the same with
 `type=9` and `type=10`, the artist's and the album's `/children`, and
 `/library/metadata/{album}` and `/library/metadata/{track}`. Only the KEY NAMES are needed, not
-the values, so nothing from a household's library has to leave it.
+the values, so nothing from a household's library has to leave it. For the rail of the album and
+track listings, two more: the `Sort[]` keys each of the three `includeMeta=1` answers declares, and
+`/library/sections/{id}/firstCharacter?type=9` (and `type=10`) beside the first titles of the same
+listing sorted by `titleSort`, which shows what the letters are counted by.
 
 ---
 
