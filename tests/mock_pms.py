@@ -3935,6 +3935,13 @@ class MockPms:
             answered = self.livetv_handle(method, p, q, headers, j)
             if answered is not None:
                 return answered
+        elif p == "/media/providers" and method in ("GET", "HEAD"):
+            # The app asks every server it holds where its Live TV is (`plex/livetv.rs`), fixture or
+            # not. A PMS with no tuner still answers: its library provider and no `livetv` one. Left
+            # unanswered, the read counted as a path the mock does not know, and `tools/screenshots.py`
+            # refuses a capture whose mock met one, so every scene failed.
+            rows = [{"identifier": "com.plexapp.plugins.library", "protocols": "library", "title": "Movies"}]
+            return j(self.container(size=len(rows), MediaProvider=rows))
 
         # plex.tv's QR sign-in, for `plxnative-plextv` (see the module doc). Pending — the state
         # the sign-in screen is captured in — unless `--authorize-after N` links it on the Nth poll.

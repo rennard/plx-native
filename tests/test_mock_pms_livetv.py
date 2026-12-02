@@ -96,6 +96,13 @@ class LiveTvOff(unittest.TestCase):
         self.assertNotIn("Dvr", mc)
         self.assertIn("/livetv/dvrs", pms.unknown)
 
+    def test_the_providers_read_answers_with_no_live_tv_provider(self):
+        # The app asks every server this at boot, so it is not a path the mock may leave unknown.
+        pms = make()
+        mc = json.loads(call(pms, "GET", "/media/providers")[2])["MediaContainer"]
+        self.assertEqual([row["protocols"] for row in mc["MediaProvider"]], ["library"])
+        self.assertEqual(pms.unknown, [])
+
     def test_library_decision_same(self):
         off, on = make(), make_live()
         rk = next(k for k, it in off.lib.items.items() if it.get("type") == "movie")
