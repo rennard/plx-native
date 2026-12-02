@@ -299,5 +299,22 @@
   "browse.music.pause": "Szünet",
   "browse.music.next": "Következő szám",
   "browse.music.previous": "Előző szám",
-  "browse.music.stop": "Leállítás"
+  "browse.music.stop": "Leállítás",
+  "browse.kind.artists": "Előadók",
+  "browse.kind.albums": "Albumok",
+  "browse.kind.tracks": "Számok",
+  "browse.count.artists": {
+    "one": "{count} előadó",
+    "other": "{count} előadó"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "other": "{count} album"
+  },
+  "browse.count.tracks": {
+    "one": "{count} szám",
+    "other": "{count} szám"
+  },
+  "browse.library.no_albums": "Nincs album itt: {library}",
+  "browse.library.no_tracks": "Nincs szám itt: {library}"
 }

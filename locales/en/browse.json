@@ -2403,5 +2403,61 @@
   "browse.music.stop": {
     "value": "Stop",
     "description": "Now Playing sheet row that stops the music and clears the queue"
+  },
+  "browse.kind.artists": {
+    "value": "Artists",
+    "description": "Library type row and header word for a music library's own listing, its artists (the library itself is still called Music in the top strip)"
+  },
+  "browse.kind.albums": {
+    "value": "Albums",
+    "description": "Library type row and header word for a music library listing its albums"
+  },
+  "browse.kind.tracks": {
+    "value": "Tracks",
+    "description": "Library type row and header word for a music library listing its tracks (songs)"
+  },
+  "browse.count.artists": {
+    "value": {
+      "one": "{count} artist",
+      "other": "{count} artists"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Count of artists a music library lists, beside a number: the Sources list line and the Library header's read-out"
+  },
+  "browse.count.albums": {
+    "value": {
+      "one": "{count} album",
+      "other": "{count} albums"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Count of albums a music library lists, beside a number in the Library header's read-out"
+  },
+  "browse.count.tracks": {
+    "value": {
+      "one": "{count} track",
+      "other": "{count} tracks"
+    },
+    "args": {
+      "count": "i64"
+    },
+    "description": "Count of tracks (songs) a music library lists, beside a number in the Library header's read-out"
+  },
+  "browse.library.no_albums": {
+    "value": "No albums in {library}",
+    "args": {
+      "library": "str"
+    },
+    "description": "Empty read-out for a music library that lists no albums; {library} is the library title"
+  },
+  "browse.library.no_tracks": {
+    "value": "No tracks in {library}",
+    "args": {
+      "library": "str"
+    },
+    "description": "Empty read-out for a music library that lists no tracks (songs); {library} is the library title"
   }
 }

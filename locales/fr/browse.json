@@ -311,5 +311,25 @@
   "browse.music.pause": "Pause",
   "browse.music.next": "Piste suivante",
   "browse.music.previous": "Piste précédente",
-  "browse.music.stop": "Arrêter"
+  "browse.music.stop": "Arrêter",
+  "browse.kind.artists": "Artistes",
+  "browse.kind.albums": "Albums",
+  "browse.kind.tracks": "Pistes",
+  "browse.count.artists": {
+    "one": "{count} artiste",
+    "many": "{count} artistes",
+    "other": "{count} artistes"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "many": "{count} albums",
+    "other": "{count} albums"
+  },
+  "browse.count.tracks": {
+    "one": "{count} piste",
+    "many": "{count} pistes",
+    "other": "{count} pistes"
+  },
+  "browse.library.no_albums": "Aucun album dans {library}",
+  "browse.library.no_tracks": "Aucune piste dans {library}"
 }

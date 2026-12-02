@@ -221,7 +221,9 @@ impl BandFamily {
                     _ => None,
                 };
             }
-            LibraryType::Seasons | LibraryType::Collections => return None,
+            // No band family is proven for an album or a track listing either (`SecKind::Artist`
+            // above): no rail but the letters.
+            LibraryType::Seasons | LibraryType::Collections | LibraryType::Albums | LibraryType::Tracks => return None,
         }
         match key {
             "rating" => Some(Self::Rating),

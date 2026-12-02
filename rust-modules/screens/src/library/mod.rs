@@ -116,7 +116,7 @@ enum Readout { Loading, Empty, Failed, Grid }
 /// episodes (`LibraryType::offered`). An exhaustive match on both, not a wildcard: a library kind or
 /// a listing added later must decide for itself.
 fn value_row_kind(kind: SecKind, listed: plx_data::browse::LibraryType) -> Option<std::os::raw::c_int> {
-    use plx_data::browse::LibraryType::{Collections, Episodes, Primary, Seasons};
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
     use plx_data::pms::{KIND_EPISODE, KIND_MOVIE, KIND_SEASON, KIND_SHOW};
     match (kind, listed) {
         (SecKind::Movie | SecKind::Show, Collections) => None,
@@ -125,8 +125,9 @@ fn value_row_kind(kind: SecKind, listed: plx_data::browse::LibraryType) -> Optio
         (SecKind::Show, Seasons) => Some(KIND_SEASON),
         (SecKind::Show, Episodes) => Some(KIND_EPISODE),
         (SecKind::Movie, Seasons | Episodes) => None,
-        // An artist row shows no sort value yet.
+        // An artist, album or track row shows no sort value yet, and a video library lists none.
         (SecKind::Artist, _) => None,
+        (SecKind::Movie | SecKind::Show, Albums | Tracks) => None,
     }
 }
 
@@ -175,6 +176,10 @@ fn sort_values_show_on_the_four_listings_with_the_switch_on_and_a_sort_worded_fo
     }
     for listed in [Seasons, Episodes] {
         assert!(!shows_sort_values(SecKind::Movie, listed, true, Some("addedAt")), "a movie library has no {listed:?}");
+    }
+    // A music library's listings show none yet, whatever the sort.
+    for listed in [Primary, LibraryType::Albums, LibraryType::Tracks] {
+        assert!(!shows_sort_values(SecKind::Artist, listed, true, Some("addedAt")), "a music library's {listed:?}");
     }
     // The four listings hold four kinds of row.
     assert_eq!([value_row_kind(SecKind::Movie, Primary), value_row_kind(SecKind::Show, Primary),

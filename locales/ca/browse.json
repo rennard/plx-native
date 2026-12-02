@@ -311,5 +311,25 @@
   "browse.music.pause": "Pausa",
   "browse.music.next": "Pista següent",
   "browse.music.previous": "Pista anterior",
-  "browse.music.stop": "Atura"
+  "browse.music.stop": "Atura",
+  "browse.kind.artists": "Artistes",
+  "browse.kind.albums": "Àlbums",
+  "browse.kind.tracks": "Pistes",
+  "browse.count.artists": {
+    "one": "{count} artista",
+    "many": "{count} artistes",
+    "other": "{count} artistes"
+  },
+  "browse.count.albums": {
+    "one": "{count} àlbum",
+    "many": "{count} àlbums",
+    "other": "{count} àlbums"
+  },
+  "browse.count.tracks": {
+    "one": "{count} pista",
+    "many": "{count} pistes",
+    "other": "{count} pistes"
+  },
+  "browse.library.no_albums": "No hi ha àlbums a {library}",
+  "browse.library.no_tracks": "No hi ha pistes a {library}"
 }

@@ -299,5 +299,22 @@
   "browse.music.pause": "Pause",
   "browse.music.next": "Nächster Titel",
   "browse.music.previous": "Vorheriger Titel",
-  "browse.music.stop": "Stopp"
+  "browse.music.stop": "Stopp",
+  "browse.kind.artists": "Interpreten",
+  "browse.kind.albums": "Alben",
+  "browse.kind.tracks": "Titel",
+  "browse.count.artists": {
+    "one": "{count} Interpret",
+    "other": "{count} Interpreten"
+  },
+  "browse.count.albums": {
+    "one": "{count} Album",
+    "other": "{count} Alben"
+  },
+  "browse.count.tracks": {
+    "one": "{count} Titel",
+    "other": "{count} Titel"
+  },
+  "browse.library.no_albums": "Keine Alben in {library}",
+  "browse.library.no_tracks": "Keine Titel in {library}"
 }
