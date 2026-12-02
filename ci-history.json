@@ -1,4 +1,4 @@
-{"updated":"2026-12-02T13:20:42Z",
+{"updated":"2026-12-02T13:20:57Z",
 "ci":[
 {"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}},
 {"id":46204598143,"at":"2026-11-29T00:04:12Z","sha":"d33324759","title":"music: play a track from its album or artist page","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":6,"host harness tests":220,"armv7 cross-build and artifact assertions":423,"host python/shell/C gates":239,"host unit tests (hostsim)":276,"host unit tests (default features)":312,"host lint + type-checks":279,"host checks (NOT a device gate)":3,"cross-build (armv7) + artifact assertions":4}},
@@ -21,6 +21,6 @@
 {"id":46292644059,"at":"2026-11-29T17:59:30Z","sha":"227ecc770","title":"docs: the plan to make music well engineered","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"Linux simulator build + launch":373,"Windows launcher syntax":20,"macOS tests against bundled FFmpeg and ASS":281,"macOS simulator build + launch":387}}
 ],
 "nightly":[],
-"cancelled":{"2026-11-29":{"push":0,"pull_request":3},"2026-12-02":{"push":0,"pull_request":6}},
+"cancelled":{"2026-11-29":{"push":0,"pull_request":3},"2026-12-02":{"push":0,"pull_request":7}},
 "daily":[],
 "flaky":[]}
