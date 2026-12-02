@@ -8,7 +8,7 @@ description: >
   teammate onboarding, or errors like "arm-webos-linux-gnueabi-gcc: command not
   found", "cannot find -lSDL2 / -lplayerAPIs", "No such file or directory
   ...sysroot...", `cargo +<toolchain>` "target may not be installed" failures, or a binary that
-  SIGILLs on the TV, or "cmake is required" while building Sentry Native. Also use it to understand *why* the build is structured the
+  SIGILLs on the TV, or "cmake is required" while building Sentry Native, or "cmake and pkg-config are required" while building libass. Also use it to understand *why* the build is structured the
   way it is (why some libs are real and two are still stubs). Reach for this before
   hand-debugging toolchain/link errors — most of them are a missing or mis-located
   NDK.
@@ -28,7 +28,8 @@ environment" means getting three things in place so `make` works:
    `rust-modules/rust-toolchain.toml`; it needs the armv7 rust-std, clippy and rustfmt, and no
    nightly, no `rust-src`, no `-Z build-std`. Dependabot bumps that one line weekly (the
    `rust-toolchain` entry in `.github/dependabot.yml`); nothing else in the repo names the version.
-3. **Host CLI tools** — `curl`, `tar`, CMake (the pinned Sentry Native build), and `sshpass`
+3. **Host CLI tools** — `curl`, `tar`, CMake (the pinned Sentry Native and libass builds), `pkg-config`
+   (the libass build), and `sshpass`
    (deploy/run over ssh, only when the TV refuses your key).
 
 The end state you're verifying: `make` produces `pkg/plxnative`, and it runs on the
@@ -48,6 +49,9 @@ rustfmt and the armv7 rust-std (safe to re-run). Then the host tools:
 ```bash
 make setup-rust           # only the Rust half; `make -s print-rust-toolchain` prints the pinned release
 brew install cmake        # builds the pinned, statically linked Sentry Native capture backend
+brew install pkgconf      # pkg-config: the libass build (ci/build-libass.py) refuses to start without it
+brew install sdl2_ttf     # host tests (make check) and the simulator: every host test binary links SDL2 and SDL2_ttf
+brew install ffmpeg       # only for make check-ffmpeg: its --ignored FFmpeg tests write fixtures with the ffmpeg CLI
 brew install sshpass      # deploy/run fallback when the TV refuses your ssh key; skip if you won't touch the TV
 ```
 
@@ -216,6 +220,8 @@ the path with `make -s print-eventlog FLAVOR=debug` rather than typing one. The
 | `cannot find -lSDL2 / -lplayerAPIs / -lpf-1.0` | Wrong/incomplete sysroot (partial download, or `WEBOS_SDK` points somewhere stale). Re-extract; verify `find $SYSROOT -name 'libplayerAPIs.so*'`. |
 | E0463 "can't find crate for core", or "toolchain is not installed" | The pinned toolchain or its armv7 target is missing: `make setup-rust` (`rustup toolchain install <pin> --profile minimal --target armv7-unknown-linux-gnueabi`). No nightly or `rust-src` is involved. |
 | `make check` dies at `make lint` with `no such command: clippy` | The toolchain was installed without clippy: `make setup-rust` (or `rustup component add clippy --toolchain $(make -s print-rust-toolchain)`). `make check` runs `lint` first; the cross-build itself never needs clippy. |
+| `build-libass: cmake and pkg-config are required` | `brew install cmake pkgconf`. Both run on the Mac only to drive the webOS cross-build of libass and its font libraries. |
+| `make check` fails with `ld: library 'SDL2_ttf' not found` (`plx_shell_sdl`) | The host test binaries link SDL2 and SDL2_ttf: `brew install sdl2_ttf` (it pulls in `sdl2`). The cross-build never needs it, so `make` can pass while `make check` fails. |
 | `build-sentry-native: cmake is required` | Install the host build generator with `brew install cmake`. It runs the webOS cross-compiler; it does not compile target code with the Mac toolchain. |
 | Binary is `Tag_CPU_arch: v6`, or SIGILLs on the TV at first atomic | `RUST_CODEGEN` got dropped, or the build targeted `arm-unknown-linux-gnueabi` (ARMv6 std). Ensure `--target armv7-unknown-linux-gnueabi` and `-C target-cpu=cortex-a9` are intact (`make -s print-rust-codegen`); `rm` the stale `libplx_platform_webos.a` and rebuild. |
 | `relocation R_ARM_MOVW_ABS_NC ... recompile with -fPIC` when building a stub | A stub needs PIC. Stubs already use `-fPIC` in `STUBFLAGS`; if you added a bespoke stub rule, add `-fPIC`. |
