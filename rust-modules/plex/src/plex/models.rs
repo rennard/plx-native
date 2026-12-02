@@ -550,6 +550,21 @@ pub struct Metadata {
     /// The seated viewer's own score, independent of both review-score fields.
     #[serde(rename = "userRating", default, deserialize_with = "de_f64")]
     pub user_rating: f64,
+    /// A track's own performer, sent only where it differs from the album's artist (a compilation,
+    /// a guest). Empty otherwise, and on every other kind this app reads it from.
+    /// `docs/pms-api.md` §11: an assumed field, not yet read from a server.
+    #[serde(rename = "originalTitle", default, deserialize_with = "de_str")]
+    pub original_title: String,
+    /// A track's album year (`parentYear`); 0 when the server sent none.
+    #[serde(rename = "parentYear", default, deserialize_with = "de_i64")]
+    pub parent_year: i64,
+    /// An album's kind as its server tags it: `Album`, `EP`, `Single`. Empty when the row carries
+    /// none, which `docs/pms-api.md` §11 says must read as a plain album.
+    #[serde(rename = "Format", default)]
+    pub format: Vec<Tag>,
+    /// An album's second kind tag: `Live`, `Compilation` and others. Empty as above.
+    #[serde(rename = "Subformat", default)]
+    pub subformat: Vec<Tag>,
 }
 
 /// The 12 bytes of a catalog id, from a `plex://movie/<hex>` or `plex://show/<hex>` guid. `None` for
@@ -1384,6 +1399,24 @@ mod tests {
         assert_eq!(mc.metadata[0].show_guid_hex(), Some(BYTES));
         assert_eq!(mc.metadata[1].guid_hex(), Some(BYTES));
         assert_eq!(mc.metadata[1].show_guid_hex(), None, "a movie has no show");
+    }
+
+    /// **The music fields** ride the common row: a track's own performer and album year, an
+    /// album's two kind tags. Absent, each is empty (or 0), never a guess.
+    #[test]
+    fn a_music_row_carries_its_performer_album_year_and_kind_tags() {
+        let json = br#"{"MediaContainer":{"Metadata":[
+            {"ratingKey":"7","type":"track","originalTitle":"s0000000a","parentYear":"2004","index":3,"parentIndex":2},
+            {"ratingKey":"8","type":"album","Format":[{"tag":"Album"}],"Subformat":[{"tag":"Live"}]},
+            {"ratingKey":"9","type":"album"}]}}"#;
+        let mc = serde_json::from_slice::<Envelope>(json).expect("parse").media_container;
+        let (track, live, bare) = (&mc.metadata[0], &mc.metadata[1], &mc.metadata[2]);
+        assert_eq!((track.original_title.as_str(), track.parent_year), ("s0000000a", 2004));
+        assert_eq!((track.index, track.parent_index), (3, Some(2)));
+        assert_eq!(live.format.iter().map(|t| t.tag.as_str()).collect::<Vec<_>>(), ["Album"]);
+        assert_eq!(live.subformat.iter().map(|t| t.tag.as_str()).collect::<Vec<_>>(), ["Live"]);
+        assert!(bare.format.is_empty() && bare.subformat.is_empty());
+        assert_eq!((bare.original_title.as_str(), bare.parent_year), ("", 0));
     }
 
     fn listing(json: &str) -> super::ListingFacts {
