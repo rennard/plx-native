@@ -228,9 +228,14 @@ listings, and says whether an artist's and an album's `/children` honour a windo
 - Full declaration of both surfaces (rule 4), including re-recorded fixtures. Pressing an artist or
   album tile opens these, never the Detail page.
 - Remove the show-shape borrowing from `metadata.rs` (moved here from stage 1).
-- Music scenes for the capture job. `tools/screenshots.py` runs against the demo catalog, which has no
-  music, so either the catalog gains openly licensed albums or the driver learns to run a scene
-  against the seeded mock with `--music`.
+- Music scenes for the capture job. Done first, so every later part of this stage can be looked at:
+  `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to
+  run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read
+  another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and
+  the capture job renders all of them on every push, beside the three existing screens. The
+  triggers that reach them: `plxnative-library=2` opens the music library, and `plxnative-libtype`
+  takes `artists`, `albums` and `tracks`. The seeded mock's art is flat tiles, so these captures
+  show layout, focus and wording, not artwork.
 
 *Exit:* simulator captures of both pages in English and the longest shipped language; conformance and
 fit tests green; focus travel checked in the simulator.
