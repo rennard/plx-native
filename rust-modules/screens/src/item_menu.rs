@@ -258,10 +258,15 @@ pub const SHAPE: &str =
     "ItemMenu{arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,hex:str(WatchlistAdd only),media:u64(PlayVersion only),ctl:u32(Hero only),pick:u32(Pick only)}>],sel:i32,depth:u32,\
      table:TableViewMotion}";
 
-/// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
-/// home shelves carry. Kept as a predicate so the caller can decline to present an empty panel.
+/// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. every video row
+/// the home shelves carry. Kept as a predicate so the caller can decline to present an empty panel.
+///
+/// A MUSIC row (an artist, an album or a track) has none yet. Every row this menu builds is worded
+/// for video ("Go to Movie", "Mark as Watched", the Watchlist) and a music row has no watch state to
+/// write, so it is refused here like a collection until the music pages bring rows of their own
+/// (`docs/music-plan.md`, stages 2 and 4).
 pub fn has_actions(m: &PmsMovie) -> bool {
-    m.kind != plx_data::pms::KIND_COLLECTION && !m.rk.is_empty()
+    m.kind != plx_data::pms::KIND_COLLECTION && !plx_data::pms::is_music_kind(m.kind) && !m.rk.is_empty()
 }
 
 /// A menu row's identity: which of the seven rows it is. Hand-assigned keys, never a position —
@@ -374,7 +379,7 @@ type ItemForm = Form<ItemRow, Action, MenuPage>;
 /// The rows, and the action each one commits. Order is the pinned design's:
 /// navigation (`Go to Episode` · `Go to Show`) — separator — state (the watch row or ROWS ·
 /// `Play from Start`), adapted per item kind (`PmsMovie::kind`: 0 movie / 1 show / 2 season /
-/// 3 episode; 4 collection is refused by [`has_actions`], which every caller asks first). The
+/// 3 episode; 4 collection and the music kinds are refused by [`has_actions`], which every caller asks first). The
 /// state group is one row or two off [`state_rows`], so this list has no fixed length.
 #[cfg(test)]
 fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
@@ -1616,6 +1621,18 @@ pub(crate) mod tests {
         let collection = PmsMovie { rk: "42".into(), kind: plx_data::pms::KIND_COLLECTION,
             ..Default::default() };
         assert!(!has_actions(&collection), "a collection menu must not be openable before its page exists");
+    }
+
+    /// No row of this menu is worded for music, so a music row is refused the menu whole.
+    #[test]
+    fn a_music_row_has_no_item_menu_actions() {
+        use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_EPISODE, KIND_MOVIE, KIND_SEASON, KIND_SHOW, KIND_TRACK};
+        for kind in [KIND_ARTIST, KIND_ALBUM, KIND_TRACK] {
+            assert!(!has_actions(&PmsMovie { rk: "42".into(), kind, ..Default::default() }), "{kind}");
+        }
+        for kind in [KIND_MOVIE, KIND_SHOW, KIND_SEASON, KIND_EPISODE] {
+            assert!(has_actions(&PmsMovie { rk: "42".into(), kind, ..Default::default() }), "{kind}");
+        }
     }
 
     /// A show or season never offers *Play from Start* — there is no single part to start — and
