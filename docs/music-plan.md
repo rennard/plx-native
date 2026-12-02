@@ -152,7 +152,7 @@ A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile 
   either for music is not known.
 - **The translations of the eight new messages were drafted without a native reader**
   (`browse.kind.artists|albums|tracks`, `browse.count.artists|albums|tracks`,
-  `browse.library.no_albums|no_tracks`, in all thirteen catalogs). `docs/localization.md` asks for a
+  `browse.library.no_albums|no_tracks`, in all fourteen catalogs; Albanian joined with the upstream merge that opened stage 2). `docs/localization.md` asks for a
   native speaker's reading before a translation is merged upstream.
 - A track in the grid opens its own page, the borrowed Detail page, where Play starts it. An album
   opens the show-shaped page. Both are stage 2's to replace.
