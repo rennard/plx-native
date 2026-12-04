@@ -321,5 +321,32 @@
     "one": "{count} kanal",
     "few": "{count} kanala",
     "other": "{count} kanala"
-  }
+  },
+  "browse.kind.music": "Glazba",
+  "browse.library.no_artists": "Nema izvođača u biblioteci {library}",
+  "browse.music.now_playing": "Trenutno svira",
+  "browse.music.pause": "Pauza",
+  "browse.music.next": "Sljedeća pjesma",
+  "browse.music.previous": "Prethodna pjesma",
+  "browse.music.stop": "Zaustavi",
+  "browse.kind.artists": "Izvođači",
+  "browse.kind.albums": "Albumi",
+  "browse.kind.tracks": "Pjesme",
+  "browse.count.artists": {
+    "one": "{count} izvođač",
+    "few": "{count} izvođača",
+    "other": "{count} izvođača"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "few": "{count} albuma",
+    "other": "{count} albuma"
+  },
+  "browse.count.tracks": {
+    "one": "{count} pjesma",
+    "few": "{count} pjesme",
+    "other": "{count} pjesama"
+  },
+  "browse.library.no_albums": "Nema albuma u biblioteci {library}",
+  "browse.library.no_tracks": "Nema pjesama u biblioteci {library}"
 }

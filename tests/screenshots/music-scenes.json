@@ -1,0 +1,88 @@
+{
+  "comment": "FORK-ONLY (docs/music-plan.md): the music screens as named target STATES, drawn by the Music captures workflow against the seeded mock's music library (`mock: music`, tests/mock_pms.py --music) and pushed to captures/<branch>. Same shape as scenes.json and read with `tools/screenshots.py --scenes`. Never written to docs/ or site/: the workflow passes --out. The seeded mock's art is flat tiles, so these show layout, focus and wording, not artwork.",
+  "canvas": "1920x1080",
+  "defaults": {
+    "settle_ms": 1500,
+    "after_ms": 2000,
+    "timeout_s": 90,
+    "stillclock_ms": 4000,
+    "max_delta": 1
+  },
+  "scenes": [
+    {
+      "name": "music-artists",
+      "mock": "music",
+      "state": "The music library as it opens: the header row over the grid of its artists.",
+      "triggers": {
+        "library": "2"
+      },
+      "expect": [
+        "coldopen screen=library"
+      ],
+      "outputs": [
+        {
+          "file": "music-artists.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-artists-focus",
+      "mock": "music",
+      "state": "The music library's artists with focus on the second tile: the tile grown, its caption under it.",
+      "triggers": {
+        "library": "2",
+        "libgrid": "0,1"
+      },
+      "expect": [
+        "libgrid: focus seated at row 0 col 1"
+      ],
+      "outputs": [
+        {
+          "file": "music-artists-focus.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-albums",
+      "mock": "music",
+      "state": "The music library listing its albums, focus on the second tile of the first row.",
+      "triggers": {
+        "library": "2",
+        "libtype": "albums",
+        "libgrid": "0,1"
+      },
+      "expect": [
+        "libtype: listing albums",
+        "libgrid: focus seated at row 0 col 1"
+      ],
+      "outputs": [
+        {
+          "file": "music-albums.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-tracks",
+      "mock": "music",
+      "state": "The music library listing its tracks, focus on the second tile of the first row.",
+      "triggers": {
+        "library": "2",
+        "libtype": "tracks",
+        "libgrid": "0,1"
+      },
+      "expect": [
+        "libtype: listing tracks",
+        "libgrid: focus seated at row 0 col 1"
+      ],
+      "outputs": [
+        {
+          "file": "music-tracks.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    }
+  ]
+}

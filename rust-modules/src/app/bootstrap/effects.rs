@@ -33,7 +33,7 @@ fn home_command(command: &plx_screens::registry::HomeCmd) -> Value {
         HomeCmd::Hero => json!("hero"),
         HomeCmd::FocusStrip(tab) => json!({"focus_strip":match tab {
             HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search",
-            HomeTab::Watchlist => "watchlist", HomeTab::LiveTv => "livetv" }}),
+            HomeTab::Watchlist => "watchlist", HomeTab::LiveTv => "livetv", HomeTab::Music => "music" }}),
         HomeCmd::Flip(delta) => json!({"flip":delta}),
         HomeCmd::SelectHero(index) => json!({"select_hero":index}),
         HomeCmd::PinHero(index) => json!({"pin_hero":index}),
@@ -220,6 +220,12 @@ fn content_request(request: &plx_screens::registry::ContentReq) -> Result<Value,
             json!({"preview_start":{"sid":sid.raw(),"rk":rk,"part":part,
                 "vcodec":vcodec,"acodec":acodec,"title":title}}),
         ContentReq::PreviewStop => json!("preview_stop"),
+        ContentReq::Music(cmd) => json!({"music":match cmd {
+            plx_screens::registry::MusicCmd::Toggle => "toggle",
+            plx_screens::registry::MusicCmd::Next => "next",
+            plx_screens::registry::MusicCmd::Previous => "previous",
+            plx_screens::registry::MusicCmd::Stop => "stop",
+        }}),
         ContentReq::PreviewTransport(play) => json!({"preview_transport":play}),
         ContentReq::PreviewSeek(position) => json!({"preview_seek":position}),
         ContentReq::ItemMenu => json!("itemmenu"),
@@ -234,6 +240,7 @@ fn content_request(request: &plx_screens::registry::ContentReq) -> Result<Value,
             ContentPanel::About => json!("about"),
             ContentPanel::Bio => json!("bio"),
             ContentPanel::CollectionAbout => json!("collection_about"),
+            ContentPanel::NowPlaying => json!("now_playing"),
             ContentPanel::ChannelEntry { first } => json!({"channel_entry":first}),
             ContentPanel::LiveTvFilter { chosen, anchor, .. } => json!({"livetv_filter":{"chosen":chosen.code(),"anchor":anchor}}),
         }}),
@@ -340,6 +347,14 @@ fn store(command: &plx_data::stores::StoreCmd) -> Result<Value, &'static str> {
                 CollectionCmd::Close => json!("close"),
                 CollectionCmd::Reset => json!("reset"),
                 CollectionCmd::ApplyView { .. } => return Err("unsupported controlled collection command"),
+            }})
+        }
+        StoreCmd::Music(cmd) => {
+            use plx_data::stores::music::MusicCmd;
+            json!({"music":match cmd {
+                MusicCmd::Open { slot, id } => json!({"open":[slot.ord(),id.sid.raw(),id.rk,id.name]}),
+                MusicCmd::Close { slot, id } => json!({"close":[slot.ord(),id.sid.raw(),id.rk]}),
+                MusicCmd::Reset => json!("reset"),
             }})
         }
         _ => return Err("unsupported Home store command"),

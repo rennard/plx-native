@@ -63,6 +63,10 @@ impl<'a> MetadataView<'a> {
     pub fn now_playing(&self) -> Option<&'a NowPlaying> {
         self.state.now.as_ref()
     }
+    /// The track the music engine holds, while it holds one ([`MusicNow`]).
+    pub fn music(&self) -> Option<&'a MusicNow> {
+        self.state.music.as_ref()
+    }
     pub fn playing(&self) -> Option<&'a PlayingItem> {
         self.state.playing.as_ref()
     }
@@ -248,6 +252,9 @@ pub struct MetadataState {
     /// [`DetailSlot`], never as a flag.
     detail_failure: Option<DetailFailure>,
     now: Option<NowPlaying>,
+    /// The music engine's track ([`MetadataCmd::SetMusic`]); nothing to do with `now`, which is the
+    /// video player's.
+    music: Option<MusicNow>,
     playing: Option<PlayingItem>,
     /// Segments the user has already skipped in THIS playback — see the retired `SKIPPED` static's
     /// doc.
@@ -2414,6 +2421,18 @@ pub struct NowPlaying {
 fn set_now_playing(state: &mut MetadataState, np: Option<NowPlaying>) {
     state.now = np;
 }
+/// The track the app's music engine is playing (`docs/music.md`), as the Now Playing sheet reads
+/// it. The position is deliberately absent: a store change relayouts a mounted Detail page, so a
+/// value that moved every second would relayout the album page under the sheet every second.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MusicNow {
+    pub title: String,
+    pub paused: bool,
+    /// The track's place in the queue, from 1, and the queue's length.
+    pub at: u32,
+    pub of: u32,
+    pub dur_ms: i64,
+}
 /// Refresh `now_playing` from `current()` — call after a leaf `load_detail` (Continue-Watching /
 /// off-catalog play, where `current()` becomes the played leaf). A show/season load leaves it None.
 fn sync_now_playing(state: &mut MetadataState) {
@@ -2518,7 +2537,9 @@ fn fetch_detail(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::Se
         rk: rk.to_string(),
         // the portable identity — what "Also available" resolves across the other sources
         guid: it.guid.clone(),
-        is_show: it.kind == "show",
+        // An artist and an album take the show's shape (`docs/music.md`): albums are the artist's
+        // seasons, tracks the episodes, and an album on its own is its one season.
+        is_show: matches!(it.kind.as_str(), "show" | "artist" | "album"),
         kind: it.kind.clone(),
         show_title: it.grandparent_title.clone(),
         show_rk: it.grandparent_rating_key.clone(),
@@ -2535,7 +2556,7 @@ fn fetch_detail(client: &'static plx_plex::plex::Client, sid: plx_plex::plex::Se
         aired: it.originally_available_at.clone(),
         dur_ms: it.duration,
         resume_ms: it.view_offset,
-        watched: if it.kind == "show" || it.kind == "season" {
+        watched: if matches!(it.kind.as_str(), "show" | "season" | "artist" | "album") {
             it.leaf_count > 0 && it.viewed_leaf_count >= it.leaf_count
         } else {
             it.view_count > 0
@@ -3892,10 +3913,14 @@ fn fetch_seasons(client: &'static plx_plex::plex::Client, rk: &str) -> Vec<Seaso
     };
     mc.metadata
         .iter()
-        .filter(|x| x.kind == "season")
-        .map(|x| Season {
+        .filter(|x| x.kind == "season" || x.kind == "album")
+        .enumerate()
+        .map(|(position, x)| Season {
             rk: x.rating_key.clone(),
-            index: x.index,
+            // A season is addressed by its NUMBER everywhere (`initial_season`), and an artist's
+            // albums do not have one: PMS sends the same `index` for most of them. Their position
+            // in the list is the number that tells them apart.
+            index: if x.kind == "album" { position as i64 + 1 } else { x.index },
             title: x.title.clone(),
             leaf_count: x.leaf_count,
             viewed_leaf_count: x.viewed_leaf_count,
@@ -4230,7 +4255,13 @@ fn collection_shelf(
 /// it later (a `LoadSeason` once the page landed) would flash season 1's row first and spend a
 /// round trip fetching episodes nobody looks at.
 fn load_show_seasons(client: &'static plx_plex::plex::Client, rk: &str, d: &mut Detail, prefer: Option<i64>) {
-    d.seasons = fetch_seasons(client, rk);
+    d.seasons = if d.kind == "album" {
+        // An album has no level between it and its tracks: it is its own one season, and its
+        // `/children` are the tracks the episode list reads.
+        vec![Season { rk: rk.to_string(), index: 1, title: d.title.clone(), leaf_count: 0, viewed_leaf_count: 0 }]
+    } else {
+        fetch_seasons(client, rk)
+    };
     d.cur_season = initial_season(&d.seasons, d.on_deck.as_ref(), prefer);
     if let Some(season) = d.seasons.get(d.cur_season) {
         // a season failure is not worth failing the whole page over — the hero, cast
@@ -4758,6 +4789,11 @@ pub fn run_with_keys(state: &mut MetadataState, adapter: &std::sync::Arc<Metadat
         MetadataCmd::SetNowPlaying(np) => {
             set_now_playing(state, np);
             true
+        }
+        MetadataCmd::SetMusic(now) => {
+            let changed = state.music != now;
+            state.music = now;
+            changed
         }
         MetadataCmd::ApplyView { at, edit } => match edit {
             crate::viewstate::ViewEdit::Watched(on) => set_watched_local(state, &at, on),

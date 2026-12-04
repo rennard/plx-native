@@ -274,6 +274,7 @@ fn kind_word(kind: SecKind) -> &'static str {
     match kind {
         SecKind::Movie => plx_os::i18n::msg::browse_kind_movies(),
         SecKind::Show => plx_os::i18n::msg::browse_kind_tv_shows(),
+        SecKind::Artist => plx_os::i18n::msg::browse_kind_music(),
     }
 }
 

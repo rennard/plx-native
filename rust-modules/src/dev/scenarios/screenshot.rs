@@ -201,9 +201,11 @@ enum LibTypeArm {
 /// `"<name>"` → what it names.
 fn parse_type(v: &str) -> Option<LibTypeArm> {
     Some(match v.trim() {
-        "primary" | "movies" | "shows" => LibTypeArm::Type(LibraryType::Primary),
+        "primary" | "movies" | "shows" | "artists" => LibTypeArm::Type(LibraryType::Primary),
         "seasons" => LibTypeArm::Type(LibraryType::Seasons),
         "episodes" => LibTypeArm::Type(LibraryType::Episodes),
+        "albums" => LibTypeArm::Type(LibraryType::Albums),
+        "tracks" => LibTypeArm::Type(LibraryType::Tracks),
         "collections" => LibTypeArm::Page(Listing::Collections),
         "recommended" => LibTypeArm::Page(Listing::Recommended),
         _ => return None,
@@ -215,7 +217,7 @@ fn on_library_page(app: &App) -> bool {
     app.route().is_library_family()
 }
 
-/// `/tmp/plxnative-libtype=<movies|shows|seasons|episodes|collections|recommended>` — on the
+/// `/tmp/plxnative-libtype=<movies|shows|seasons|episodes|artists|albums|tracks|collections|recommended>` — on the
 /// Library page, choose that Show-menu type the way its row does, or (collections, recommended)
 /// press the header control that opens that page (the `library-collections` and
 /// `library-recommended` scenarios), once the section's listing is there. Done when the page's
@@ -231,7 +233,7 @@ pub(crate) fn libtype_arm(app: &mut App, fr: &Frame) {
     };
     let Some(kind) = parse_type(&v) else {
         #[cfg(feature = "devtriggers")]
-        plx_base::eventlog::log(&format!("BADTRIGGER libtype {v:?}: expected movies, shows, seasons, episodes, collections or recommended"));
+        plx_base::eventlog::log(&format!("BADTRIGGER libtype {v:?}: expected movies, shows, seasons, episodes, artists, albums, tracks, collections or recommended"));
         app.scenarios.shots.libtype_done = true;
         return;
     };

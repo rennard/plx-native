@@ -58,9 +58,25 @@ pub const KIND_SHOW: c_int = 1;
 pub const KIND_SEASON: c_int = 2;
 pub const KIND_EPISODE: c_int = 3;
 pub const KIND_COLLECTION: c_int = 4;
+/// `PmsMovie::kind` of the music kinds, this fork's (`docs/music.md`). They are kinds of their own
+/// and never the movie's `0`: a reader that asks "is this a movie" (the caption's kind word, the
+/// Watchlist's subject, the play arm of a card press) must hear no for an artist, an album or a
+/// track. See [`is_music_kind`] for what every one of them lacks.
+pub const KIND_ARTIST: c_int = 5;
+pub const KIND_ALBUM: c_int = 6;
+pub const KIND_TRACK: c_int = 7;
+
+/// Whether `kind` (a `PmsMovie::kind`) is an artist, an album or a track. A music row carries no
+/// watch state and no resume point as a card ([`parse_item`]), has no item menu
+/// (`screens::item_menu::has_actions`) and stands for no Watchlist title.
+pub fn is_music_kind(kind: c_int) -> bool {
+    matches!(kind, KIND_ARTIST | KIND_ALBUM | KIND_TRACK)
+}
 
 pub fn listable(type_str: &str) -> bool {
-    matches!(type_str, "movie" | "show" | "season" | "episode")
+    // The music kinds are this fork's (`docs/music.md`): an album or artist opens the show-shaped
+    // page with its tracks, and a track plays through the audio driver.
+    matches!(type_str, "movie" | "show" | "season" | "episode" | "artist" | "album" | "track")
 }
 
 /// Items asked of each hub endpoint, per source. `/hubs?count=` is items-per-hub, so this bounds
@@ -114,7 +130,7 @@ pub struct PmsMovie {
     #[serde(with = "record::blur_bits")]
     pub blur: [[f32; 3]; 4],
     pub has_blur: bool,
-    pub kind: c_int, // 0 = movie, 1 = show, 2 = season, 3 = episode, 4 = collection
+    pub kind: c_int, // 0 = movie, 1 = show, 2 = season, 3 = episode, 4 = collection, 5 = artist, 6 = album, 7 = track
     pub resume_ms: i64,  // viewOffset — drives the Continue Watching resume bar
     pub show_rk: String, // parent show rk (episode: grandparent; season: parent)
     /// The title's catalog id, decoded once from `guid` (`plex://movie|show/<24 hex>`); `None` when
@@ -316,7 +332,7 @@ impl PmsMovie {
     /// **The Watchlist title this row stands for**, as `(kind, catalog id, from_episode)`: a movie or
     /// a show is itself, a season or an episode is its SHOW (`from_episode`, so the labels say
     /// "Show"). The id is the one the row was decoded with, `None` when the server sent no
-    /// `plex://movie|show` guid; a collection (kind 4) stands for no title at all. THE rule for the
+    /// `plex://movie|show` guid; a collection (kind 4) and a music row stand for no title at all. THE rule for the
     /// item menu's row and the Home hero's bookmark disc, so the two cannot name different titles.
     pub fn watchlist_subject(&self) -> Option<(crate::watchlist::model::Kind, Option<[u8; 12]>, bool)> {
         use crate::watchlist::model::Kind;
@@ -626,8 +642,12 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
         "season" => 2,
         "episode" => 3,
         "collection" => KIND_COLLECTION,
+        "artist" => KIND_ARTIST,
+        "album" => KIND_ALBUM,
+        "track" => KIND_TRACK,
         _ => 0,
     };
+    let music = is_music_kind(m.kind);
     match m.kind {
         3 => {
             // episode: parent show = grandparent, season number = parentIndex
@@ -647,12 +667,16 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
     // A COLLECTION HAS NO WATCH OR RESUME STATE of its own, whatever counters the server sends
     // with it. This is the one place that says so: both flags are false and `resume_ms` is zero
     // below, and every reader (the poster mark, `resume_frac`, the item menu) trusts the row.
+    // A MUSIC row has none as a card either: an artist, an album or a track wears no watched or
+    // unwatched mark and no resume bar, whatever play counts the server sends (those are read from
+    // the wire by `crate::music`, for the pages that show them).
     //
     // shows/seasons count leaves (a show with any watched episode is no longer "unwatched");
     // movies/episodes key on viewCount absence (docs/pms-api.md §2)
     m.unwatched = match m.kind {
         1 | 2 => it.viewed_leaf_count == 0 && it.leaf_count > 0,
         KIND_COLLECTION => false,
+        _ if music => false,
         _ => it.view_count == 0,
     };
     // …and DONE is its own question, not the negation of that one: for a container it takes ALL the
@@ -660,6 +684,7 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
     m.watched = match m.kind {
         1 | 2 => it.leaf_count > 0 && it.viewed_leaf_count >= it.leaf_count,
         KIND_COLLECTION => false,
+        _ if music => false,
         _ => it.view_count > 0,
     };
     // `childCount` is a collection's member count and a show's season count; on a movie, episode
@@ -680,10 +705,15 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
     } else {
         0
     };
-    m.resume_ms = if m.kind == KIND_COLLECTION { 0 } else { it.view_offset };
+    m.resume_ms = if m.kind == KIND_COLLECTION || music { 0 } else { it.view_offset };
     // poster: prefer the show poster for episodes (grandparentThumb) so a landscape
-    // episode still doesn't fill a portrait card
-    let thumb = if it.grandparent_thumb.is_empty() {
+    // episode still doesn't fill a portrait card.
+    // A TRACK is the other way round: its `grandparentThumb` is the ARTIST's photograph, and the
+    // picture a track is known by is its cover, so it takes its own thumb (a server sends the
+    // album's there), then its album's (`parentThumb`), and the artist's only when it has neither.
+    let thumb = if m.kind == KIND_TRACK {
+        [&it.thumb, &it.parent_thumb, &it.grandparent_thumb].into_iter().find(|t| !t.is_empty()).unwrap_or(&it.thumb)
+    } else if it.grandparent_thumb.is_empty() {
         &it.thumb
     } else {
         &it.grandparent_thumb
@@ -5087,6 +5117,45 @@ mod sort_info_tests {
         // A collection keeps none: its grid words no sort value.
         let other: plx_plex::plex::Metadata = serde_json::from_value(serde_json::json!({"type":"collection","ratingKey":"9","title":"x"})).unwrap();
         assert!(parse_item(&other, ServerId::UNSET).sort_info.is_none());
+    }
+
+    /// An artist, an album and a track are kinds of their own, never the movie a kind this parser
+    /// does not know still reads as. As cards they carry no watch state and no resume point, whatever
+    /// counters the server sends, and no sort facts; a track is pictured by its cover, not its artist.
+    #[test]
+    fn music_rows_are_kinds_of_their_own_with_no_watch_state() {
+        let row = |json: serde_json::Value| {
+            let it: plx_plex::plex::Metadata = serde_json::from_value(json).unwrap();
+            parse_item(&it, ServerId::UNSET)
+        };
+        let artist = row(serde_json::json!({"type":"artist","ratingKey":"930001","title":"Artist","viewCount":4,
+            "leafCount":20,"viewedLeafCount":20,"childCount":3,"thumb":"/artist"}));
+        let album = row(serde_json::json!({"type":"album","ratingKey":"931101","title":"Album","year":1997,
+            "parentRatingKey":"930001","parentTitle":"Artist","leafCount":12,"viewedLeafCount":0,
+            "thumb":"/album","parentThumb":"/artist"}));
+        let track = row(serde_json::json!({"type":"track","ratingKey":"935123","title":"Track","index":7,"parentIndex":2,
+            "duration":201000,"viewCount":9,"viewOffset":60000,"thumb":"/album","parentThumb":"/album",
+            "grandparentThumb":"/artist","Media":[{"id":1,"audioCodec":"flac","Part":[{"id":1,"key":"/library/parts/1/file.flac"}]}]}));
+        assert_eq!((artist.kind, album.kind, track.kind), (KIND_ARTIST, KIND_ALBUM, KIND_TRACK));
+        for m in [&artist, &album, &track] {
+            assert!(is_music_kind(m.kind) && m.kind != KIND_MOVIE, "{}", m.title);
+            assert!(!m.watched && !m.unwatched, "{}: a music card wears no watch mark", m.title);
+            assert_eq!(m.resume_ms, 0, "{}: and no resume bar", m.title);
+            assert!(m.resume_frac().is_none(), "{}", m.title);
+            assert!(m.sort_info.is_none() && m.versions.is_empty(), "{}", m.title);
+            assert!(m.watchlist_subject().is_none(), "{}: no Watchlist title", m.title);
+        }
+        for kind in [KIND_MOVIE, KIND_SHOW, KIND_SEASON, KIND_EPISODE, KIND_COLLECTION] { assert!(!is_music_kind(kind), "{kind}"); }
+        // The pictures: an album and an artist are their own, a track is its cover.
+        assert_eq!((artist.thumb.as_str(), album.thumb.as_str(), track.thumb.as_str()), ("/artist", "/album", "/album"));
+        let coverless = row(serde_json::json!({"type":"track","ratingKey":"1","parentThumb":"/album","grandparentThumb":"/artist"}));
+        assert_eq!(coverless.thumb, "/album", "its album's cover before its artist's photograph");
+        let artist_only = row(serde_json::json!({"type":"track","ratingKey":"1","grandparentThumb":"/artist"}));
+        assert_eq!(artist_only.thumb, "/artist");
+        // What playing a track needs is still on the row.
+        assert_eq!((track.part.as_str(), track.acodec.as_str(), track.dur_ns), ("/library/parts/1/file.flac", "flac", 201_000 * 1_000_000));
+        // A kind this parser has never heard of is unchanged: it still reads as the movie.
+        assert_eq!(row(serde_json::json!({"type":"clip","ratingKey":"1"})).kind, KIND_MOVIE);
     }
 
     /// An episode's listing row (a `type=4` row, trimmed) carries the facts its sorts read: the scores and

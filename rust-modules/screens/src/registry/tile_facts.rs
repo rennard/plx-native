@@ -198,7 +198,8 @@ pub fn is_composite_thumb(thumb: &str) -> bool {
 
 /// The row's numeric kind (`0` movie, `1` show, `2` season, `3` episode, `4` collection), named.
 /// A value outside that table is [`TileKind::Other`], which the library reads as none of the three
-/// it draws differently.
+/// it draws differently: the music kinds (`pms::KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`) are that
+/// today, drawn as a plain poster until they have a tile of their own (`docs/music-plan.md`, stage 2).
 fn kind_of(kind: c_int) -> TileKind {
     match kind {
         0 => TileKind::Movie,
@@ -235,6 +236,20 @@ mod tests {
         assert_eq!(kind(3), TileKind::Episode);
         assert_eq!(kind(KIND_COLLECTION), TileKind::Collection);
         assert_eq!(kind(9), TileKind::Other);
+        for music in [plx_data::pms::KIND_ARTIST, plx_data::pms::KIND_ALBUM, plx_data::pms::KIND_TRACK] {
+            assert_eq!(kind(music), TileKind::Other, "{music}");
+        }
+    }
+
+    /// A music row is neither a movie nor a show to a caption: the kind word under an artist's tile
+    /// read "Movie" while every kind this fork added still parsed as kind 0.
+    #[test]
+    fn a_music_row_is_captioned_as_neither_a_movie_nor_a_show() {
+        for music in [plx_data::pms::KIND_ARTIST, plx_data::pms::KIND_ALBUM, plx_data::pms::KIND_TRACK] {
+            let facts = caption_facts(&PmsMovie { kind: music, title: "Name".into(), ..Default::default() });
+            assert!(!facts.is_movie && !facts.is_show && facts.episode.is_none() && facts.season.is_none(), "{music}");
+            assert_eq!(facts.title.as_deref(), Some("Name"), "{music}");
+        }
     }
 
     /// A season is known by its SHOW, and its own title is the identity the details fall back to;

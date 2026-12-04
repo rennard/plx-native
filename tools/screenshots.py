@@ -54,6 +54,13 @@ capture mid-fade must not fail the refresh; three that never agree still do).
 `hero_alternatives` as `home-hero-<film>.jpg`, for choosing the hero; `--hero` swaps the film the
 home scenes pin for this run. Both write to the output directory like every other image.
 
+`--scenes FILE` reads another manifest of the same shape instead of `tests/screenshots/scenes.json`,
+and a scene's `mock` names the server it is drawn against when that is not the demo library:
+`"music"` is the seeded mock with its music library (`tests/mock_pms.py --music`), whose artists,
+albums and tracks the demo catalog does not have. Its art is the seeded mock's flat tiles, so such a
+scene shows layout and wording, not artwork. This fork's music scenes
+(`tests/screenshots/music-scenes.json`, `docs/music-plan.md`) are the one user.
+
 Nothing here reads a gitignored file, and nothing touches a Plex account or a television.
 """
 import argparse
@@ -90,6 +97,8 @@ CARD_SCRIPT = ROOT / "tools" / "render-og-card.sh"
 RENDER_SCALES = range(1, 5)
 # Lines that mean an arm did not reach its state, whatever else the log says.
 REFUSALS = ("BADTRIGGER", "gave up")
+# A scene's `mock`: the server it is drawn against. Absent, the demo library (catalog mode).
+MOCKS = {"music": {"music": True}}
 
 
 def die(msg):
@@ -267,7 +276,10 @@ def fit_capture(png, w, h):
 
 def capture(binary, scene, defaults, hero, keep, *, prepare=None, assets=None):
     """Boot one scene and return (png bytes, log text). Raises RuntimeError on any failure."""
-    srv, pms = mock_pms.serve(0, catalog=CATALOG, hero=hero)
+    if "mock" in scene:
+        srv, pms = mock_pms.serve(0, **MOCKS[scene["mock"]])
+    else:
+        srv, pms = mock_pms.serve(0, catalog=CATALOG, hero=hero)
     port = srv.server_address[1]
     rt = pathlib.Path(tempfile.mkdtemp(prefix=f"plxnative-shot-{scene['name']}-"))
     try:
@@ -472,6 +484,8 @@ def main():
     ap.add_argument("--out", type=pathlib.Path,
                     help="write every output here instead of docs/screenshots/ and site/media/")
     ap.add_argument("--only", help="comma-separated scene names or output files (home, ux-detail.jpg, …)")
+    ap.add_argument("--scenes", type=pathlib.Path, default=SCENES,
+                    help="the scene manifest to read (default: tests/screenshots/scenes.json)")
     ap.add_argument("--check-determinism", action="store_true",
                     help="capture every scene twice and require the documented tolerance")
     ap.add_argument("--retry-unstable", action="store_true",
@@ -490,10 +504,12 @@ def main():
         die(f"{a.bin} does not exist — build it with `make screenshots-sim`")
     if shutil.which("ffmpeg") is None:
         die("ffmpeg is not on PATH")
-    manifest = json.loads(SCENES.read_text())
+    manifest = json.loads(a.scenes.read_text())
     for s in manifest["scenes"]:
         if s.get("free_regions") and not s.get("tolerance_reason"):
             die(f"scene {s['name']}: free_regions without a tolerance_reason")
+        if "mock" in s and s["mock"] not in MOCKS:
+            die(f"scene {s['name']}: unknown mock {s['mock']!r} (known: {', '.join(sorted(MOCKS))})")
     defaults = dict(manifest["defaults"], canvas=manifest["canvas"])
     catalog = json.loads(CATALOG.read_text())
     try:

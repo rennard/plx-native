@@ -17,6 +17,7 @@ pub mod catalog; // the catalog page's discover record, Membership and Load (pla
 pub mod collection; // collection page model: tag resolution, header metadata and paged members
 pub mod livetv; // DVR lineup and on-now guide, independent of Home
 pub mod hudpacks; // the player-HUD package store: installed packs, the selection and the install rules, a pure machine
+pub mod music; // music as data: album and track rows, an album's kind, grouping and disc order (pure; docs/music-plan.md stage 1)
 pub mod metadata; // item detail data layer (detail page): full metadata + seasons/episodes + cast + related
 pub mod person; // person/actor page data layer: the header handed in by the cast row + /library/people/{id}/media
 pub mod pms; // the Home catalog: hubs merged across every source

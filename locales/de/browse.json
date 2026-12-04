@@ -308,5 +308,29 @@
   "browse.livetv.channel_count": {
     "one": "{count} Sender",
     "other": "{count} Sender"
-  }
+  },
+  "browse.kind.music": "Musik",
+  "browse.library.no_artists": "Keine Interpreten in {library}",
+  "browse.music.now_playing": "Aktuelle Wiedergabe",
+  "browse.music.pause": "Pause",
+  "browse.music.next": "Nächster Titel",
+  "browse.music.previous": "Vorheriger Titel",
+  "browse.music.stop": "Stopp",
+  "browse.kind.artists": "Interpreten",
+  "browse.kind.albums": "Alben",
+  "browse.kind.tracks": "Titel",
+  "browse.count.artists": {
+    "one": "{count} Interpret",
+    "other": "{count} Interpreten"
+  },
+  "browse.count.albums": {
+    "one": "{count} Album",
+    "other": "{count} Alben"
+  },
+  "browse.count.tracks": {
+    "one": "{count} Titel",
+    "other": "{count} Titel"
+  },
+  "browse.library.no_albums": "Keine Alben in {library}",
+  "browse.library.no_tracks": "Keine Titel in {library}"
 }

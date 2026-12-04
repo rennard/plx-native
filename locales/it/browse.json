@@ -321,5 +321,32 @@
     "one": "{count} canale",
     "many": "{count} canali",
     "other": "{count} canali"
-  }
+  },
+  "browse.kind.music": "Musica",
+  "browse.library.no_artists": "Nessun artista in {library}",
+  "browse.music.now_playing": "In riproduzione",
+  "browse.music.pause": "Pausa",
+  "browse.music.next": "Brano successivo",
+  "browse.music.previous": "Brano precedente",
+  "browse.music.stop": "Interrompi",
+  "browse.kind.artists": "Artisti",
+  "browse.kind.albums": "Album",
+  "browse.kind.tracks": "Brani",
+  "browse.count.artists": {
+    "one": "{count} artista",
+    "many": "{count} artisti",
+    "other": "{count} artisti"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "many": "{count} album",
+    "other": "{count} album"
+  },
+  "browse.count.tracks": {
+    "one": "{count} brano",
+    "many": "{count} brani",
+    "other": "{count} brani"
+  },
+  "browse.library.no_albums": "Nessun album in {library}",
+  "browse.library.no_tracks": "Nessun brano in {library}"
 }

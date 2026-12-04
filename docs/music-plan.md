@@ -1,0 +1,331 @@
+# Music: the plan to make it well engineered
+
+Written 2026-11-29, after the first working slices on `music-playback` (`docs/music.md` records what
+those are), and revised 2026-12-02 after the first trial on a television. This replaces that
+document's stage list. Stage 0 is closed except for one log; stage 1 is written and waits on its
+exit's one read of a real server; every stage after it is still to do.
+
+## What was decided
+
+| Question | Answer | What it changes |
+|---|---|---|
+| Goal | A fork now, an upstream pull request later | Build to upstream's standard: its conventions, its evidence tiers, no fork-only debts. |
+| Test equipment | A rooted LG television (OLED55BX6LB, webOS 5.6.2). No simulator at hand. | Playback is verified on the set; drawing is seen through CI captures (stage 0). |
+| Seeing what is drawn | A CI job that captures simulator scenes (2026-12-02) | `.github/workflows/music-captures.yml` pushes JPEGs to `captures/<branch>`. Fork-only. |
+| Upstream | Not asked now (2026-12-02). Asked when the work is done, or never: the owner may simply run this fork. | No design is waiting on the author. Decisions the plan left to him are made here, on evidence, and may be reopened if he is asked. The standard stays upstream's either way. |
+| Playback model | Full screen, like a video | Music plays through the common player, not a second engine beside it. |
+| Must work | Elapsed time and seek, play counts in Plex, shuffle and repeat, playlists and search | Sets stages 3 to 6. |
+
+The full-screen answer is the large one. The common player already owns the scrubber, the clock,
+seeking, the play queue (`plex/src/plex/queue_window.rs`) and timeline reporting
+(`plex/src/plex/timeline.rs`, `media/src/player/pump.rs`). Routing a track through it gets three of
+the four must-haves from machinery that exists, and a music mode of the player page has a precedent in
+`screens/src/player/live.rs`.
+
+## What gets removed
+
+The first slices were built to find out whether a track plays at all. With music in the common player,
+these go:
+
+- `src/app/music.rs`: the engine in an app-side `thread_local`, its queue, its remote-key arm in
+  `app/run.rs`.
+- `screens/src/now_playing.rs`, `AppArg::NowPlaying`, `ContentPanel::NowPlaying`, `MusicCmd`,
+  `ContentReq::Music`, the five `browse.music.*` messages, the `now_playing` alphabet entry.
+- `MusicNow` and `MetadataCmd::SetMusic` in the Metadata store.
+- The show-shape borrowing in `data/src/metadata.rs`: `is_show` for an artist or album, albums as
+  numbered seasons, an album as its own one season.
+- `play-uri/src/music.rs` (`AudioDriver`): stage 0 picked the URI engine, so its logic folds into
+  `UriBackend` as an audio binding and the separate driver goes.
+
+These stay: `SecKind::Artist`, the Music pill (`TAB_KEY_MUSIC`, `HomeTab::Music`), `SecKind::slot`,
+the `browse.kind.music` and `browse.library.no_artists` messages, and `pms::listable` admitting the
+music kinds.
+
+## Rules for every stage
+
+1. **Work is committed to the integration branch.** The integration branch is `music-playback`: its
+   draft pull request against `main` (#1) is where the whole is read and where CI runs on every push.
+   This rule first said one stage was one pull request, cut as `music-stage-N` and squash-merged. The
+   owner changed it on 2026-12-02: `music-stage-1` was merged into `music-playback` part-way through
+   stage 1 (a fast-forward, which closed pull request #2 as merged), and the work continues on
+   `music-playback` itself. A stage is still one unit with its own exit, and a stage's commits stay
+   separable so that stage 7 can offer them upstream stage by stage. `main` stays identical to upstream
+   `main`, and upstream `main` is merged into `music-playback` at the start of each stage.
+2. **Evidence is named by tier** (the `which-tier` skill). Logic: host tests in CI. Anything drawn:
+   simulator captures. Playback: the television. A stage is not done on a tier that cannot see it.
+3. **No ledger grows** (`ci/allow/`), no machine reads a global, starts a worker or reads a clock
+   (`docs/sans-io-guide.md`).
+4. **A new surface is fully declared**: `ARG_SHAPE`, `SCREEN_SHAPES`, the moved pin, re-recorded replay
+   fixtures (`plxnative-rec rerecord`), a conformance mount, a fit report in every shipped language, a
+   scenario in `dev/scenarios.rs` and `tests/manifest.json`.
+5. **Server behaviour is read, not assumed**: each endpoint is checked against a real PMS, recorded in
+   `docs/pms-api.md`, and served by `tests/mock_pms.py` from the closed alphabet.
+6. **Reviews before push**: `pr-reviewer` on the combined diff, `fw-compat-reviewer` for anything
+   touching FFI, linkage or `play-uri/src`, `doc-claim-auditor` after behaviour changes.
+7. **Nothing writes to a real account in a test.** Timeline and scrobble work is driven against the
+   mock server, and on the set under a guest profile.
+
+## Stage 0: ground truth and a place to see drawing
+
+No product code. What each of its four questions came to:
+
+1. **The set.** Done, 2026-12-02: an OLED55BX6LB on webOS 5.6.2 played a track from the current debug
+   build. `docs/music.md`, "Tried on a set", has the table. It is the owner's report; no event log was
+   pulled, so the log of one track playing is still wanted (which rung registered, what the pipeline
+   said about the file).
+2. **The engine.** Decided: **the URI engine, with an audio binding.** `com.webos.media` loaded and
+   played an audio-only URL on the set, with no window at all, which was the one doubt about that
+   route; the television's own pipeline demuxes and decodes, so no FFmpeg change is needed. The other
+   candidate, audio-only through the Standard (feed) engine, needs an audio-only Starfish Load, a
+   feeder with no video clock (`play-feed/src/ff.rs` treats no video stream as a fault today) and
+   `flac`, `mp3`, `ogg` and `wav` demuxers in the bundled FFmpeg (`ci/build-ffmpeg.sh` ships three,
+   none of them these): all of it unproven device work, against a route already heard working. The
+   plan first left this to the author because the URI engine is opt-in and experimental upstream for
+   video. He is not being asked now, so it is decided on the evidence; a track takes this engine
+   whatever the viewer's video engine setting says. What would reopen it: a firmware that refuses the
+   Load, or the author preferring the other route if this is ever offered upstream.
+3. **A simulator.** Decided: a CI capture job, `.github/workflows/music-captures.yml`. On a push to the
+   integration branch or a stage branch it builds the screenshots simulator, renders named scenes of
+   `tests/screenshots/scenes.json` against the mock server's demo library, and force-pushes the JPEGs
+   as one commit to `captures/<branch>`, where `git fetch` and the GitHub app both reach them. It
+   proves layout, focus and content; it says nothing about the television's text, frame rate or
+   playback. It does not re-record replay fixtures: `plxnative-rec rerecord` needs its own job when
+   the first stage moves `SCREEN_SHAPES_PIN` (stage 2).
+4. **The author.** Not asked, by the owner's decision of 2026-12-02 (the table above).
+
+*Exit:* the capture job published three existing screens on 2026-12-02 (`captures/music-playback`:
+the library grid, a film's page, search). What is left is the log in point 1.
+
+The first runs of that job found a gap worth knowing about. At the fork point every scene failed after
+it had rendered: the app asks each server for `/media/providers` at boot (the Live TV probe), the mock
+answers that only with its Live TV fixture on, and `tools/screenshots.py` refuses a capture whose mock
+met a path it does not know. The mock now answers it with no Live TV provider. Whether upstream's own
+`make screenshots` fails the same way was not checked.
+
+## Stage 1: music as data
+
+On `music-playback` (rule 1; it began on `music-stage-1`, pull request #2). Written means "in the
+branch with its host tests". Nothing in this stage adds a page or a player, but two parts of it change
+what the existing screens show, and nobody has seen either on a simulator or a television yet. The
+Music store changes nothing a viewer sees: no screen sends it a command until stage 2.
+
+| Part | State |
+|---|---|
+| **The mock server** gains a music library: `tests/mock_pms.py --music`, section 4, three artists at fixed ratingKeys. Off by default, so no generated byte moves. | Written. |
+| **The calls**, in `docs/pms-api.md` section 11. | Written, and marked there as NOT read from a server. Four calls have a television's evidence; the field sets are assumed. |
+| **Models** (`plex/src/plex/models.rs`): a track's own performer and album year, an album's `Format` and `Subformat`. The rest of an artist, album or track was already on the common row. | Written. |
+| **Rows** (`data/src/music.rs`): album and track rows, an album's kind, an artist's albums grouped by kind and newest first, an album's tracks by disc. Pure. | Written. |
+| **A Music store** (`data/src/stores/music.rs` and `music_job.rs`, per `data/src/AGENTS.md`): an artist's page and an album's page. Jobs out, ports back, keys handed in, on the tape like Collection; the runner's launch, the Bridge's pump and drain, `Stores::take_jobs_of`; the two reads in `plex/src/plex/music.rs`. | Written. See "What the Music store is". |
+| **Card kinds** (`data/src/pms.rs`): an artist, an album and a track are kinds of their own (`KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`). `parse_item` mapped every kind it did not know to `0`, the movie, which is why a music tile on the set read "Movie". | Written. See "What the card kinds changed". |
+| **Library types** (`data/src/browse/mod.rs`): a music library lists Artists, Albums or Tracks (`type=8/9/10`), each with its title, its count noun as a plural message and its empty read-out in every language. Its sorts are taken from `Meta.Type[].Sort[]`, as for every other type. | Written, without a rail for albums and tracks. See "What the library types left open". |
+
+### What the card kinds changed
+
+A music row is no longer a movie to anything that asks. In the order a viewer would meet it:
+
+- The kind word under a tile is gone: an artist, an album or a track is captioned with its title and
+  no "Movie".
+- As a card it wears no watched or unwatched mark and no resume bar, whatever play counts the server
+  sends. Play counts are read from the wire by `data/src/music.rs`, for the pages of stage 2.
+- A track's tile shows its cover (its own thumb, then its album's), not its artist's photograph.
+- **A music card has no hold menu.** `item_menu::has_actions` refuses it, as it refuses a collection:
+  every row that menu builds is worded for video ("Go to Movie", "Mark as Watched", the Watchlist).
+  Until now a hold opened that video menu on a music tile. Music rows of its own are stage 2's (the
+  pages) and stage 4's (the queue).
+- A press that asks to PLAY a music card (Home's hero, a Continue Watching card) no longer takes the
+  movie's arm, which handed a track to the video player. It takes the show's (`activate_card`): the
+  item's page is requested and what Play does is decided when that lands (`menu_play_tick`). What it
+  then does for an artist, an album or a track has not been traced or pressed on a set; stage 3
+  replaces this path when a play request names its kind.
+
+A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile is stage 2's.
+
+### What the first captures showed (2026-12-02)
+
+The capture job drew the music library for the first time (`music-artists`, `music-artists-focus`,
+`music-albums`, `music-tracks` on `captures/music-playback`, against the seeded mock): the Music
+pill after TV Shows, three artists, eight albums and the tracks, each listing under its own type.
+No tile reads "Movie". Two things stage 2's tile has to answer:
+
+- **A music tile has no title under it.** The Library grid captions a focused tile with its facts
+  line, as it does a film ("2022 · 6m"): a focused album reads "2008", a focused track "3m", and a
+  focused artist nothing at all. A film's poster carries its title in the artwork; an artist's
+  photograph and many album covers do not, and a track's tile is its album's cover, the same for
+  every track of the album. (The television trial read "Movie" under every tile, so that set shows
+  titles through its Under posters setting; the default the capture runs with does not.)
+- The tiles are portrait, so a square cover will be cropped to 2:3 until the square tile.
+
+### What the library types left open
+
+- **No letters rail and no band rail on an album or a track listing.** Which order a server counts
+  `firstCharacter?type=9` and `type=10` in is not known, and seasons and episodes show it is not
+  always the listing's own title. A wrong guess draws a rail whose jumps land on the wrong row, so
+  `SortEntry::is_title_order` answers no for both until a server is read (`docs/pms-api.md` §11, "To
+  turn the assumptions into observations"). An artist listing keeps the letters it had.
+- **The Unwatched and Genre filters are offered on all three listings**, as they already were on
+  artists, and send what a video listing sends (`unwatched=1`, `genre=`). Whether a server honours
+  either for music is not known.
+- **The translations of the eight new messages were drafted without a native reader**
+  (`browse.kind.artists|albums|tracks`, `browse.count.artists|albums|tracks`,
+  `browse.library.no_albums|no_tracks`, in all fourteen catalogs; Albanian joined with the upstream merge that opened stage 2). `docs/localization.md` asks for a
+  native speaker's reading before a translation is merged upstream.
+- A track in the grid opens its own page, the borrowed Detail page, where Play starts it. An album
+  opens the show-shaped page. Both are stage 2's to replace.
+
+### What the Music store is
+
+`StoreId::Music` (ordinal 14, appended, so no recorded ordinal moves), `StoreCmd::Music` and
+`StoreJob::Music`. In the order a reader of stage 2 needs it:
+
+- **Two pages at once.** The store holds one artist's page and one album's page
+  (`MusicSlot::Artist`, `MusicSlot::Album`), because an album is opened from its artist's page and
+  Back returns to it without reading the artist again. Each page has its own mailbox and one request
+  out at a time; the tape records them as `"store":"music"`, slot 0 and slot 1.
+- **What a page reads.** The item's own record (`GET /library/metadata/{rk}`), then its
+  `/children` in windows of 60 rows until the server has no more (`docs/pms-api.md` §11, "What the
+  app asks for a page"). Nothing bounds the listing.
+- **The listing is shown whole or not at all.** An artist's albums are grouped by kind and sorted by
+  year, an album's tracks ordered by disc, and §11 does not know the server's order; rows published
+  window by window would move under the viewer as later windows sorted in. So a page publishes its
+  rows once, when the last window has landed, and until then says how far it has read
+  (`progress()`: server rows consumed, and the size the server stated). An artist with sixty albums
+  or fewer, and an album with sixty tracks or fewer, is one window.
+- **What a page says about itself** (`MusicStatus`): Loading; Ready; Empty (the listing was read
+  and has no rows); Unavailable (the server refused the item, does not hold it, or the key names
+  something of another kind, and nothing more is asked); Failed (a read failed or the server holds
+  no client; it asks again after 120 frames, at the window that failed, keeping what it had read).
+  A launch the runner refused backs off the same 120 frames without marking the page Failed.
+- **The commands.** `Open { slot, id }` leaves a page already open on that item as it is (one that
+  failed asks again at once) and replaces any other. `Close { slot, id }` closes the item it names
+  and no other, so a page that closes late cannot take a newer page's listing with it. `Reset` drops
+  both; a change of server or identity sends it (`boot::activate_server_owned`).
+- **Not in it.** No view-state edit and no view-ledger stamp: a music row wears no watched mark, and
+  play counts are stage 5's. No re-read when the server's library changes under an open page: a
+  page is read again when it is closed and opened. No `ContentArg`, `ARG_SHAPE` or page memory:
+  those are stage 2's, with the pages.
+
+Evidence, by tier: host tests only. 34 in the data crate (the step as a machine: what a pump emits
+and when, each answer, a refusal, a failed read, a server with no client, a changed client, a reset,
+the dump wait, a replay; and the request's body against a table of answers), 2 in the plex crate
+(the two request lines and the status mapping, against a loopback socket), 10 in the application
+(the runner's admission, launch, refusal and parking; the Bridge's admission order). Once, by hand
+and not kept as a test, the real client, runner, Bridge and store were run against
+`tests/mock_pms.py --music`: artist 930001 came back as two albums, two singles or EPs and one live
+album in that order, album 931101 as fourteen tracks on two discs, 931301 as forty tracks, and an
+unknown key as Unavailable. No real server has answered these calls for the store yet (the exit).
+
+Found on the way, and left alone: the **Collection store stops after its first answer under a
+replay**. A replayed answer comes from the recording and never touches the mailbox, so the claim
+its request made is never released and the next request (the members, after the header) is never
+emitted. A probe test showed it: header replayed, zero jobs after it. The Music store releases the
+claim for a replayed answer (`Slot::pump`, and
+`a_replayed_answer_releases_the_claim_so_the_next_request_is_asked`). Whether any upstream
+recording opens a Collection page was not checked, so this may never have bitten; it is upstream's
+to hear about if this is ever offered.
+
+Moved out of this stage: removing the show-shape borrowing from `metadata.rs`. It goes with stage 2,
+when the artist and album pages replace it, so the integration branch can still open an album and play
+a track on the set in between.
+
+*Exit:* host tests for the store and the parsers (done); `docs/pms-api.md` documents each call
+(done); and the field sets in section 11 read from a real server (key names only), which needs the
+owner once and is the one part left. That read now also decides the rail of the album and track
+listings, and says whether an artist's and an album's `/children` honour a window.
+
+## Stage 2: artist and album pages
+
+- **Square tiles** as a shared style in `ui/src/cards` (a `RowStyle`), used by the Library grid, the
+  shelves and both pages. Not a screen-local primitive.
+- **Artist page**: a `cards::Stack` page (`screens/src/CLAUDE.md`, "Building a card page"): the
+  artist's header, then album shelves.
+- **Album page**: art, title, artist, year, Play and Shuffle, then a track table on `TableView`
+  (number, title, length), sectioned by disc.
+- Full declaration of both surfaces (rule 4), including re-recorded fixtures. Pressing an artist or
+  album tile opens these, never the Detail page.
+- Remove the show-shape borrowing from `metadata.rs` (moved here from stage 1).
+- Music scenes for the capture job. Done first, so every later part of this stage can be looked at:
+  `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to
+  run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read
+  another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and
+  the capture job renders all of them on every push, beside the three existing screens. The
+  triggers that reach them: `plxnative-library=2` opens the music library, and `plxnative-libtype`
+  takes `artists`, `albums` and `tracks`. The seeded mock's art is flat tiles, so these captures
+  show layout, focus and wording, not artwork.
+
+*Exit:* simulator captures of both pages in English and the longest shipped language; conformance and
+fit tests green; focus travel checked in the simulator.
+
+## Stage 3: playback through the common player
+
+- **The request names its kind.** `PlayIntent` gains a track form, so nothing infers "this is music"
+  from the page on screen.
+- **The route** (`media/src/route/`): an audio-only source qualifies for the URI engine (stage 0),
+  with a server transcode fallback for a codec the set cannot decode.
+- **The engine work**: an audio binding in `UriBackend`, taking over what `play-uri/src/music.rs`
+  proved, behind `fw-compat-reviewer`, with a `make build-bench` table if `Cargo` inputs change.
+- **Music mode of the player page** (`screens/src/player/music.rs`, beside `live.rs`): the album art as
+  the ground (`plx_ui::art_ground`), title, artist and album, the shared scrubber with time played and
+  left, play and pause, previous and next. No track or subtitle menus.
+- Remove everything listed under "What gets removed".
+
+*Exit, on the television:* a FLAC, an MP3 and an AAC track each play, seek, pause and stop; BACK
+returns to the album page; a video plays normally afterwards. Elapsed time and seek are done here.
+
+## Stage 4: queue, shuffle, repeat
+
+- An album, an artist or a playlist starts a **server play queue** of type audio, through the queue
+  mechanism the player already uses.
+- **Shuffle and repeat** as queue parameters, with their controls in the music HUD and their state
+  shown. A track that ends is followed by the next with no page change.
+
+*Exit:* host tests for queue order under each mode against the mock server; on the set, an album plays
+through, shuffled and repeated.
+
+## Stage 5: play counts
+
+- Music sessions report through the existing timeline path with the right type, and scrobble at the
+  server's threshold.
+
+*Exit:* the mock server records the expected timeline sequence; on the set, under a guest profile, a
+finished track raises its play count on the server.
+
+## Stage 6: playlists and search
+
+- **Search** draws the Artists, Albums and Tracks results it already fetches
+  (`data/src/search.rs`), as shelves with the stage 2 tiles.
+- **Playlists**: the audio playlists of a server, reached from the music library's header as
+  Collections are from a video library's, and a playlist page that reuses the album page's track table.
+
+*Exit:* simulator captures; a playlist plays through on the set.
+
+## Stage 7: finished, and ready for upstream if it is offered
+
+- `README.md`, `docs/parity-gaps.md`, `docs/pms-api.md` and the player guide say what is now true;
+  `docs/music.md` becomes the design record and this plan is deleted.
+- A frame-rate check of the two new pages on the set (the `profile-tv` skill if anything is late).
+- Read `TRADEMARKS.md` and `LICENSING.md` for what a fork build may be called.
+- The owner decides then whether to ask the author. If yes: the stages are offered as separate pull
+  requests, in order, without the fork-only files (`.github/workflows/music-captures.yml`, this plan),
+  and each one that touches a workflow, `Cargo` input or the module layout carries the
+  `make build-bench` table upstream requires, which nothing on this fork has been able to run.
+
+## Order, and why
+
+Stage 0 comes first because the engine choice decides how much of stage 3 is new native work. Stage 1
+before stage 2 because pages are drawn from the store. Stage 3 before 4 and 5 because both hang off a
+playing session. Stage 6 last because it reuses the tiles, the track table and the queue.
+
+## Needed from the owner
+
+1. The event log of one track playing on the set, pulled over SSH (stage 0, point 1). Not blocking
+   stages 1 and 2.
+2. The read of a real server that closes stage 1: the key names `docs/pms-api.md` §11 lists under
+   "To turn the assumptions into observations". Not blocking stage 2's first parts (the square tile,
+   the page layouts), which are drawn from the mock.
+3. A word that a stage's evidence is accepted before the next one starts, now that stages are not
+   separate pull requests (rule 1), and the authorization for any merge into `main` or offer upstream.
+4. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
+   to a real viewing record while it is being tested.
+
+Given already: the television's model and firmware and the first trial (2026-12-02), the capture job
+as the way to see screens, and the decision not to ask upstream yet.

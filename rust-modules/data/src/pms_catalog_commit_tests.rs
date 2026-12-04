@@ -12,7 +12,7 @@ fn collection_rows_have_their_own_kind_and_unknown_types_are_not_listable() {
         thumb: "/poster".into(), ..Default::default()
     };
     assert_eq!(parse_item(&row("collection"), sid(0)).kind, 4, "a collection is not a movie");
-    for kind in ["movie", "show", "season", "episode"] {
+    for kind in ["movie", "show", "season", "episode", "artist", "album", "track"] {
         assert!(listable(kind), "{kind} remains listable");
     }
     for kind in ["collection", "playlist", "clip", "something-new"] {

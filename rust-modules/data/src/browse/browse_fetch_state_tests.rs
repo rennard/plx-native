@@ -348,14 +348,14 @@ fn selecting_the_plays_sort_builds_the_proven_viewcount_desc_query() {
     assert_eq!(query_sort, "viewCount:desc");
 }
 
-/// `SecKind` is the closed, exhaustively-matched gate the "Plays" sort is added behind — and
-/// it has no `Artist`/`Photo` variant at all: `SecKind::from_wire` already drops those
-/// directory types before they can become a `BrowseSection`, so there is no path into the
-/// augmentation for them, ever, regardless of this change. This is the invariant the gate
-/// relies on rather than a guessed string comparison.
+/// `SecKind` is the closed, exhaustively-matched gate the "Plays" sort is added behind. A music
+/// library has a kind in this fork (`docs/music.md`) and the gate answers no for it, since the
+/// server is not proven to honour the key on an artist listing; `SecKind::from_wire` still drops
+/// a photo library before it can become a `BrowseSection`.
 #[test]
-fn artist_and_photo_sections_have_no_seckind_and_so_cannot_reach_the_plays_sort_gate() {
-    assert_eq!(SecKind::from_wire("artist"), None);
+fn an_artist_section_is_refused_the_plays_sort_and_a_photo_section_has_no_seckind() {
+    assert_eq!(SecKind::from_wire("artist"), Some(SecKind::Artist));
+    assert!(!kind_offers_plays_sort(SecKind::Artist));
     assert_eq!(SecKind::from_wire("photo"), None);
 }
 

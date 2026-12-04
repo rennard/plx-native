@@ -125,6 +125,7 @@ mod imp {
         "dt.bio",
         "dt.channel_entry",
         "dt.item_menu",
+        "dt.now_playing",
         "dt.preplay",
         "dt.tracks",
         "dt.versions",

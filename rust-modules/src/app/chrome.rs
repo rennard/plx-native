@@ -25,6 +25,7 @@ fn strip_keys(directory: DirectoryView<'_>, live_tv: bool) -> Vec<u32> {
     keys.extend((0..directory.tab_count()).filter_map(|i| directory.tab_kind(i)).map(|kind| match kind {
         SecKind::Movie => widgets::TAB_KEY_MOVIES,
         SecKind::Show => widgets::TAB_KEY_SHOWS,
+        SecKind::Artist => widgets::TAB_KEY_MUSIC,
     }));
     if live_tv { keys.push(widgets::TAB_KEY_LIVETV); }
     keys.push(widgets::TAB_KEY_WATCHLIST);
@@ -41,6 +42,7 @@ fn pill_in(i: usize, keys: &[u32]) -> Pill {
     match keys.get(i).copied() {
         Some(widgets::TAB_KEY_MOVIES) => Pill::Section(SecKind::Movie),
         Some(widgets::TAB_KEY_SHOWS) => Pill::Section(SecKind::Show),
+        Some(widgets::TAB_KEY_MUSIC) => Pill::Section(SecKind::Artist),
         Some(widgets::TAB_KEY_LIVETV) => Pill::LiveTv,
         Some(widgets::TAB_KEY_WATCHLIST) => Pill::Watchlist,
         Some(widgets::TAB_KEY_SEARCH) => Pill::Search,
@@ -57,6 +59,7 @@ fn pill_index(pill: Pill, keys: &[u32]) -> Option<usize> {
         Pill::Home => widgets::TAB_KEY_HOME,
         Pill::Section(SecKind::Movie) => widgets::TAB_KEY_MOVIES,
         Pill::Section(SecKind::Show) => widgets::TAB_KEY_SHOWS,
+        Pill::Section(SecKind::Artist) => widgets::TAB_KEY_MUSIC,
         Pill::LiveTv => widgets::TAB_KEY_LIVETV,
         Pill::Watchlist => widgets::TAB_KEY_WATCHLIST,
         Pill::Search => widgets::TAB_KEY_SEARCH,
@@ -138,6 +141,7 @@ impl ChromeSnapshot {
                 widgets::TAB_KEY_HOME => TabFace::Label(plx_os::i18n::msg::browse_chrome_home().into()),
                 widgets::TAB_KEY_MOVIES => TabFace::Label(plx_os::i18n::msg::browse_kind_movies().into()),
                 widgets::TAB_KEY_SHOWS => TabFace::Label(plx_os::i18n::msg::browse_kind_tv_shows().into()),
+                widgets::TAB_KEY_MUSIC => TabFace::Label(plx_os::i18n::msg::browse_kind_music().into()),
                 widgets::TAB_KEY_LIVETV => TabFace::Label(plx_os::i18n::msg::browse_chrome_live_tv().into()),
                 widgets::TAB_KEY_WATCHLIST => TabFace::Icon(Icon::Bookmark),
                 _ => TabFace::Icon(Icon::Search),

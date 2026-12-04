@@ -334,5 +334,35 @@
     "few": "{count} каналы",
     "many": "{count} каналаў",
     "other": "{count} канала"
-  }
+  },
+  "browse.kind.music": "Музыка",
+  "browse.library.no_artists": "У бібліятэцы {library} няма выканаўцаў",
+  "browse.music.now_playing": "Зараз іграе",
+  "browse.music.pause": "Паўза",
+  "browse.music.next": "Наступны трэк",
+  "browse.music.previous": "Папярэдні трэк",
+  "browse.music.stop": "Спыніць",
+  "browse.kind.artists": "Выканаўцы",
+  "browse.kind.albums": "Альбомы",
+  "browse.kind.tracks": "Трэкі",
+  "browse.count.artists": {
+    "one": "{count} выканаўца",
+    "few": "{count} выканаўцы",
+    "many": "{count} выканаўцаў",
+    "other": "{count} выканаўцы"
+  },
+  "browse.count.albums": {
+    "one": "{count} альбом",
+    "few": "{count} альбомы",
+    "many": "{count} альбомаў",
+    "other": "{count} альбома"
+  },
+  "browse.count.tracks": {
+    "one": "{count} трэк",
+    "few": "{count} трэкі",
+    "many": "{count} трэкаў",
+    "other": "{count} трэка"
+  },
+  "browse.library.no_albums": "У бібліятэцы «{library}» няма альбомаў",
+  "browse.library.no_tracks": "У бібліятэцы «{library}» няма трэкаў"
 }

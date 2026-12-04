@@ -75,6 +75,7 @@ mod runtime_owners;
 pub(crate) mod chrome;
 mod collections_probe;
 pub(crate) mod content;
+mod music;
 pub(crate) mod deeplink;
 pub(crate) mod reread;
 pub(crate) mod run;

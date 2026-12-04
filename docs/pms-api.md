@@ -1982,6 +1982,109 @@ Its busy (503) and live-transcode answers follow the inferences above; they are 
 
 ---
 
+## 11. Music — artists, albums, tracks (NOT yet read from a server by this project)
+
+Upstream measured nothing here: music was out of scope. This section is the fork's, and it is the
+one place in this file that is **not** a record of observed responses. The shapes below are the
+wire format as python-plexapi's `audio.py` and the official clients' requests describe it, written
+down without a server at hand. Three calls have indirect evidence from a television; the rest are
+assumptions until `docs/music-plan.md`'s stage 1 replaces this paragraph with a capture.
+
+### What a television has shown (2026-12-02, OLED55BX6LB, webOS 5.6.2, the owner's own server)
+
+The first music build listed a music library's artists, opened an artist and an album, and played a
+track. That build made exactly these calls, so each of them answers and parses into `Metadata`:
+
+| Call | What came back |
+|---|---|
+| `GET /library/sections/{id}/all?type=8` | The library's artists, as `Metadata[]` rows of `type: "artist"`. |
+| `GET /library/metadata/{artist}/children` | The artist's albums. |
+| `GET /library/metadata/{album}/children` | The album's tracks, each with a `Media[].Part[].key`. |
+| `GET {Part.key}` with the token, as §6 builds it | The file, which `com.webos.media` played. |
+
+Nothing was logged, so this says the calls work, not which fields they carry.
+
+### The listing types
+
+A music section is `type: "artist"` in `/library/sections` (§1). Its `/all` takes `type=8`
+(artists, the default), `type=9` (albums) and `type=10` (tracks), the same switch §2b documents for
+`2`/`3`/`4` in a show library. *Assumed:* the sorts each type declares under `includeMeta=1`. They
+are not listed here because no server was read; the app must take them from `Meta.Type[].Sort[]`
+as it does for every other type, and offer none it was not sent.
+
+The app asks all three (`LibraryType::Primary`, `Albums` and `Tracks` in a music library). *Not
+known:* which order `firstCharacter?type=9` and `type=10` count their letters in (an album's own
+title, or its artist's, as seasons and episodes count by their show's), so the app shows no letters
+rail on either listing; and whether `unwatched=1` and `genre=` filter a music listing, which the app
+sends as it does for video.
+
+### The rows (assumed field sets)
+
+| Row | Fields beyond the common ones (`ratingKey`, `key`, `guid`, `type`, `title`, `titleSort`, `summary`, `thumb`, `art`, `addedAt`, `updatedAt`) |
+|---|---|
+| `artist` | `key` is `/library/metadata/{rk}/children`. `Genre[]`, `Country[]`. No `year`, and **no `childCount` or `leafCount`**: an artist row does not say how many albums it has. |
+| `album` | `key` is `/library/metadata/{rk}/children`. `parentRatingKey` / `parentKey` / `parentGuid` / `parentTitle` / `parentThumb` (the artist), `year`, `originallyAvailableAt`, `studio` (the label), `leafCount`, `viewedLeafCount`, `Genre[]`. `Format[]` (`Album`, `EP`, `Single`) and `Subformat[]` (`Live`, `Compilation`, ...) are the album's kind. |
+| `track` | `index` (track number), `parentIndex` (disc), `duration`, `parent*` (the album, plus `parentYear`, `parentStudio`), `grandparentRatingKey` / `grandparentKey` / `grandparentGuid` / `grandparentTitle` / `grandparentThumb` / `grandparentArt` (the album's artist), `originalTitle` (the track's own performer, only where it differs from the album's artist), `viewCount`, `lastViewedAt`, `Media[]`. |
+
+A track's `Media` has `audioCodec`, `audioChannels`, `bitrate`, `container` and `duration`, and no
+`videoCodec`, `width` or `height`. Its one `Part` has the same `key` form as a video's
+(`/library/parts/{id}/{stamp}/file.{ext}`), and its `Stream[]` is one `streamType: 2` entry (a
+lyrics stream, `streamType: 4`, may follow; the app does not read it).
+
+**Not known, and the app must not depend on either answer:**
+
+- Whether `Format[]` / `Subformat[]` ride a `/children` or `/all` row, or only
+  `/library/metadata/{album}`. An album with no `Format` is treated as a plain album.
+- The order of an artist's `/children`. The app sorts albums itself.
+
+### Children and leaves
+
+`/library/metadata/{artist}/children` is the artist's albums; `/library/metadata/{album}/children`
+is the album's tracks. `/library/metadata/{artist}/allLeaves` is every track of the artist and
+`/library/metadata/{album}/allLeaves` every track of the album (the calls §4's show chain uses,
+one level up). A section's `/recentlyAdded` lists **albums**, and Home's `home.music.recent` hub
+(§3) is `type: "album"`.
+
+### What the app asks for a page
+
+The Music store (`data/src/stores/music.rs`) reads an artist's page and an album's page with two
+calls, built in `plex/src/plex/music.rs`:
+
+| Call | Read as |
+|---|---|
+| `GET /library/metadata/{rk}` | The item's own record, `Metadata[0]`. No `includeChapters`, `includeMarkers` or `includeOnDeck` (a video's), and no `skipRefresh`: it is the item the viewer opened. A record whose `type` is not the page's (`artist`, `album`) is treated as absent. |
+| `GET /library/metadata/{rk}/children?X-Plex-Container-Start={n}&X-Plex-Container-Size=60` | One window of the artist's albums or the album's tracks. The next window starts `Metadata.length` rows further on, and the listing is over when that reaches `totalSize` or a window comes back empty. |
+
+A 401 or 403 and a 404 each end the page (it reads as unavailable); any other failure is retried.
+
+*Assumed:* that `/children` of an artist and of an album honours the window and states `totalSize`,
+as a season's does (the call upstream pages episodes with). The read does not depend on it: an
+answer with no `totalSize` states its own `size`, so a server that ignores the window and sends
+everything is read as the whole listing in one answer. What is not covered is a server that cuts
+the answer short without saying so, which no call in this file has been seen to do.
+
+### The mock
+
+`tests/mock_pms.py --music` serves section `4` with three artists (ratingKeys 930001+): a two-disc
+album, an EP, a live album, a single, a compilation whose tracks carry `originalTitle`, and one
+album of forty tracks. It answers every call above and nothing more; it is built from this
+section, so it shares every assumption in it.
+
+### To turn the assumptions into observations
+
+One artist, one of its albums and one track of that album, read from a real server with
+`Accept: application/json`: `/library/sections/{id}/all?type=8&includeMeta=1`, the same with
+`type=9` and `type=10`, the artist's and the album's `/children` (each also once with
+`X-Plex-Container-Start=0&X-Plex-Container-Size=1`, whose `size`, `totalSize` and `offset` say
+whether the window is honoured), and `/library/metadata/{artist}`, `/library/metadata/{album}` and
+`/library/metadata/{track}`. Only the KEY NAMES are needed, not
+the values, so nothing from a household's library has to leave it. For the rail of the album and
+track listings, two more: the `Sort[]` keys each of the three `includeMeta=1` answers declares, and
+`/library/sections/{id}/firstCharacter?type=9` (and `type=10`) beside the first titles of the same
+listing sorted by `titleSort`, which shows what the letters are counted by.
+
+---
+
 ## Paging, observed
 
 Observed on PMS 1.43.4 with a small library, by read-only GETs. Only the endpoints in the table were

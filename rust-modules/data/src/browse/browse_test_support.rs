@@ -265,6 +265,7 @@ impl TestBrowse {
         match self.state.tab_kinds().nth(tab) {
             Some(SecKind::Movie) => "Movies",
             Some(SecKind::Show) => "TV Shows",
+            Some(SecKind::Artist) => "Music",
             None => "",
         }
     }
@@ -359,6 +360,7 @@ pub(super) fn registered_page_source_of_kind(
     let title = match kind {
         SecKind::Movie => "Movies",
         SecKind::Show => "TV Shows",
+        SecKind::Artist => "Music",
     };
     browse.append_sections(0, vec![(1, title.into(), kind)]);
     (cleanup, browse, sid, client)

@@ -1279,6 +1279,8 @@ fn grid_library_search_heroidx_arm(app: &mut App, _fr: &mut Frame) {
         if let Some(s) = plx_base::devtrig::read("library") {
             let kind = match s.parse::<usize>().unwrap_or(0) {
                 1 => plx_data::stores::browse::SecKind::Show,
+                // A music library (`docs/music-plan.md`): the music scenes of the capture job.
+                2 => plx_data::stores::browse::SecKind::Artist,
                 _ => plx_data::stores::browse::SecKind::Movie,
             };
             app.runtime.bridge(&mut app.bridge).enter_library(kind);

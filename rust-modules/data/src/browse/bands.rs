@@ -204,6 +204,8 @@ impl BandFamily {
         let (movie, show) = match kind {
             SecKind::Movie => (true, false),
             SecKind::Show => (false, true),
+            // No band family is proven for an artist listing: the rail keeps its letters only.
+            SecKind::Artist => (false, false),
         };
         // Exhaustive on purpose too: a fifth type must decide here.
         match listing {
@@ -219,7 +221,9 @@ impl BandFamily {
                     _ => None,
                 };
             }
-            LibraryType::Seasons | LibraryType::Collections => return None,
+            // No band family is proven for an album or a track listing either (`SecKind::Artist`
+            // above): no rail but the letters.
+            LibraryType::Seasons | LibraryType::Collections | LibraryType::Albums | LibraryType::Tracks => return None,
         }
         match key {
             "rating" => Some(Self::Rating),

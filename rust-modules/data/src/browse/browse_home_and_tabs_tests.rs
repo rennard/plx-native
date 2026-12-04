@@ -953,8 +953,8 @@ fn a_friends_library_of_a_type_you_do_not_own_gets_its_own_pill() {
     assert_eq!(SecKind::from_wire("show"), Some(SecKind::Show));
     assert_eq!(
         SecKind::from_wire("artist"),
-        None,
-        "music has no level below the grid: no pill"
+        Some(SecKind::Artist),
+        "music has a level below the grid in this fork (docs/music.md)"
     );
     assert_eq!(SecKind::from_wire("photo"), None);
     assert_eq!(

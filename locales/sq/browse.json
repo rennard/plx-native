@@ -308,5 +308,29 @@
   "browse.livetv.channel_count": {
     "one": "{count} kanal",
     "other": "{count} kanale"
-  }
+  },
+  "browse.kind.music": "Muzikë",
+  "browse.library.no_artists": "Nuk ka artistë në {library}",
+  "browse.music.now_playing": "Po luhet tani",
+  "browse.music.pause": "Pauzë",
+  "browse.music.next": "Kënga tjetër",
+  "browse.music.previous": "Kënga e mëparshme",
+  "browse.music.stop": "Ndalo",
+  "browse.kind.artists": "Artistë",
+  "browse.kind.albums": "Albume",
+  "browse.kind.tracks": "Këngë",
+  "browse.count.artists": {
+    "one": "{count} artist",
+    "other": "{count} artistë"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "other": "{count} albume"
+  },
+  "browse.count.tracks": {
+    "one": "{count} këngë",
+    "other": "{count} këngë"
+  },
+  "browse.library.no_albums": "Nuk ka albume në {library}",
+  "browse.library.no_tracks": "Nuk ka këngë në {library}"
 }

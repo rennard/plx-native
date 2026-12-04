@@ -33,11 +33,61 @@ mod tests {
             (LibraryType::Seasons, SecKind::Show, 6, "6 seasons"),
             (LibraryType::Episodes, SecKind::Show, 12, "12 episodes"),
             (LibraryType::Collections, SecKind::Movie, 9, "9 items"),
+            (LibraryType::Primary, SecKind::Artist, 31, "31 artists"),
+            (LibraryType::Primary, SecKind::Artist, 1, "1 artist"),
+            (LibraryType::Albums, SecKind::Artist, 212, "212 albums"),
+            (LibraryType::Albums, SecKind::Artist, 1, "1 album"),
+            (LibraryType::Tracks, SecKind::Artist, 12, "12 tracks"),
+            (LibraryType::Tracks, SecKind::Artist, 1, "1 track"),
         ] {
             assert_eq!(ty.count_label(kind, n), want, "{ty:?} of {kind:?}");
         }
         assert_eq!(count_line(185, SecKind::Movie), LibraryType::Primary.count_label(SecKind::Movie, 185),
             "the Sources list reads the same table");
+    }
+
+    /// **A music library lists its artists, its albums or its tracks**: the `type=` switch a show
+    /// library has, one kind over (`docs/pms-api.md` §11). Each has its own title, its own word in a
+    /// saved view and its own code, and a video library offers neither of the two new ones.
+    #[test]
+    fn a_music_library_lists_artists_albums_or_tracks() {
+        let _g = plx_os::i18n::language_on_this_thread_for_test(plx_os::i18n::Preference::En);
+        let offered = LibraryType::offered(SecKind::Artist);
+        assert_eq!(offered, [LibraryType::Primary, LibraryType::Albums, LibraryType::Tracks]);
+        let rows: Vec<_> = offered.iter().map(|ty| (ty.title(SecKind::Artist), ty.plex_type(SecKind::Artist), ty.wire())).collect();
+        assert_eq!(rows, [("Artists", Some(8), ""), ("Albums", Some(9), "albums"), ("Tracks", Some(10), "tracks")]);
+        for ty in [LibraryType::Albums, LibraryType::Tracks] {
+            assert_eq!(LibraryType::from_wire(ty.wire()), Some(ty), "a saved view names it and reads it back");
+            assert_eq!(ty.type_terms(SecKind::Artist), [("type".to_owned(), ty.plex_type(SecKind::Artist).unwrap().to_string())]);
+            assert!(!LibraryType::offered(SecKind::Movie).contains(&ty) && !LibraryType::offered(SecKind::Show).contains(&ty), "{ty:?}");
+        }
+        let every = [LibraryType::Primary, LibraryType::Seasons, LibraryType::Episodes, LibraryType::Collections,
+            LibraryType::Albums, LibraryType::Tracks];
+        for (i, a) in every.iter().enumerate() {
+            for b in &every[i + 1..] {
+                assert_ne!(a.code(), b.code(), "{a:?} and {b:?}");
+                assert_ne!(a.wire(), b.wire(), "{a:?} and {b:?}");
+            }
+        }
+        assert_eq!(LibraryType::Albums.empty_readout(SecKind::Artist, "Music"), "No albums in Music");
+        assert_eq!(LibraryType::Tracks.empty_readout(SecKind::Artist, "Music"), "No tracks in Music");
+    }
+
+    /// Nothing about an album or a track listing has been read from a server, so neither is given a
+    /// rail it might misplace: no sort of either is the title order the letters are counted in, and
+    /// no sort has a band family. An artist listing keeps the letters a section's own listing has.
+    #[test]
+    fn album_and_track_listings_have_no_rail_until_a_server_is_read() {
+        let sort = |key: &str| SortEntry { key: key.into(), desc_key: String::new(), title: "x".into(), default_desc: false };
+        for listing in [LibraryType::Albums, LibraryType::Tracks] {
+            for key in ["titleSort", "artist.titleSort,album.titleSort", "addedAt", "year"] {
+                assert!(!sort(key).is_title_order(listing), "{listing:?} {key}");
+                for descending in [false, true] {
+                    assert_eq!(bands::BandFamily::of_sort(key, descending, SecKind::Artist, listing), None, "{listing:?} {key}");
+                }
+            }
+        }
+        assert!(sort("titleSort").is_title_order(LibraryType::Primary));
     }
 
     /// The Collections page borrows the section's one listing. The grid's sort and genre are

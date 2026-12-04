@@ -427,6 +427,7 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   keeps its own job enum, request types and port: `plx_data::stores::StoreJob`,
   `MetadataStore::take_jobs`, `plx_data::metadata::{DetailReq, DetailPort}`,
   `plx_data::collection::{CollectionReq, CollectionPort}`,
+  `plx_data::stores::music_job::{MusicReq, MusicPort}`,
   `plx_data::livetv::{LiveTvReq, LiveTvPort}`,
   `plx_data::person::{PersonReq, PersonPort}` and
   `plx_data::stores::catalog::{CatalogReq, CatalogPort}`,
@@ -491,9 +492,9 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   `notify_pump`) drains every outbox named in its `*_FILLS` list (`Stores::VIEWSTATE_FILLS`,
   `Stores::RECONCILE_FILLS`, `Stores::NOTIFY_FILLS`) with `Bridge::start_store_jobs_in`.
   `Bridge::metadata_run` steps then drains Metadata, and so does `Bridge::metadata_pump_season`
-  (a guard: no landing pump emits a job today, so it finds nothing); `Bridge::person_pump` and
-  `Bridge::collection_pump` refill the keys, step, then run
-  `Bridge::start_store_jobs_of(StoreId::Person)` and `(StoreId::Collection)`;
+  (a guard: no landing pump emits a job today, so it finds nothing); `Bridge::person_pump`,
+  `Bridge::collection_pump` and `Bridge::music_pump` refill the keys, step, then run
+  `Bridge::start_store_jobs_of(StoreId::Person)`, `(StoreId::Collection)` and `(StoreId::Music)`;
   `Bridge::livetv_run` and `Bridge::livetv_pump` capture keys and Unix seconds, step and drain
   `(StoreId::LiveTv)`;
   `Bridge::catalog_open` and `Bridge::catalog_pump` step the Catalog store and run
@@ -510,7 +511,7 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   leaves (`StoreJob::ViewWrite`), and `reconcile_pump` drains `RECONCILE_FILLS`
   (`[ViewState, ViewReconcile]`) because an end-of-stream fan-out it queues starts the next write.
   Draining inside each pump, not at the frame's end, keeps every store's
-  admissions in the tape where they were: the frame pumps Person, then Collection, then Live TV, then reconciles
+  admissions in the tape where they were: the frame pumps Person, then Collection, then Music, then Live TV, then reconciles
   the Detail page. A caller that holds only the store (`describe_movie` gets a `&mut MetadataStore`, and the
   menu-play wait's season press in `input.rs` runs `LoadSeason` on the bare store)
   drains with `Bridge::start_store_jobs` the moment its call returns. A new store joins by implementing its
@@ -532,7 +533,7 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   `SearchStore::run_with_directory` and `pump_with_directory_and_gate`: the Bridge's
   `Store(Search(..))` and `StoreWork::Search` arms, `boot.rs`'s reset and `dev/scenarios.rs`'s query
   all reach them through `Bridge::search_run` and `Bridge::search_pump`, which drain in the same call.
-- **Results do not return as FIFO events.** A gated store's result (Detail, Collection, Person,
+- **Results do not return as FIFO events.** A gated store's result (Detail, Collection, Person, Music,
   Search, Live TV, subtitle search, the view-state read-back, the view-state write) goes back through the landing and its gate
   (`landgate`, the `adapter_rank` of the landing key), where the pump takes it by value. This is a
   deliberate exception to "every result returns as one addressed event in the same drain": it is
@@ -549,7 +550,7 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   request still settles, and is counted in the Bridge's `late_store_jobs` and logged as one `stores: WARN` line.
   `Bridge::assert_no_store_jobs_left_for_test` (`#[cfg(test)]`) fails a frame that ends with a job
   still on an outbox or with that count above zero, so a sender that bypassed its store's Bridge
-  drain (`metadata_run`, `person_pump`, `collection_pump`, `livetv_run`, `livetv_pump`, `catalog_open`, `catalog_pump`,
+  drain (`metadata_run`, `person_pump`, `collection_pump`, `music_pump`, `livetv_run`, `livetv_pump`, `catalog_open`, `catalog_pump`,
   `subsearch_pump`, `search_run`, `search_pump`, `reconcile_pump`, `browse_run`, `hubs_run`, `viewstate_run`, `viewstate_pump`, `notify_pump`,
   `start_store_jobs_of`, `start_store_jobs_in`, `start_store_jobs`)
   is red in every rig that makes the check, the one that runs `update()`'s pump included. The rigs
@@ -628,6 +629,20 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   and dropped when its profile, its server or its client's key moved). A refusal never goes into a recorded mailbox (a recorded
   take would write it as an async result and change the bytes). It reaches the step one pump after
   the launch; no fixture holds a refused start, so no recorded byte moves.
+- **The Music lane** (this fork; `docs/music-plan.md`, stage 1). The Music store was written on the
+  lane and never started a worker of its own, so no ledger line moved. It is the Collection shape
+  (`MusicReq` with the `ClientKey` its step decided on, `MusicPort`, `finish_music_job`,
+  `StoreRunner::start_music` and `launch_music`, `Bridge::music_run` and `Bridge::music_pump`, taped
+  as `"store":"music"`) with three differences. It holds two pages, an artist's and an album's, each
+  with its own mailbox (`MusicSlot`, the tape's `slot`), so a pump emits up to two jobs, the artist's
+  first, and takes each landing at a call site of its own (`Slot::pump` is `#[track_caller]`, for
+  the paced dump's one claim per call site). Its port's `refused` is `Fetch::refuse_for`, and the
+  step reads `take_refused` at the head of the next pump and backs off, as the paragraph above
+  describes. And the step releases the claim for an answer a replay supplied
+  (`Fetch::release_for`, a no-op when a live take already released it): a replayed answer never
+  touches the mailbox, and without the release the page would never emit its next request under
+  replay. The request's body (`run_job`) is handed the one call that reaches the server, so its
+  tests answer from a table (`data/src/AGENTS.md`, rule 5).
 - **Subtitle search and the view-state read-back** are the fifth and sixth stores on the lane. The
   worker start and the `client_for` read are gone from `data/src/subsearch.rs` and
   `data/src/stores/viewreconcile.rs`, and their four ledger lines are deleted. Each step reads
@@ -648,7 +663,7 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   the landing from it (`launch_hubs_job` and `finish_hubs_job` are the runner's two calls). The port
   holds the adapter `Arc`, so a job emitted before a `Reset` answers into the adapter it was made
   for. The Hubs read differs from the six before it in four ways.
-  - **A third admission family.** `StoreJob::admission()` names `Tape` (Detail, Collection, Person),
+  - **A third admission family.** `StoreJob::admission()` names `Tape` (Detail, Collection, Person, Music),
     `Direct` (Catalog, Live TV, subtitle search, view reconcile, Search's fetches and recents writes, the section
     hubs' read, the Library's directory and page reads, the view-state writes, the Metadata season switch,
     episode-page window and Related window) or `Home` (the Hubs read and the Library's source discovery),

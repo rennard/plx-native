@@ -334,5 +334,35 @@
     "few": "{count} kanały",
     "many": "{count} kanałów",
     "other": "{count} kanału"
-  }
+  },
+  "browse.kind.music": "Muzyka",
+  "browse.library.no_artists": "Brak wykonawców w bibliotece {library}",
+  "browse.music.now_playing": "Teraz odtwarzane",
+  "browse.music.pause": "Pauza",
+  "browse.music.next": "Następny utwór",
+  "browse.music.previous": "Poprzedni utwór",
+  "browse.music.stop": "Zatrzymaj",
+  "browse.kind.artists": "Wykonawcy",
+  "browse.kind.albums": "Albumy",
+  "browse.kind.tracks": "Utwory",
+  "browse.count.artists": {
+    "one": "{count} wykonawca",
+    "few": "{count} wykonawców",
+    "many": "{count} wykonawców",
+    "other": "{count} wykonawcy"
+  },
+  "browse.count.albums": {
+    "one": "{count} album",
+    "few": "{count} albumy",
+    "many": "{count} albumów",
+    "other": "{count} albumu"
+  },
+  "browse.count.tracks": {
+    "one": "{count} utwór",
+    "few": "{count} utwory",
+    "many": "{count} utworów",
+    "other": "{count} utworu"
+  },
+  "browse.library.no_albums": "Brak albumów w bibliotece {library}",
+  "browse.library.no_tracks": "Brak utworów w bibliotece {library}"
 }
