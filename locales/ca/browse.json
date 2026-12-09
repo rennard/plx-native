@@ -348,5 +348,10 @@
     "other": "{count} pistes"
   },
   "browse.library.no_albums": "No hi ha àlbums a {library}",
-  "browse.library.no_tracks": "No hi ha pistes a {library}"
+  "browse.library.no_tracks": "No hi ha pistes a {library}",
+  "browse.music.singles_eps": "Senzills i EP",
+  "browse.music.live": "Àlbums en directe",
+  "browse.music.compilations": "Recopilatoris",
+  "browse.music.unavailable": "Aquesta música no està disponible al teu servidor",
+  "browse.music.disc": "Disc {number}"
 }

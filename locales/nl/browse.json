@@ -332,5 +332,10 @@
     "other": "{count} nummers"
   },
   "browse.library.no_albums": "Geen albums in {library}",
-  "browse.library.no_tracks": "Geen nummers in {library}"
+  "browse.library.no_tracks": "Geen nummers in {library}",
+  "browse.music.singles_eps": "Singles & ep's",
+  "browse.music.live": "Livealbums",
+  "browse.music.compilations": "Compilaties",
+  "browse.music.unavailable": "Deze muziek is niet beschikbaar op je server",
+  "browse.music.disc": "Schijf {number}"
 }

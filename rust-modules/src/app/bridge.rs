@@ -197,6 +197,8 @@ pub(crate) struct AppViews<'a> {
     pub(crate) search: plx_data::search::view::SearchView<'a>,
     pub(crate) person: plx_data::person::PersonView<'a>,
     pub(crate) collection: plx_data::collection::CollectionView<'a>,
+    /// The Music store's two pages (`stores::music`), read by an artist's and an album's page.
+    pub(crate) music: plx_data::stores::music::MusicView<'a>,
     pub(crate) livetv: plx_data::livetv::LiveTvView<'a>,
     /// Stage A of the store-ownership migration (`docs/stores-as-machines.md`): the owner's
     /// borrowed read handle, shaped like [`plx_data::person::PersonView`]. It still reads the
@@ -245,7 +247,7 @@ impl Bridge<'_> {
         AppViews { inputs: &self.retained.screen_inputs, native_preview_available: self.retained.live_screen_inputs, clock: &self.retained.clock_facts, marker_prefs: self.retained.marker_prefs, auth: self.session.read(), hubs: self.retained.hubs.view(), listing: self.retained.listing.view(),
             directory: self.retained.directory.view(), section_hubs: self.retained.section_hubs.view(),
             search: self.retained.search.view(), metadata: self.stores.metadata_view(),
-            person: self.stores.person_view(), collection: self.stores.collection_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session,
+            person: self.stores.person_view(), collection: self.stores.collection_view(), music: self.stores.music_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session,
             transport_paused: self.retained.transport_paused,
             today: self.retained.today, wall: self.retained.wall(), instant: self.retained.instant(), beneath: None }
     }
@@ -326,6 +328,16 @@ impl plx_screens::registry::LiveTvLike for AppHost {
 impl plx_screens::registry::CollectionLike for AppHost {
     fn collection<'a>(cx: &Cx<'a, Self>) -> plx_data::collection::CollectionView<'a> {
         cx.views.collection
+    }
+
+    fn back_to<'a>(cx: &Cx<'a, Self>) -> Option<std::borrow::Cow<'a, str>> {
+        super::page_title::of(cx.views.beneath?, &cx.views)
+    }
+}
+
+impl plx_screens::registry::MusicLike for AppHost {
+    fn music<'a>(cx: &Cx<'a, Self>) -> plx_data::stores::music::MusicView<'a> {
+        cx.views.music
     }
 
     fn back_to<'a>(cx: &Cx<'a, Self>) -> Option<std::borrow::Cow<'a, str>> {
@@ -889,7 +901,7 @@ impl BridgeRetained {
             clock: &self.clock_facts, marker_prefs: self.marker_prefs, auth: auth.read(),
             hubs: self.hubs.view(), listing: self.listing.view(), directory: self.directory.view(),
             section_hubs: self.section_hubs.view(), search: self.search.view(),
-            metadata: stores.metadata_view(), person: stores.person_view(), collection: stores.collection_view(),
+            metadata: stores.metadata_view(), person: stores.person_view(), collection: stores.collection_view(), music: stores.music_view(),
             subtitle_search: stores.subtitle_search_view(), livetv: stores.livetv_view(), session: &self.playback,
             transport_paused: self.transport_paused, today: self.today, wall: self.wall(), instant: self.instant(), beneath: None }
     }
@@ -3176,7 +3188,7 @@ impl Bridge<'_> {
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { inputs: &self.retained.screen_inputs, native_preview_available: self.retained.live_screen_inputs, clock: &self.retained.clock_facts, marker_prefs: self.retained.marker_prefs, auth: publication.read(),
                 hubs: self.retained.hubs.view(), listing: self.retained.listing.view(), directory: self.retained.directory.view(),
-                section_hubs: self.retained.section_hubs.view(), search: self.retained.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session: &self.retained.playback,
+                section_hubs: self.retained.section_hubs.view(), search: self.retained.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), music: self.stores.music_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session: &self.retained.playback,
                 transport_paused: self.retained.transport_paused,
                 today: self.retained.today, wall: self.retained.wall(), instant: self.retained.instant(), beneath: None,
             }, &self.retained.measure);
@@ -3582,7 +3594,7 @@ impl Rig<AppHost> for Bridge<'_> {
                 hubs: self.retained.hubs.view(),
                 listing: self.retained.listing.view(),
                 directory: self.retained.directory.view(),
-                section_hubs: self.retained.section_hubs.view(), search: self.retained.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session: &self.retained.playback,
+                section_hubs: self.retained.section_hubs.view(), search: self.retained.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), music: self.stores.music_view(), livetv: self.stores.livetv_view(), subtitle_search: self.stores.subtitle_search_view(), session: &self.retained.playback,
                 transport_paused: self.retained.transport_paused,
                 today: self.retained.today, wall: self.retained.wall(), instant: self.retained.instant(), beneath: None,
             },

@@ -1679,6 +1679,16 @@ pub enum PlayIntent {
         channel: String,
         title: String,
     },
+    /// Music: `tracks` of server `sid` in the order they play, starting at `tracks[start]`
+    /// (`docs/music-plan.md`, stage 3: the request names its kind, so nothing infers "this is
+    /// music" from the page on screen). An album's page sends its whole track list, so the tracks
+    /// before and after the pressed one are the queue's. A track has no resume point and no
+    /// version.
+    Tracks {
+        sid: plx_plex::plex::ServerId,
+        tracks: Vec<plx_data::music::TrackRow>,
+        start: usize,
+    },
 }
 
 impl std::fmt::Debug for PlayIntent {
@@ -1687,6 +1697,8 @@ impl std::fmt::Debug for PlayIntent {
             Self::Item { sid, rk, .. } => write!(f, "PlayIntent::Item({}, {rk})", sid.raw()),
             Self::Movie { item, .. } => write!(f, "PlayIntent::Movie({}, {})", item.sid.raw(), item.rk),
             Self::Live { sid, dvr, channel, .. } => write!(f, "PlayIntent::Live({}, {dvr}, {channel})", sid.raw()),
+            Self::Tracks { sid, tracks, start } => write!(f, "PlayIntent::Tracks({}, {} of {})", sid.raw(),
+                tracks.get(*start).map_or("", |t| t.rk.as_str()), tracks.len()),
         }
     }
 }
@@ -1708,6 +1720,16 @@ pub trait CollectionLike: AppLike + ScreenInputsLike + Sized {
     /// page, Search, an item's Detail). `None`: BACK leaves the page stack, or the page beneath has
     /// no name to give, and the screen draws no caption. The default is `None`, so a host that
     /// cannot say draws none rather than a wrong one.
+    fn back_to<'a>(_cx: &Cx<'a, Self>) -> Option<std::borrow::Cow<'a, str>> { None }
+}
+
+/// A host publishing the Music store's two pages, borrowed from its concrete store owner for this
+/// frame: what an artist's page and an album's page read (`screens::music`).
+pub trait MusicLike: AppLike + Sized {
+    fn music<'a>(cx: &Cx<'a, Self>) -> plx_data::stores::music::MusicView<'a>;
+
+    /// The title of the page BACK returns to, as [`CollectionLike::back_to`] answers it for the
+    /// Collection page: the entry beneath this one on the navigation stack. `None` draws no crumb.
     fn back_to<'a>(_cx: &Cx<'a, Self>) -> Option<std::borrow::Cow<'a, str>> { None }
 }
 
@@ -2053,6 +2075,9 @@ pub mod word {
     pub const ITEM_MENU: &str = "itemmenu";
     pub const PERSON: &str = "person";
     pub const COLLECTION: &str = "collection";
+    /// An artist's page and an album's page (`screens::music`).
+    pub const ARTIST: &str = "artist";
+    pub const ALBUM: &str = "album";
     pub const SETTINGS: &str = "settings";
     pub const PRIVACY: &str = "privacy";
     pub const LEGAL: &str = "legal";
@@ -2367,6 +2392,9 @@ pub mod page_id {
     pub const LIBRARY_RECOMMENDED: ScreenId = ScreenId(29);
     /// 31, forward of the Versions panel's 30: the Live TV page.
     pub const LIVETV: ScreenId = ScreenId(31);
+    /// 36 and 37, forward of the Now Playing sheet's 35: an artist's page and an album's page.
+    pub const ARTIST: ScreenId = ScreenId(36);
+    pub const ALBUM: ScreenId = ScreenId(37);
 }
 
 /// **A screen argument: everything the container needs to mount one screen, and nothing else.**
@@ -2535,6 +2563,8 @@ impl AppArg {
             Self::Content(ContentArg::Person { .. } | ContentArg::Filmography { .. }) => ("person", Content),
             Self::Content(ContentArg::Collection(_)) => ("collection", Content),
             Self::Content(ContentArg::Catalog { .. }) => ("catalog", Content),
+            Self::Content(ContentArg::Artist(_)) => (word::ARTIST, Content),
+            Self::Content(ContentArg::Album(_)) => (word::ALBUM, Content),
             Self::Settings(_) | Self::FirstRunConsent(_) | Self::LibraryMenu(_)
             | Self::AccountMenu | Self::WatchlistMenu(_) | Self::ItemMenu(_)
             | Self::PlayerOverlay(_) | Self::AltSources(_) | Self::VersionsPanel(_)
@@ -2736,6 +2766,8 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Collection(_)) => page_id::COLLECTION.0,
             // 27, forward of the Watchlist menu's 26: the catalog page (plan W6).
             AppArg::Content(ContentArg::Catalog { .. }) => 27,
+            AppArg::Content(ContentArg::Artist(_)) => page_id::ARTIST.0,
+            AppArg::Content(ContentArg::Album(_)) => page_id::ALBUM.0,
             // 30, forward of the Recommended page's 29.
             AppArg::VersionsPanel(_) => 30,
             // 32, forward of the Live TV page's 31.
@@ -2841,7 +2873,7 @@ pub struct AppMounter {
 /// it for its own host exactly as the dispatcher instantiates everything else.
 impl<H> Mounter<H> for AppMounter
 where
-    H: plx_machine::machine::Host<Arg = AppArg> + HomeLike + LiveTvLike + LibraryLike + SearchLike + PlayerLike + AuthLike + PersonLike + CollectionLike + MetadataLike,
+    H: plx_machine::machine::Host<Arg = AppArg> + HomeLike + LiveTvLike + LibraryLike + SearchLike + PlayerLike + AuthLike + PersonLike + CollectionLike + MetadataLike + MusicLike,
 {
     fn mount(
         &mut self,
@@ -2931,6 +2963,8 @@ where
                 Box::new(page)
             }
             AppArg::Content(ContentArg::Catalog { hex }) => Box::new(crate::catalog::CatalogScreen::new(entry, *hex)),
+            AppArg::Content(ContentArg::Artist(id)) => Box::new(crate::music::artist::ArtistScreen::new(entry, id.clone())),
+            AppArg::Content(ContentArg::Album(id)) => Box::new(crate::music::album::AlbumScreen::new(entry, id.clone())),
             // the first-run Favourites screen is OWNED (§14: "retirement 5b Onboard"); the route
             // word stays the loop's while the loop still names the page
             AppArg::Onboard => Box::new(crate::onboard::OnboardScreen::first_run(
@@ -3860,6 +3894,8 @@ mod a11y_coverage_tests {
                 ContentArg::Filmography { .. } => Covered("Content::Filmography", crate::filmography::tests::filmography_conforms),
                 ContentArg::Collection(_) => Covered("Content::Collection", crate::collection::cards_harness::collection_conforms),
                 ContentArg::Catalog { .. } => Covered("Content::Catalog", crate::catalog::tests::catalog_conforms),
+                ContentArg::Artist(_) => Covered("Content::Artist", crate::music::tests::artist_conforms),
+                ContentArg::Album(_) => Covered("Content::Album", crate::music::tests::album_conforms),
             },
             AppArg::Settings(page) => match page {
                 SettingsPage::Root => Covered("Settings::Root", || surface(SettingsPage::Root)),

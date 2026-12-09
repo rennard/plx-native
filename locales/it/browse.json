@@ -348,5 +348,10 @@
     "other": "{count} brani"
   },
   "browse.library.no_albums": "Nessun album in {library}",
-  "browse.library.no_tracks": "Nessun brano in {library}"
+  "browse.library.no_tracks": "Nessun brano in {library}",
+  "browse.music.singles_eps": "Singoli ed EP",
+  "browse.music.live": "Album dal vivo",
+  "browse.music.compilations": "Raccolte",
+  "browse.music.unavailable": "Questa musica non è disponibile sul tuo server",
+  "browse.music.disc": "Disco {number}"
 }

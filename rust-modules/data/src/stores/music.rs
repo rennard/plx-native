@@ -604,8 +604,49 @@ impl MusicStore {
     /// The request epoch `slot`'s page was opened under, `None` when the slot is empty.
     #[cfg(any(test, feature = "test-support"))]
     pub fn generation_for_test(&self, slot: MusicSlot) -> Option<u32> { self.state.generation(slot) }
+    /// Stand an artist's page as if its record and its whole listing had landed: `albums` grouped
+    /// and ordered as a real landing's are. For the screens' tests, which draw a page without a
+    /// runner to answer its requests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn install_artist_for_test(&mut self, id: MusicRef, albums: Vec<AlbumRow>) {
+        self.state.artist.current = Some(installed::<ArtistPage>(id, albums));
+        self.state.revision += 1;
+        self.bump();
+    }
+    /// [`Self::install_artist_for_test`] for an album's page and its tracks. `artist` is the
+    /// album's artist as its record names it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn install_album_for_test(&mut self, id: MusicRef, artist: &str, year: i32, tracks: Vec<TrackRow>) {
+        let mut page = installed::<AlbumPage>(id, tracks);
+        (page.artist, page.year) = (artist.to_owned(), year);
+        self.state.album.current = Some(page);
+        self.state.revision += 1;
+        self.bump();
+    }
+    /// Give `slot`'s page `status`, as a failed or refused read would.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_status_for_test(&mut self, slot: MusicSlot, status: MusicStatus) {
+        match slot {
+            MusicSlot::Artist => if let Some(page) = &mut self.state.artist.current { page.at.status = status; },
+            MusicSlot::Album => if let Some(page) = &mut self.state.album.current { page.at.status = status; },
+        }
+        self.state.revision += 1;
+        self.bump();
+    }
     #[cfg(any(test, feature = "test-support"))]
     pub fn adapter_for_test(&self) -> Arc<MusicAdapter> { Arc::clone(&self.adapter) }
+}
+
+/// A page whose record and whole listing have landed, built the way a landing builds one.
+#[cfg(any(test, feature = "test-support"))]
+fn installed<P: Page>(id: MusicRef, rows: Vec<P::Row>) -> P {
+    let mut page = P::loading(Reading::new(id, None, 0));
+    page.keep(rows);
+    let shown = page.publish();
+    let at = page.at_mut();
+    (at.head_ready, at.complete, at.read, at.total) = (true, true, shown, shown);
+    at.status = if shown == 0 { MusicStatus::Empty } else { MusicStatus::Ready };
+    page
 }
 
 #[cfg(test)]

@@ -261,6 +261,12 @@ pub(super) fn request_play_intent(
             }
             ok
         }
+        // Music is taken by `music::track_request` before a Play reaches this function
+        // (`content_requests`, `ContentReq::Play`); one that arrives here has no route.
+        plx_screens::registry::PlayIntent::Tracks { .. } => {
+            plx_base::eventlog::log("music: a track list reached the video route's request -- not played");
+            false
+        }
     }
 }
 

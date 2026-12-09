@@ -14,6 +14,8 @@ fn content(arg: &plx_screens::registry::ContentArg) -> Value {
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
         ContentArg::Catalog { hex } => json!({"catalog":plx_data::watchlist::encode_hex(hex)}),
+        ContentArg::Artist(id) => json!({"artist":[id.sid.raw(),id.rk,id.name]}),
+        ContentArg::Album(id) => json!({"album":[id.sid.raw(),id.rk,id.name]}),
     }
 }
 fn argument(arg: &plx_screens::registry::AppArg) -> Result<Value, &'static str> {

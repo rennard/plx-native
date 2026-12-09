@@ -348,5 +348,10 @@
     "other": "{count} pistes"
   },
   "browse.library.no_albums": "Aucun album dans {library}",
-  "browse.library.no_tracks": "Aucune piste dans {library}"
+  "browse.library.no_tracks": "Aucune piste dans {library}",
+  "browse.music.singles_eps": "Singles et EP",
+  "browse.music.live": "Albums live",
+  "browse.music.compilations": "Compilations",
+  "browse.music.unavailable": "Cette musique n’est pas disponible sur votre serveur",
+  "browse.music.disc": "Disque {number}"
 }

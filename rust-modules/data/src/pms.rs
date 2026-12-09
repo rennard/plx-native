@@ -132,7 +132,7 @@ pub struct PmsMovie {
     pub has_blur: bool,
     pub kind: c_int, // 0 = movie, 1 = show, 2 = season, 3 = episode, 4 = collection, 5 = artist, 6 = album, 7 = track
     pub resume_ms: i64,  // viewOffset — drives the Continue Watching resume bar
-    pub show_rk: String, // parent show rk (episode: grandparent; season: parent)
+    pub show_rk: String, // parent show rk (episode: grandparent; season: parent); a track's album rk
     /// The title's catalog id, decoded once from `guid` (`plex://movie|show/<24 hex>`); `None` when
     /// the listing carried none or it is not that form: the app then reads the item's own server
     /// record for it (`plex::models::resolve_catalog_hex`, via `WatchlistStore::want_hex`) and the
@@ -662,6 +662,10 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
             m.season_index = it.index as c_int;
             m.show_title = clean(&it.parent_title);
         }
+        // A track's parent is its album, which is the page a press on the track opens
+        // (`app::input::activate_card`): the key rides where a season's show key does. Its title
+        // does not, so no caption reads an album as a show.
+        KIND_TRACK => m.show_rk = clean(&it.parent_rating_key),
         _ => {}
     }
     // A COLLECTION HAS NO WATCH OR RESUME STATE of its own, whatever counters the server sends
@@ -5135,6 +5139,7 @@ mod sort_info_tests {
             "thumb":"/album","parentThumb":"/artist"}));
         let track = row(serde_json::json!({"type":"track","ratingKey":"935123","title":"Track","index":7,"parentIndex":2,
             "duration":201000,"viewCount":9,"viewOffset":60000,"thumb":"/album","parentThumb":"/album",
+            "parentRatingKey":"931101","parentTitle":"Album","grandparentRatingKey":"930001",
             "grandparentThumb":"/artist","Media":[{"id":1,"audioCodec":"flac","Part":[{"id":1,"key":"/library/parts/1/file.flac"}]}]}));
         assert_eq!((artist.kind, album.kind, track.kind), (KIND_ARTIST, KIND_ALBUM, KIND_TRACK));
         for m in [&artist, &album, &track] {
@@ -5152,6 +5157,9 @@ mod sort_info_tests {
         assert_eq!(coverless.thumb, "/album", "its album's cover before its artist's photograph");
         let artist_only = row(serde_json::json!({"type":"track","ratingKey":"1","grandparentThumb":"/artist"}));
         assert_eq!(artist_only.thumb, "/artist");
+        // A track names its album, the page a press on it opens; the album's title is not its show's.
+        assert_eq!((track.show_rk.as_str(), track.show_title.as_str()), ("931101", ""));
+        assert!(album.show_rk.is_empty() && artist.show_rk.is_empty());
         // What playing a track needs is still on the row.
         assert_eq!((track.part.as_str(), track.acodec.as_str(), track.dur_ns), ("/library/parts/1/file.flac", "flac", 201_000 * 1_000_000));
         // A kind this parser has never heard of is unchanged: it still reads as the movie.

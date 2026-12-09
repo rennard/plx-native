@@ -29,6 +29,9 @@ pub(crate) fn of<'a>(page: ScreenId, views: &AppViews<'a>) -> Option<Cow<'a, str
             directory.current().and_then(|i| directory.sections().get(i)).map(|section| section.row.title.as_str())?
         }
         page_id::DETAIL => views.metadata.current().map(|detail| detail.title.as_str())?,
+        // An artist's page under an album's: the artist's name. An album's under nothing yet.
+        page_id::ARTIST => views.music.artist().map(|artist| artist.title.as_str())?,
+        page_id::ALBUM => views.music.album().map(|album| album.title.as_str())?,
         _ => return None,
     };
     (!name.is_empty()).then_some(Cow::Borrowed(name))

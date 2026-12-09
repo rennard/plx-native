@@ -364,5 +364,10 @@
     "other": "{count} трэка"
   },
   "browse.library.no_albums": "У бібліятэцы «{library}» няма альбомаў",
-  "browse.library.no_tracks": "У бібліятэцы «{library}» няма трэкаў"
+  "browse.library.no_tracks": "У бібліятэцы «{library}» няма трэкаў",
+  "browse.music.singles_eps": "Сінглы і EP",
+  "browse.music.live": "Канцэртныя альбомы",
+  "browse.music.compilations": "Зборнікі",
+  "browse.music.unavailable": "Гэтая музыка недаступная на вашым серверы",
+  "browse.music.disc": "Дыск {number}"
 }

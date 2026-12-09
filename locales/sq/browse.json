@@ -332,5 +332,10 @@
     "other": "{count} këngë"
   },
   "browse.library.no_albums": "Nuk ka albume në {library}",
-  "browse.library.no_tracks": "Nuk ka këngë në {library}"
+  "browse.library.no_tracks": "Nuk ka këngë në {library}",
+  "browse.music.singles_eps": "Single dhe EP",
+  "browse.music.live": "Albume live",
+  "browse.music.compilations": "Përmbledhje",
+  "browse.music.unavailable": "Kjo muzikë nuk është e disponueshme në serverin tuaj",
+  "browse.music.disc": "Disku {number}"
 }

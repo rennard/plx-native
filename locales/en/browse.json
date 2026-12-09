@@ -2517,5 +2517,28 @@
       "library": "str"
     },
     "description": "Empty read-out for a music library that lists no tracks (songs); {library} is the library title"
+  },
+  "browse.music.singles_eps": {
+    "value": "Singles & EPs",
+    "description": "Artist page shelf heading over an artist's singles and EPs"
+  },
+  "browse.music.live": {
+    "value": "Live Albums",
+    "description": "Artist page shelf heading over an artist's live albums"
+  },
+  "browse.music.compilations": {
+    "value": "Compilations",
+    "description": "Artist page shelf heading over the compilation albums an artist appears on"
+  },
+  "browse.music.unavailable": {
+    "value": "This music isn’t available on your server",
+    "description": "Artist or album page verdict when the server refuses the item or no longer has it"
+  },
+  "browse.music.disc": {
+    "value": "Disc {number}",
+    "args": {
+      "number": "i64"
+    },
+    "description": "Album page heading over the tracks of one disc of a multi-disc album; {number} is the disc's number"
   }
 }

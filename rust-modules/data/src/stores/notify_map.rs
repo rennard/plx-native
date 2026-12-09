@@ -433,6 +433,9 @@ impl Stores {
                 ContentArg::Collection(_) => add(self.collection.held_keys(page)),
                 // A title no server holds: no card of its own to owe a read-back.
                 ContentArg::Catalog { .. } => {}
+                // A music page is read again when it is closed and opened, never when the server's
+                // library changes under it (`stores::music`, "Not in it"), so it owes no read-back.
+                ContentArg::Artist(_) | ContentArg::Album(_) => {}
             }
         }
         Held { cards, details }

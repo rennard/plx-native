@@ -332,5 +332,10 @@
     "other": "{count} szám"
   },
   "browse.library.no_albums": "Nincs album itt: {library}",
-  "browse.library.no_tracks": "Nincs szám itt: {library}"
+  "browse.library.no_tracks": "Nincs szám itt: {library}",
+  "browse.music.singles_eps": "Kislemezek és EP-k",
+  "browse.music.live": "Koncertalbumok",
+  "browse.music.compilations": "Válogatások",
+  "browse.music.unavailable": "Ez a zene nem érhető el a szervereden",
+  "browse.music.disc": "{number}. lemez"
 }

@@ -428,6 +428,8 @@ class SubjectBearing(unittest.TestCase):
             "screens/src/filmography.rs": (1, "filmography.row.<i>"),
             "screens/src/livetv.rs": (1, "livetv.guide.<n>: the Guide's cells (OK tunes the channel where it is airing)"),
             "screens/src/catalog.rs": (1, "catalog.primary"),
+            "screens/src/music/album.rs": (1, "album.head.play, album.tracks.<n>: Play and a track row (OK plays the "
+                                              "track the element names; one call, in plain_a11y)"),
             "screens/src/home/mod.rs": (1, "home.hero.play|info|watchlist (not the failure read-out's action)"),
             "screens/src/item_menu.rs": (1, "itemmenu.<row>, itemmenu.version.<n> (not a Catalog menu's rows)"),
             "screens/src/versions_panel.rs": (1, "versions.row.<n>: the Play Version panel's rows (OK plays)"),
@@ -455,9 +457,9 @@ class SubjectBearing(unittest.TestCase):
                      "player.control.from_beginning", "player.control.skip", "player.control.[0-9]*",
                      "player.section.*", "player.failure.try_again", "player.failure.play_automatically",
                      "more.fold.previous", "more.fold.next", "more.fold.from_beginning", "more.rung.*", "menu.audio.*", "menu.sub.*", "menu.off",
-                     "menu.forced", "menu.hit.*"):
+                     "menu.forced", "menu.hit.*", "album.head.play", "album.tracks.*"):
             self.assertIn(glob, a11y.SUBJECT_BEARING)
-        self.assertEqual(len(a11y.SUBJECT_BEARING), 35)
+        self.assertEqual(len(a11y.SUBJECT_BEARING), 37)
         self.assertNotIn("menu.*", a11y.SUBJECT_BEARING)
         self.assertNotIn("home.hero.*", a11y.SUBJECT_BEARING)
         self.assertNotIn("detail.hero.*", a11y.SUBJECT_BEARING)
@@ -500,6 +502,7 @@ class SubjectBearing(unittest.TestCase):
     # and an entry) or say why they are not pressable by id.
     TITLE_ACTING_FILES = {
         "screens/src/catalog.rs": ("catalog.primary",),
+        "screens/src/music/album.rs": ("album.head.play", "album.tracks.*"),
         "screens/src/detail/extras.rs": ("*.card.*",),   # an extra is a card: its subject is the clip's key
         "screens/src/detail/hero.rs": ("detail.hero.watchlist",),
         "screens/src/detail/mod.rs": ("detail.hero.play", "detail.hero.restart", "detail.hero.trailer",

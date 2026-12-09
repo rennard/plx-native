@@ -168,6 +168,10 @@ impl RowStyle {
     /// column of plates stands over a column of posters and Down lands straight below. Motion, pop, glow and
     /// radius are HOME's; only the height differs.
     pub const CHANNEL: RowStyle = RowStyle { h: 140.0, ..RowStyle::HOME };
+    /// **A shelf of music: an album's cover or an artist's picture, square.** 250 x 250 on HOME's
+    /// pitch, so a column of covers stands under a column of posters. Motion, pop, glow and radius
+    /// are HOME's; only the height differs, because a cover is square and a poster's 2:3 crops it.
+    pub const SQUARE: RowStyle = RowStyle { h: CARD_W, ..RowStyle::HOME };
     /// **A shelf of Live TV programme posters** (On now): [`RowStyle::HOME`]'s tile and motion,
     /// with art that is not poster-shaped contained whole over its own blurred copy (art with
     /// transparency, a programme image, over the Recent plates' flat ground instead)

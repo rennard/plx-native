@@ -348,5 +348,10 @@
     "other": "{count} pjesama"
   },
   "browse.library.no_albums": "Nema albuma u biblioteci {library}",
-  "browse.library.no_tracks": "Nema pjesama u biblioteci {library}"
+  "browse.library.no_tracks": "Nema pjesama u biblioteci {library}",
+  "browse.music.singles_eps": "Singlovi i EP-ovi",
+  "browse.music.live": "Albumi uživo",
+  "browse.music.compilations": "Kompilacije",
+  "browse.music.unavailable": "Ova glazba nije dostupna na vašem poslužitelju",
+  "browse.music.disc": "Disk {number}"
 }

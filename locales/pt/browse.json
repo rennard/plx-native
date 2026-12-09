@@ -348,5 +348,10 @@
     "other": "{count} faixas"
   },
   "browse.library.no_albums": "Não há álbuns em {library}",
-  "browse.library.no_tracks": "Não há faixas em {library}"
+  "browse.library.no_tracks": "Não há faixas em {library}",
+  "browse.music.singles_eps": "Singles e EPs",
+  "browse.music.live": "Álbuns ao vivo",
+  "browse.music.compilations": "Compilações",
+  "browse.music.unavailable": "Esta música não está disponível no seu servidor",
+  "browse.music.disc": "Disco {number}"
 }

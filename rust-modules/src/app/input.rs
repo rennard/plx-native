@@ -466,6 +466,17 @@ pub(crate) unsafe fn activate_card(
         }
         return;
     }
+    // Music opens its own pages (`docs/music-plan.md`, stage 2), whatever the press meant: an
+    // artist its albums, an album its tracks, and a track the album that lists it, where it can be
+    // played. A track whose row names no album has no such page and takes the item's own below.
+    if let Some(arg) = music_content_arg(mm) {
+        let arg = plx_screens::registry::AppArg::Content(arg);
+        match ret.take() {
+            Some(ret) => super::bridge::nav_push_with_return(pages, arg, ret),
+            None => super::bridge::nav_push(pages, arg),
+        }
+        return;
+    }
     let rk = mm.rk.clone();
     if want_play {
         match mm.kind {
@@ -546,6 +557,21 @@ pub(crate) unsafe fn activate_deck_card(
         return;
     }
     activate_card(ps, pa, mm, want_play, hud_ms, ret, pages, bridge, menu_play_await, now);
+}
+
+/// The music page a card opens: an artist's, an album's, or for a track its album's. `None` for
+/// every card that is not music, and for a track whose row names no album.
+pub(crate) fn music_content_arg(mm: &plx_data::pms::PmsMovie) -> Option<plx_screens::registry::ContentArg> {
+    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+    use plx_data::stores::music::MusicRef;
+    use plx_screens::registry::ContentArg;
+    match mm.kind {
+        KIND_ARTIST => Some(ContentArg::Artist(MusicRef::new(mm.sid, &mm.rk, &mm.title))),
+        KIND_ALBUM => Some(ContentArg::Album(MusicRef::new(mm.sid, &mm.rk, &mm.title))),
+        // The album's own title lands with its record; the track's is not it.
+        KIND_TRACK if !mm.show_rk.is_empty() => Some(ContentArg::Album(MusicRef::new(mm.sid, &mm.show_rk, ""))),
+        _ => None,
+    }
 }
 
 fn collection_content_arg(mm: &plx_data::pms::PmsMovie) -> plx_screens::registry::ContentArg {
@@ -750,6 +776,35 @@ unsafe fn play_loaded_hero(
 #[cfg(test)]
 mod activate_card_tests {
     use super::*;
+
+    /// A music card opens music's own page, never the Detail page: an artist its page, an album
+    /// its page, and a track the page of the album that lists it. A track whose row names no album
+    /// has no such page, and nothing that is not music has one.
+    #[test]
+    fn a_music_card_opens_its_artists_or_albums_page_and_a_track_its_albums() {
+        use plx_data::pms::{PmsMovie, KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+        use plx_screens::registry::ContentArg;
+        let sid = plx_plex::plex::ServerId::UNSET;
+        let card = |kind, rk: &str, album: &str| PmsMovie {
+            kind, sid, rk: rk.into(), title: format!("title of {rk}"), show_rk: album.into(), ..Default::default()
+        };
+        let Some(ContentArg::Artist(artist)) = music_content_arg(&card(KIND_ARTIST, "930001", "")) else {
+            panic!("an artist card opens the artist's page");
+        };
+        assert_eq!((artist.rk.as_str(), artist.name.as_str()), ("930001", "title of 930001"));
+        let Some(ContentArg::Album(album)) = music_content_arg(&card(KIND_ALBUM, "931101", "")) else {
+            panic!("an album card opens the album's page");
+        };
+        assert_eq!((album.rk.as_str(), album.name.as_str()), ("931101", "title of 931101"));
+        let Some(ContentArg::Album(of_track)) = music_content_arg(&card(KIND_TRACK, "936141", "931101")) else {
+            panic!("a track card opens its album's page");
+        };
+        assert_eq!((of_track.rk.as_str(), of_track.name.as_str()), ("931101", ""), "the track's title is not the album's");
+        assert!(music_content_arg(&card(KIND_TRACK, "936141", "")).is_none(), "a track that names no album");
+        for video in [0, 1, 2, 3, plx_data::pms::KIND_COLLECTION] {
+            assert!(music_content_arg(&card(video, "1", "2")).is_none(), "kind {video} is not music");
+        }
+    }
 
     /// A show/season Play must not decide play-vs-open on the press frame: it fires an ASYNC
     /// `RequestDetail` and arms [`MenuPlayAwait`], leaving `metadata::detail_loading()` `true`

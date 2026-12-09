@@ -50,6 +50,27 @@ pub(super) fn track_request(
         PlayIntent::Item { rk, .. } => &rk[..],
         PlayIntent::Movie { item, .. } => &item.rk[..],
         PlayIntent::Live { .. } => return None,
+        // The album page's request names its tracks itself: nothing is read off a Detail.
+        PlayIntent::Tracks { sid, tracks, start } => {
+            let client = plx_plex::plex::client_for(*sid);
+            let queue: Vec<Track> = tracks
+                .iter()
+                .map(|row| Track {
+                    #[cfg(feature = "play-uri")]
+                    title: row.title.clone(),
+                    #[cfg(feature = "play-uri")]
+                    dur_ms: row.dur_ms,
+                    rk: row.rk.clone(),
+                    url: match client {
+                        Some(client) if !row.part.is_empty() => {
+                            client.direct_play_url(&row.part, &format!("music-{}", row.rk)).to_url()
+                        }
+                        _ => String::new(),
+                    },
+                })
+                .collect();
+            return (*start < queue.len()).then_some(TrackRequest { tracks: queue, start: *start });
+        }
     };
     let detail = meta.view().current()?.clone();
     let client = plx_plex::plex::client_for(detail.sid);
