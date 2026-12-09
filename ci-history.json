@@ -1,4 +1,4 @@
-{"updated":"2026-12-09T01:25:01Z",
+{"updated":"2026-12-09T01:34:47Z",
 "ci":[
 {"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}},
 {"id":46204598143,"at":"2026-11-29T00:04:12Z","sha":"d33324759","title":"music: play a track from its album or artist page","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":6,"host harness tests":220,"armv7 cross-build and artifact assertions":423,"host python/shell/C gates":239,"host unit tests (hostsim)":276,"host unit tests (default features)":312,"host lint + type-checks":279,"host checks (NOT a device gate)":3,"cross-build (armv7) + artifact assertions":4}},
@@ -37,7 +37,8 @@
 {"id":46927452518,"at":"2026-12-02T16:38:23Z","sha":"6c3e2f580","title":"docs: what the first captures of the music library showed","pr":1,"event":"pull_request","conclusion":"failure","attempt":1,"jobs":{"Linux simulator build + launch":365,"Windows launcher syntax":24}},
 {"id":46930373330,"at":"2026-12-02T16:59:06Z","sha":"b8930bbb7","title":"A C1 keeps Dolby Vision after a seek or resume","pr":1569,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":57,"Linux simulator build + launch":725}},
 {"id":48194366594,"at":"2026-12-09T00:15:29Z","sha":"86b7c1eb5","title":"music: the work moves to main, and the capture job follows it","pr":null,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":16,"Linux simulator build + launch":334}},
-{"id":48203525383,"at":"2026-12-09T01:17:18Z","sha":"ef3bce67f","title":"docs: stage 2's two pages, what they are, and what is left of the stage","pr":null,"conclusion":"success","attempt":1,"jobs":{"Linux simulator build + launch":416,"Windows launcher syntax":20,"macOS simulator build + launch":419,"macOS tests against bundled FFmpeg and ASS":386}}
+{"id":48203525383,"at":"2026-12-09T01:17:18Z","sha":"ef3bce67f","title":"docs: stage 2's two pages, what they are, and what is left of the stage","pr":null,"conclusion":"success","attempt":1,"jobs":{"Linux simulator build + launch":416,"Windows launcher syntax":20,"macOS simulator build + launch":419,"macOS tests against bundled FFmpeg and ASS":386}},
+{"id":48205156242,"at":"2026-12-09T01:28:42Z","sha":"320c881b7","title":"music: both pages hold a focus seat from the moment they enter","pr":null,"conclusion":"success","attempt":1,"jobs":{"macOS tests against bundled FFmpeg and ASS":251,"Windows launcher syntax":20,"macOS simulator build + launch":246,"Linux simulator build + launch":326}}
 ],
 "nightly":[],
 "cancelled":{"2026-11-29":{"push":0,"pull_request":3},"2026-12-02":{"push":1,"pull_request":13},"2026-12-09":{"push":1,"pull_request":0}},
