@@ -212,7 +212,7 @@ smallest worked example.
   and `cards` (a section's `CardSource`, `None` while it has no content). Optional hooks: `pending`,
   `recover`, `card_has_menu`, `elem_of`, `plain_len`, `plain_elem`, `plain_name`, `plain_a11y`, `plain_step`, `focus_rect`,
   `element_rect`, `seat_override`, `reveal_margin`, `shelf_foot`, `shelf_foot_open`, `reveal_foot`, `wide_extent`, `plain_group`,
-  `reveal_with`, `draw_heading`, `custom_draw`. Stacked shelves are adjacent sections and the air
+  `reveal_with`, `reveal_band`, `draw_heading`, `custom_draw`. Stacked shelves are adjacent sections and the air
   under one is its `shelf_foot` (Search, Person, Live TV), never a `Custom` gap section between two: a shelf's
   caption stops short of the next shelf's lifted heading, which `Stack` reads off the section that follows.
 - Hold the `Stack` in the screen, feed it every event with `stack.on(&page, ev, cx, fx)` and draw

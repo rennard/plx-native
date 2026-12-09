@@ -20,7 +20,7 @@ use plx_ui::route_screen;
 use plx_ui::screen::{AxisMask, DrawFrame, EdgeRule, ElemKind, FocusSource, GroupKind, GroupSpec, HitSource,
     RenderStrategy, Screen, ScreenEvent, Seat};
 use plx_ui::theme;
-use plx_ui::widgets::{self, Art, PageGround};
+use plx_ui::widgets::{self, Art};
 use plx_ui::{Env, Painter, Rect};
 
 use super::{art_rect, crumb_band, status_bits, status_overlay, ART_RES, COL_X, HEADER_TOP, HEAD_H, META_DY,
@@ -222,8 +222,14 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         if let Some(artist) = artist.filter(|a| a.status() == MusicStatus::Ready) {
             for group in &artist.groups {
                 let kind = kind_ix(group.kind);
+                // A sideways move stops at a shelf's end. With the kind's own rules it is a geometric
+                // search, and a shelf's group spans the page's width: every other shelf then reads as
+                // lying to the right of a cover left of the screen's centre, and an artist's shelves
+                // are short. Up and Down travel between shelves.
                 out.push(SectionSpec::new(Sec::Shelf(kind), Kind::Shelf { style: &SHELF_STYLE, heading: SHELF_LABEL_H },
-                    SHELF_GROUP[kind]).named_at("shelf", kind));
+                    SHELF_GROUP[kind])
+                    .edges([EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop])
+                    .named_at("shelf", kind));
             }
         }
         let failed = artist.is_some_and(|a| a.status() == MusicStatus::Failed);
@@ -309,7 +315,6 @@ pub struct ArtistScreen {
     /// The page's layout, one scroll, groups, reconcile and the shelves. Presentation, not logical
     /// state: its motion is in the canon, its content is the store's.
     stack: Stack<Sec>,
-    ground: PageGround,
 }
 
 plx_ui::focusable_via_view!(ArtistScreen, H: [ContentLike + MusicLike], view);
@@ -333,7 +338,6 @@ impl ArtistScreen {
         Self {
             page: Page { entry, id, meta: (None, String::new()), empty },
             stack: Stack::new(entry).home_when_unfocused(true),
-            ground: PageGround::new(),
         }
     }
 
@@ -401,8 +405,10 @@ impl<H: ContentLike + MusicLike> Screen<H> for ArtistScreen {
     }
     fn prepare(&mut self, _budget: &mut plx_ui::frame::Budget, _cx: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        let p = f.painter.alpha(f.page_alpha);
-        self.ground.draw(p, Rect::FULL);
+        // The app's ground first, as every page the dispatcher draws lays it: the page owns the
+        // whole frame and paints no wash of its own, so without this clear a scroll draws over the
+        // frames before it.
+        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
         self.stack.view(&self.page).paint(f);
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }

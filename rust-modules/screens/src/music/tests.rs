@@ -3,8 +3,8 @@
 //! read through the same `Focusable` the focus engine reads.
 //!
 //! What these can see: which sections exist, what each element is called and names, what a press
-//! asks for, and where a row stands. What they cannot: anything drawn (the capture job's scenes),
-//! and what the application does with the request (`src/app`'s tests).
+//! asks for, where a row stands, and that a draw clears the frame. What they cannot: anything else
+//! drawn (the capture scenes), and what the application does with the request (`src/app`'s tests).
 
 use super::album::AlbumScreen;
 use super::artist::ArtistScreen;
@@ -410,4 +410,100 @@ fn the_pages_names_are_their_route_words() {
     let album = AlbumScreen::new(ENTRY, album_ref());
     assert_eq!(Screen::<MusicHost>::name(&artist), "artist");
     assert_eq!(Screen::<MusicHost>::name(&album), "album");
+}
+
+/// The frame clears one draw lays down outside its painter (`gfx::frame_clear`), read from a
+/// backdrop discovery walk with a recording painter, as the Watchlist's tests read theirs. No GL
+/// call is made.
+fn frame_clears<S: Screen<MusicHost> + Machine<MusicHost, Ev = ScreenEvent<MusicHost>>>(rig: &mut Rig<S>) -> usize {
+    let sources = std::rc::Rc::new(std::cell::RefCell::new(plx_gfx::gfx::backdrop::Sources::default()));
+    let cx = Cx { views: rig.store.view(), tick: Tick { ms: rig.ms, dt_us: 16_667 }, measure: &FixtureMeasure,
+        modal: Default::default(), page_image: Default::default(), hold_hint: Default::default(),
+        press: PressRead { scale: 1.0, owner: rig.focus, ..Default::default() },
+        focus: FocusRead { current: rig.focus, ..Default::default() }, owner: InputOwner::Entry(ENTRY) };
+    {
+        let _discovery = plx_ui::frame::backdrop::discover(sources.clone());
+        let mut f = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
+        rig.screen.draw(&mut f);
+    }
+    let n = sources.borrow().paints.len();
+    n
+}
+
+/// **Both pages lay down the app's ground themselves.** A page the dispatcher draws owns the whole
+/// frame, and neither page paints a wash, so one that does not clear draws over whatever the back
+/// buffer held: the simulator walk of 2026-12-09 showed every frame of a scroll left on screen
+/// under the next (the settled captures never scrolled, so they never showed it).
+#[test]
+fn both_pages_clear_the_frame_before_they_draw() {
+    assert_eq!(frame_clears(&mut artist_rig(discography())), 1, "the artist's page");
+    assert_eq!(frame_clears(&mut album_rig(track_list())), 1, "the album's page");
+}
+
+/// **A sideways move at a shelf's end stays on the shelf.** A shelf's group spans the page's width
+/// (`StackPage::wide_extent`), so with the kind's own rules the engine's geometric search reads
+/// every other shelf as lying to the RIGHT of a cover that stands left of the screen's centre, and
+/// an artist's shelves are short: the simulator walk of 2026-12-09 had Right on the second shelf's
+/// last cover land on the shelf above. Up and Down still travel between shelves.
+#[test]
+fn right_and_left_at_a_shelfs_end_stay_on_the_shelf() {
+    use plx_ui::focus::{FocusEngine, Outcome};
+    use plx_ui::screen::Dir;
+    let _guard = plx_base::testlock::serial();
+    let _policy = crate::registry::captions::PolicyPin::default_setting();
+    let mut rig = artist_rig(discography());
+    let (first, last, below) = {
+        let cx = rig.cx();
+        (find(&rig.screen, &cx, "shelf.1.card.0").expect("the first single"),
+            find(&rig.screen, &cx, "shelf.1.card.1").expect("the last single"),
+            find(&rig.screen, &cx, "shelf.2.card.0").expect("the live album"))
+    };
+    let mut engine = FocusEngine::new();
+    for (from, dir) in [(last, Dir::Right), (first, Dir::Left)] {
+        rig.focus(from);
+        let cx = rig.cx();
+        let group = Focusable::<MusicHost>::group_of(&rig.screen, &from, &cx);
+        engine.set(cx.owner, key(from), group, By::Restore);
+        let moved = engine.move_dir(cx.owner, &rig.screen, &[], dir, &cx);
+        assert!(matches!(moved, Outcome::Nothing), "{dir:?} from the shelf's end moved focus: {:?}", engine.current(cx.owner));
+    }
+    rig.focus(last);
+    let cx = rig.cx();
+    engine.set(cx.owner, key(last), Focusable::<MusicHost>::group_of(&rig.screen, &last, &cx), By::Restore);
+    assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Down, &cx), Outcome::Moved { to, .. } if to == key(below)),
+        "Down still reaches the shelf below");
+}
+
+/// Tick the page `frames` times, as the container does between events.
+fn settle<S: Machine<MusicHost, Ev = ScreenEvent<MusicHost>>>(rig: &mut Rig<S>, frames: u32) {
+    for _ in 0..frames {
+        rig.ms += 16;
+        rig.step(ScreenEvent::Tick(Tick { ms: rig.ms, dt_us: 16_667 }));
+    }
+}
+
+/// **The page follows the focused row.** An album longer than a screen (forty tracks here; a row
+/// is 60 px) is walked to its last track and back: whichever row has focus comes to rest wholly on
+/// screen, inside the page's top and bottom margins. The stack's own reveal shows a focused SECTION,
+/// which for a list taller than the screen pins the list's top and leaves every row past the fold
+/// focused but unseen (found by reading the simulator walk of 2026-12-09, whose album fits).
+#[test]
+fn a_long_albums_focused_row_is_brought_on_screen() {
+    use plx_ui::screen::At;
+    let _guard = plx_base::testlock::serial();
+    let tracks: Vec<TrackRow> = (1..=40).map(|n| track(&format!("t{n}"), 1, n, "/library/parts/1/file.flac")).collect();
+    let mut rig = album_rig(tracks);
+    let row = |rig: &Rig<AlbumScreen>, n: usize| {
+        let cx = rig.cx();
+        find(&rig.screen, &cx, &format!("tracks.{n}")).unwrap_or_else(|| panic!("track row {n}"))
+    };
+    for n in [0usize, 20, 39, 20, 0] {
+        let elem = row(&rig, n);
+        rig.focus(elem);
+        settle(&mut rig, 240);
+        let cx = rig.cx();
+        let rect = Focusable::<MusicHost>::place(&rig.screen, &elem, &cx, At::Drawn).expect("the focused row is placed").rect;
+        assert!(rect.y >= plx_ui::consts::MARGIN_Y - 0.5 && rect.y + rect.h <= plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y + 0.5,
+            "track {n} rests at y {}..{}, off the screen's safe height", rect.y, rect.y + rect.h);
+    }
 }

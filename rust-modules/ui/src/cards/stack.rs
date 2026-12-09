@@ -307,6 +307,15 @@ pub trait StackPage<H: Host> {
     fn reveal_with(&self, _k: Self::Key) -> Option<Self::Key> {
         None
     }
+    /// The band of focusable `Custom` section `k` the scroll brings on screen while its element `n`
+    /// has focus, as `(top, height)` from the section's own top. `None` (the default) is the whole
+    /// section, which suits a section that fits a screen. A list taller than one names the focused
+    /// row's band, with whatever stands over the row and belongs to it (a heading): the page then
+    /// follows the row, by the least scroll that shows the band inside the screen's top and bottom
+    /// margins, instead of resting on the list's top with the rows past the fold focused and unseen.
+    fn reveal_band(&self, _cx: &Cx<'_, H>, _k: Self::Key, _n: usize) -> Option<(f32, f32)> {
+        None
+    }
     /// A shelf's heading in `r` (screen space); `lift` is how far it must rise, live, to clear the
     /// focused tile.
     fn draw_heading(&self, _k: Self::Key, _f: &mut DrawFrame<'_, '_, H>, _r: Rect, _lift: f32) {}
@@ -884,7 +893,10 @@ impl<K: Copy + Eq> Stack<K> {
 
     fn reveal_on<H: Host, P: StackPage<H, Key = K>>(&mut self, p: &P, cx: &Cx<'_, H>, to: FocusKey<H::Elem>) {
         self.refresh(p, cx);
-        self.target = self.owner(p, cx, &to.elem).filter(|_| to.entry == self.entry).map_or(0.0, |i| self.wanted(p, cx, i));
+        self.target = self.owner(p, cx, &to.elem).filter(|_| to.entry == self.entry).map_or(0.0, |i| {
+            let at = if matches!(self.bodies[i], Body::Plain) { self.plain_index(p, i, &to.elem).unwrap_or(0) } else { 0 };
+            self.wanted(p, cx, i, at)
+        });
     }
 
     fn tick<H: Host<Elem = u32>, P: StackPage<H, Key = K>>(&mut self, dt: f32, p: &P, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
@@ -903,7 +915,7 @@ impl<K: Copy + Eq> Stack<K> {
         }
         match focus {
             _ if self.on_move || self.wheeled => {}
-            Some((i, _)) if !matches!(self.specs[i].kind, Kind::Overlay { .. }) => self.target = self.wanted(p, cx, i),
+            Some((i, at)) if !matches!(self.specs[i].kind, Kind::Overlay { .. }) => self.target = self.wanted(p, cx, i, at),
             _ if self.home => self.target = 0.0,
             _ => {}
         }
@@ -940,7 +952,8 @@ impl<K: Copy + Eq> Stack<K> {
     /// The scroll that shows section `i` focused: the grid's own reveal rule, the minimal reveal
     /// of a shelf's block (against its settled bands) or of a plain section (or the block the page
     /// names, [`StackPage::reveal_with`]) otherwise.
-    fn wanted<H: Host, P: StackPage<H, Key = K>>(&self, p: &P, cx: &Cx<'_, H>, i: usize) -> f32 {
+    /// The scroll that shows section `i` with focus on its element at position `at`.
+    fn wanted<H: Host, P: StackPage<H, Key = K>>(&self, p: &P, cx: &Cx<'_, H>, i: usize, at: usize) -> f32 {
         if let Body::Grid(g) = &self.bodies[i] {
             // a resting grid's row rests where the first row does, held by the document's end
             let want = if g.rests() { g.rest_target(self.max_with_focus(p, cx, i)) } else { g.reveal_target() };
@@ -952,6 +965,14 @@ impl<K: Copy + Eq> Stack<K> {
         let j = p.reveal_with(self.specs[i].key).and_then(|k| self.index(k)).unwrap_or(i);
         let h = |n: usize| self.settled_height(p, cx, n, i);
         let (top, height) = ((0..j).map(h).sum::<f32>(), h(j));
+        // a plain section that names the focused element's band is revealed by that band, held
+        // inside the screen's margins at both ends (`StackPage::reveal_band`)
+        let band = (j == i && matches!(self.bodies[i], Body::Plain)).then(|| p.reveal_band(cx, self.specs[i].key, at)).flatten();
+        if let Some((dy, band_h)) = band {
+            let from = if self.on_move { self.target } else { self.scroll.pos };
+            let band_top = top + dy;
+            return card_row::reveal(from, band_top + band_h - (SCR_H - MARGIN_Y), band_top - MARGIN_Y, self.max_with_focus(p, cx, i));
+        }
         // a page that keeps the air under a shelf for the shelf below leaves it out of what is revealed
         let height = match self.specs[j].kind {
             Kind::Shelf { .. } if !p.reveal_foot(self.specs[j].key) && self.len_of(p, cx, j) > 0 => {

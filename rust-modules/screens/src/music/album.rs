@@ -29,7 +29,7 @@ use plx_ui::screen::{AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, FocusSource, 
     RenderStrategy, Screen, ScreenEvent, Seat};
 use plx_ui::table::{CONTENT_X, HDR_H, PILL_INSET, PILL_RAD, ROW_H, SIDE};
 use plx_ui::theme;
-use plx_ui::widgets::{self, Art, Button, PageGround};
+use plx_ui::widgets::{self, Art, Button};
 use plx_ui::{Env, Painter, Rect, View};
 
 use super::{art_rect, crumb_band, status_bits, status_overlay, ART, ART_RES, COL_X, HEADER_TOP, HEAD_H, META_DY,
@@ -371,6 +371,16 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     /// Focus on Play shows the whole head: the page rests at its top.
     fn reveal_margin(&self, _k: Sec) -> f32 { HEADER_TOP }
 
+    /// The page follows the focused track: its row, and the disc heading over it when the row is
+    /// its disc's first. A list is often taller than a screen, and the section's own block would
+    /// rest the page on the list's top with the rows past the fold out of sight.
+    fn reveal_band(&self, _cx: &Cx<'_, H>, k: Sec, n: usize) -> Option<(f32, f32)> {
+        if k != Sec::Tracks { return None; }
+        let top = *self.rows.tops.get(n)?;
+        let heading = self.rows.headings.iter().map(|&(y, _)| y).find(|y| (y + HDR_H - top).abs() < 0.5);
+        Some(heading.map_or((top, ROW_H), |y| (y, top + ROW_H - y)))
+    }
+
     fn plain_group(&self, _cx: &Cx<'_, H>, k: Sec, id: GroupId, extent: Rect) -> GroupSpec {
         let stop = EdgeRule::Stop;
         match k {
@@ -408,7 +418,6 @@ pub struct AlbumScreen {
     /// The page's layout, one scroll, groups and reconcile. Presentation, not logical state: its
     /// motion is in the canon, its content is the store's.
     stack: Stack<Sec>,
-    ground: PageGround,
 }
 
 plx_ui::focusable_via_view!(AlbumScreen, H: [ContentLike + MusicLike], view);
@@ -433,7 +442,6 @@ impl AlbumScreen {
             page: Page { entry, id, synced: None, rows: Rows::default(), meta: CString::default(), numbers: Vec::new(),
                 lengths: Vec::new(), disc_names: Vec::new(), empty },
             stack: Stack::new(entry).home_when_unfocused(true),
-            ground: PageGround::new(),
         }
     }
 
@@ -512,8 +520,10 @@ impl<H: ContentLike + MusicLike> Screen<H> for AlbumScreen {
     }
     fn prepare(&mut self, _budget: &mut plx_ui::frame::Budget, _cx: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        let p = f.painter.alpha(f.page_alpha);
-        self.ground.draw(p, Rect::FULL);
+        // The app's ground first, as every page the dispatcher draws lays it: the page owns the
+        // whole frame and paints no wash of its own, so without this clear a scroll draws over the
+        // frames before it.
+        plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
         self.stack.view(&self.page).paint(f);
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }

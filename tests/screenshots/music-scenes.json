@@ -136,6 +136,88 @@
           "size": "1920x1080"
         }
       ]
+    },
+    {
+      "name": "music-artist-es",
+      "mock": "music",
+      "state": "The artist's page in Spanish, which with Catalan has the longest of the music strings: the facts line and the shelf headings.",
+      "lang": "es",
+      "triggers": {
+        "artist": "930001"
+      },
+      "expect": [
+        "plxnative-artist: rk=930001"
+      ],
+      "outputs": [
+        {
+          "file": "music-artist-es.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-album-es",
+      "mock": "music",
+      "state": "The album's page in Spanish: Play, the facts line and the disc headings.",
+      "lang": "es",
+      "triggers": {
+        "artist": "930001",
+        "album": "931101"
+      },
+      "expect": [
+        "plxnative-album: rk=931101"
+      ],
+      "outputs": [
+        {
+          "file": "music-album-es.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-artist-shelf",
+      "mock": "music",
+      "state": "The artist's page after one Down: focus on the first cover of the second shelf, the page scrolled to show that shelf's caption and the heading of the shelf below.",
+      "virtual": {
+        "preroll": 240,
+        "keys": "150:down"
+      },
+      "timeout_s": 240,
+      "triggers": {
+        "artist": "930001"
+      },
+      "expect": [
+        "plxnative-artist: rk=930001"
+      ],
+      "outputs": [
+        {
+          "file": "music-artist-shelf.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-album-track",
+      "mock": "music",
+      "state": "The album's page after two Downs from Play: focus on the second track, its row the white focus pill, the page still at its top.",
+      "virtual": {
+        "preroll": 240,
+        "keys": "150:down,170:down"
+      },
+      "timeout_s": 240,
+      "triggers": {
+        "artist": "930001",
+        "album": "931101"
+      },
+      "expect": [
+        "plxnative-album: rk=931101"
+      ],
+      "outputs": [
+        {
+          "file": "music-album-track.jpg",
+          "size": "1920x1080"
+        }
+      ]
     }
   ]
 }
