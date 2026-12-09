@@ -33,8 +33,11 @@ these go:
 
 - `src/app/music.rs`: the engine in an app-side `thread_local`, its queue, its remote-key arm in
   `app/run.rs`.
-- `screens/src/now_playing.rs`, `AppArg::NowPlaying`, `ContentPanel::NowPlaying`, `MusicCmd`,
-  `ContentReq::Music`, the five `browse.music.*` messages, the `now_playing` alphabet entry.
+- `screens/src/now_playing.rs`, `AppArg::NowPlaying`, `ContentPanel::NowPlaying`, the sheet's
+  `MusicCmd` (`screens/src/registry.rs`; the Music store's enum of the same name in
+  `data/src/stores/music.rs` stays), `ContentReq::Music`, the sheet's five messages
+  (`browse.music.now_playing`, `.pause`, `.next`, `.previous`, `.stop`; the pages' five stay), the
+  `now_playing` alphabet entry.
 - `MusicNow` and `MetadataCmd::SetMusic` in the Metadata store.
 - The show-shape borrowing in `data/src/metadata.rs`: `is_show` for an artist or album, albums as
   numbered seasons, an album as its own one season.
@@ -95,8 +98,9 @@ No product code. What each of its four questions came to:
    `tests/screenshots/scenes.json` against the mock server's demo library, and force-pushes the JPEGs
    as one commit to `captures/<branch>`, where `git fetch` and the GitHub app both reach them. It
    proves layout, focus and content; it says nothing about the television's text, frame rate or
-   playback. It does not re-record replay fixtures: `plxnative-rec rerecord` needs its own job when
-   the first stage moves `SCREEN_SHAPES_PIN` (stage 2).
+   playback. It does not re-record replay fixtures. Stage 2 moved `SCREEN_SHAPES_PIN`, and the two
+   current anchors were re-recorded on the owner's Mac (`tests/focusfp.sh --rec --only 12,13`, then
+   `plxnative-rec rerecord`), so no job is owed for it.
 4. **The author.** Not asked, by the owner's decision of 2026-12-02 (the table above).
 
 *Exit:* the capture job published three existing screens on 2026-12-02 (`captures/music-playback`:
@@ -112,7 +116,8 @@ met a path it does not know. The mock now answers it with no Live TV provider. W
 
 On `main` since 2026-12-09 (rule 1; it was written on `music-stage-1` and `music-playback`). Written means "in the
 branch with its host tests". Nothing in this stage adds a page or a player, but two parts of it change
-what the existing screens show, and nobody has seen either on a simulator or a television yet. The
+what the existing screens show; both were first seen in the captures of 2026-12-02 (below), and
+neither on a television. The
 Music store changes nothing a viewer sees: no screen sends it a command until stage 2.
 
 | Part | State |
@@ -144,7 +149,9 @@ A music row is no longer a movie to anything that asks. In the order a viewer wo
   then does for an artist, an album or a track has not been traced or pressed on a set; stage 3
   replaces this path when a play request names its kind.
 
-A tile is still drawn as a portrait poster (`TileKind::Other`); the square tile is stage 2's.
+Since stage 2 a music row is a square cover in the Library's grid and on Home's
+`home.music.recent` shelf (`tile_facts::cover`). It is still a portrait poster on the Library's
+Recommended page and on a Home hub under any other identifier.
 
 ### What the first captures showed (2026-12-02)
 
@@ -175,8 +182,9 @@ No tile reads "Movie". Two things stage 2's tile has to answer:
   (`browse.kind.artists|albums|tracks`, `browse.count.artists|albums|tracks`,
   `browse.library.no_albums|no_tracks`, in all fourteen catalogs; Albanian joined with the upstream merge that opened stage 2). `docs/localization.md` asks for a
   native speaker's reading before a translation is merged upstream.
-- A track in the grid opens its own page, the borrowed Detail page, where Play starts it. An album
-  opens the show-shaped page. Both are stage 2's to replace.
+- When this stage was written a track in the grid opened the borrowed Detail page and an album the
+  show-shaped page. Stage 2 replaced both: an artist's and an album's card open their own pages,
+  and a track's card opens the page of the album that lists it.
 
 ### What the Music store is
 
@@ -339,6 +347,10 @@ the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album
    settled pages' floor and ceiling, and their comments say so. They need one run on the set.
 3. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
    `.unavailable`, `.disc`), in all fourteen catalogs.
+4. **Two surfaces still draw a music row as a portrait poster:** the music library's Recommended
+   page (`library/recommended.rs` draws every hub row that is not landscape as a poster) and a
+   music hub Home receives under an identifier other than `home.music.recent`. Not in this stage's
+   list when it was written; found by the doc audit of 2026-12-09. Each crops a cover to 2:3.
 
 *Exit:* simulator captures of both pages in English and the longest shipped language; conformance and
 fit tests green; focus travel checked in the simulator. **Met in the macOS simulator on 2026-12-09**

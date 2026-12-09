@@ -1121,7 +1121,7 @@
         "plxnative-artist": "930001"
       },
       "mock": {"only": true, "music": true},
-      "comment": "An artist's page settled (docs/music-plan.md, stage 2): plxnative-artist boots onto the page of the seeded mock's first artist (tests/mock_pms.py --music, ratingKey 930001: two albums, a live album and an EP, so three shelves of square covers). The page asks the Music store for its head and its albums when it enters and seats its first cover when they land. MOCK ONLY: the ratingKey is the mock's own, and no installation maps an artist. A landed page with its covers in is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are watchlist-idle's and catalog-idle's, the newest settled pages, and stand until a run on the television says otherwise. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-artist)."
+      "comment": "An artist's page settled (docs/music-plan.md, stage 2): plxnative-artist boots onto the page of the seeded mock's first artist (tests/mock_pms.py --music, ratingKey 930001: two albums, an EP and a single, and a live album: five covers on three shelves). The page asks the Music store for its head and its albums when it enters and seats its first cover when they land. MOCK ONLY: the ratingKey is the mock's own, and no installation maps an artist. A landed page with its covers in is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are watchlist-idle's and catalog-idle's, the newest settled pages, and stand until a run on the television says otherwise. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-artist)."
     },
     {
       "name": "album-idle",

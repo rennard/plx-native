@@ -1,4 +1,5 @@
-//! The concrete master/detail pair: A–Z rail (master) and portrait or episode listing (detail).
+//! The concrete master/detail pair: A–Z rail (master) and the listing (detail): posters, episode
+//! stills or a music library's square covers (`layout::Tiles`).
 //! The listing is a `plx_ui::cards::Grid` in external-scroll mode: the pop, caption bands, draw,
 //! stops, placement and neighbours are the component's, over a `CardSource` read off the published
 //! items. This part keeps the publication (element identities, indexes, the known-place memory),

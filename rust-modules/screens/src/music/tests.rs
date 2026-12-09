@@ -486,7 +486,8 @@ fn settle<S: Machine<MusicHost, Ev = ScreenEvent<MusicHost>>>(rig: &mut Rig<S>, 
 /// is 60 px) is walked to its last track and back: whichever row has focus comes to rest wholly on
 /// screen, inside the page's top and bottom margins. The stack's own reveal shows a focused SECTION,
 /// which for a list taller than the screen pins the list's top and leaves every row past the fold
-/// focused but unseen (found by reading the simulator walk of 2026-12-09, whose album fits).
+/// focused but unseen (found in the simulator walk of 2026-12-09: the mock's fourteen-track album
+/// already runs past the fold; forty tracks make the list alone taller than a screen).
 #[test]
 fn a_long_albums_focused_row_is_brought_on_screen() {
     use plx_ui::screen::At;

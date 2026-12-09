@@ -265,10 +265,11 @@ pub fn still_block(title: &str, fact: &str) -> TileLabel {
 
 /// **A music row's focused block**: a cover is not a poster (it does not carry its title the way a
 /// poster's artwork does) and so is off the Under posters policy like every tile that is not one,
-/// in the legacy band under every setting: the row's title over who it is by and, for an album,
-/// its year ("Artist · 2008"). An artist is its name alone. Made by [`still_block`], so a line the
-/// row has nothing for is absent. The Library's music listings and Home's music shelves read this
-/// ONE builder.
+/// under every setting: the row's title over who it is by and, for an album, its year
+/// ("Artist · 2008"). An artist is its name alone. Made by [`still_block`], so a line the row has
+/// nothing for is absent. The Library's music listings and Home's music shelf read this ONE
+/// builder. The band differs: the Library's grid is handed no policy and stands the block in the
+/// legacy band, and Home's shelf reserves [`cover_policy`]'s two-line one.
 pub fn cover_label(item: &plx_data::pms::PmsMovie) -> TileLabel {
     let year = (item.kind == plx_data::pms::KIND_ALBUM && item.year > 0).then(|| item.year.to_string());
     let facts = item.byline.clone().into_iter().chain(year).filter(|part| !part.is_empty()).collect();

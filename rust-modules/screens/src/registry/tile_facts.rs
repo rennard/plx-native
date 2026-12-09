@@ -196,8 +196,10 @@ pub const COVER_RES: (c_int, c_int) = (250, 250);
 /// **A music row's tile art**: its cover (an album's own, a track's album's) or an artist's
 /// picture, square. Asked for by its path at [`COVER_RES`], not as a poster: a poster's request is
 /// 2:3, which crops a cover before the tile ever sees it, and a music row wears none of the marks
-/// a poster's facts carry (no watched disc, no resume bar). Every surface that draws a music row as
-/// a tile reads this one conversion (the Library's grid, Home's shelves).
+/// a poster's facts carry (no watched disc, no resume bar). The Library's grid and Home's
+/// `home.music.recent` shelf read this conversion. The Recommended page, and a music hub Home is
+/// sent under any other identifier, still draw `Art::Poster(of(..))`, so a cover there is cropped
+/// to 2:3 (`docs/music-plan.md`, "What is left of stage 2").
 pub fn cover(m: &PmsMovie) -> plx_ui::widgets::Art<'_> {
     plx_ui::widgets::Art::Thumb { sid: m.sid.raw(), key: &m.thumb, res: COVER_RES }
 }
@@ -212,7 +214,7 @@ pub fn is_composite_thumb(thumb: &str) -> bool {
 /// The row's numeric kind (`0` movie, `1` show, `2` season, `3` episode, `4` collection), named.
 /// A value outside that table is [`TileKind::Other`], which the library reads as none of the three
 /// it draws differently: the music kinds (`pms::KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`) are that,
-/// and a surface that draws one as a tile draws its [`cover`], not a poster.
+/// and the Library's grid and Home's music shelf draw its [`cover`], not a poster.
 fn kind_of(kind: c_int) -> TileKind {
     match kind {
         0 => TileKind::Movie,
