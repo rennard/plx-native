@@ -8,7 +8,7 @@ use plx_ui::cards::conformance::{check_expected, run_all, Mount, Outcome};
 const EXPECTED: &str = include_str!("../../../ci/allow/cards-conformance.txt");
 
 /// Every in-scope card screen with a harness. Collection, Person, Search, Library (grid and
-/// shelves), Home and Detail's four shelves (Related is `detail_shelves`) are in scope; the rest are in [`PENDING`].
+/// shelves), Home, Detail's four shelves (Related is `detail_shelves`) and the artist's page are in scope; the rest are in [`PENDING`].
 fn table() -> Vec<(&'static str, Mount)> {
     vec![
         ("livetv", super::livetv::cards_harness::mount as Mount),
@@ -25,12 +25,13 @@ fn table() -> Vec<(&'static str, Mount)> {
         ("detail_extras", super::detail::cards_harness::mount_extras as Mount),
         ("detail_cast", super::detail::cards_harness::mount_cast as Mount),
         ("watchlist", super::watchlist::cards_harness::mount as Mount),
+        ("artist", super::music::artist::cards_harness::mount as Mount),
     ]
 }
 
 /// In-scope screens whose harness is not built yet; the registry test keeps the two lists whole.
 const PENDING: &[&str] = &[];
-const IN_SCOPE: &[&str] = &["livetv", "livetv_recent", "livetv_channels", "collection", "person", "search", "library_grid", "library_shelves", "home", "detail_shelves", "detail_collection", "detail_extras", "detail_cast", "watchlist"];
+const IN_SCOPE: &[&str] = &["livetv", "livetv_recent", "livetv_channels", "collection", "person", "search", "library_grid", "library_shelves", "home", "detail_shelves", "detail_collection", "detail_extras", "detail_cast", "watchlist", "artist"];
 
 #[test]
 fn every_in_scope_card_screen_is_in_the_table_or_pending() {

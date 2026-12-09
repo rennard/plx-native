@@ -27,6 +27,9 @@ use super::{art_rect, crumb_band, status_bits, status_overlay, ART_RES, COL_X, H
     STATUS_FRAME, TEXT_W};
 use crate::registry::{AppFx, ContentArg, ContentLike, ContentReq, MusicLike};
 
+#[cfg(test)]
+pub(crate) mod cards_harness; // Tier 2 card conformance (cards_conformance_tests.rs)
+
 /// The kinds of album in the order the page lists their shelves, which is `AlbumKind`'s own.
 const KINDS: [AlbumKind; 4] = [AlbumKind::Album, AlbumKind::SingleEp, AlbumKind::Live, AlbumKind::Compilation];
 

@@ -1110,6 +1110,35 @@
       "comment": "The catalog page settled: plxnative-catalog boots onto the page of the mock Discover fixture's ComingSoon title (index 8, a show no server holds). Like watchlist-idle it reads the discover host, so it only sees that record when the set is booted with `--mock-plextv=PORT` (which arms plxnative-discover at the mock); without it the page settles on its unavailable read-out, also a still screen. MOCK ONLY: the page's pill is a write to the account's list, and the mock is the only account this scene may ever press on. A landed catalog page with its art in is a still screen and must take ui::idle's present gate to the keepalive, while loop_floor keeps a wedged loop from passing by presenting nothing. No fps_floor and no key walk; the ceiling is a first reading, to be MEASURED on the television under the TV lock before it is trusted."
     },
     {
+      "name": "artist-idle",
+      "tier": "ui",
+      "route": "artist",
+      "loop_floor": 30,
+      "fps_ceiling": 5,
+      "run_secs": 22,
+      "warmup_s": 8,
+      "triggers": {
+        "plxnative-artist": "930001"
+      },
+      "mock": {"only": true, "music": true},
+      "comment": "An artist's page settled (docs/music-plan.md, stage 2): plxnative-artist boots onto the page of the seeded mock's first artist (tests/mock_pms.py --music, ratingKey 930001: two albums, a live album and an EP, so three shelves of square covers). The page asks the Music store for its head and its albums when it enters and seats its first cover when they land. MOCK ONLY: the ratingKey is the mock's own, and no installation maps an artist. A landed page with its covers in is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are watchlist-idle's and catalog-idle's, the newest settled pages, and stand until a run on the television says otherwise. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-artist)."
+    },
+    {
+      "name": "album-idle",
+      "tier": "ui",
+      "route": "album",
+      "loop_floor": 30,
+      "fps_ceiling": 5,
+      "run_secs": 22,
+      "warmup_s": 8,
+      "triggers": {
+        "plxnative-artist": "930001",
+        "plxnative-album": "931101"
+      },
+      "mock": {"only": true, "music": true},
+      "comment": "An album's page settled, pushed over its artist's as a viewer builds the stack (docs/music-plan.md, stage 2): plxnative-artist then plxnative-album open the seeded mock's two-disc album (tests/mock_pms.py --music, ratingKey 931101), so the page lists its tracks under a heading per disc with Play focused. The scene mounts the page and presses nothing: Play on this page starts music, and this scene must never send a key. MOCK ONLY, for artist-idle's reason. A landed track list is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are artist-idle's. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-album)."
+    },
+    {
       "name": "search-type",
       "tier": "ui",
       "route": "search",

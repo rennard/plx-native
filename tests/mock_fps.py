@@ -32,6 +32,9 @@ Scene fields (tests/manifest.json, `fps_scenes`):
                                 art path a stills card can take: Plex cover, background + clearLogo
                                 composite, title in type) head the row, whose art the mock draws at
                                 request time, so the card art is a cold read on a fresh install
+  "mock": {"music": true}       ... `--music`: the seeded library gains its MUSIC section (three artists,
+                                their albums and tracks; `tests/mock_pms.py`'s module doc), for the
+                                artist's and the album's page
   "mock": {"link": ["remote-wan"]}
                                 ... `--link remote-wan` (tests/link_conditioner.py): the mock answers
                                 like a slow remote server; a spec is `[class=]profile[:k=v,...]`, and
@@ -163,6 +166,8 @@ def mock_server_args(scene):
         raise ValueError(f"{scene.get('name')}: mock.section_hubs_linked needs mock.section_hubs")
     if block.get("cw_art_fixture"):
         args += ["--cw-art-fixture"]
+    if block.get("music"):
+        args += ["--music"]
     for spec in block.get("link") or []:
         args += ["--link", str(spec)]  # tests/link_conditioner.py; mock_pms validates it at start
     for key in ("shows", "seasons", "episodes"):

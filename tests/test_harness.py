@@ -11581,6 +11581,7 @@ class FpsMock(unittest.TestCase):
                                  "library-idle", "collection-page", "person-page", "search-type",
                                  "show-detail", "home-hold", "collection-hold", "home-tap",
                                  "collection-tap", "watchlist-idle", "catalog-idle",
+                                 "artist-idle", "album-idle",
                                  "fixed-480p-reencode-declaration",
                                  "boost-remux-declares-source-rate"})
         self.assertEqual(len(runnable) + len(skipped), len(self.scenes))
@@ -11596,11 +11597,12 @@ class FpsMock(unittest.TestCase):
                                                    *self.PAGING_SURFACES,
                                                    "library-shelves-deep", "library-burst",
                                                    "library-hold",
+                                                   "artist-idle", "album-idle",
                                                    "fixed-480p-reencode-declaration",
                                                    "boost-remux-declares-source-rate"])
         self.assertIn("--mock", skipped[0][1])
         self.assertIn("home-grid", {s["name"] for s in runnable})
-        self.assertEqual(len(runnable), len(self.scenes) - 11 - len(self.PAGING_SURFACES))
+        self.assertEqual(len(runnable), len(self.scenes) - 13 - len(self.PAGING_SURFACES))
 
     def test_a_mock_scene_naming_a_library_item_carries_its_own_rating_key(self):
         # the overlay's ratingKey is the real server's; under --mock the scene opens `mock.rk`
@@ -11680,6 +11682,12 @@ class FpsMock(unittest.TestCase):
                          ["--section-hubs", "170", "--section-hubs-linked", "40"])
         self.assertEqual(self.mf.mock_server_args({"mock": {"section_hubs": 9}}),
                          ["--section-hubs", "9"])
+        # the music pages' scenes ask the seeded library for its music section, and nothing else does
+        for name in ("artist-idle", "album-idle"):
+            self.assertEqual(self.mf.mock_server_args(self.scenes[name]), ["--music"])
+            self.assertTrue(self.scenes[name]["mock"]["only"], name)
+        self.assertEqual(run.fps_trigger_files(self.mf.mock_scene(self.scenes["album-idle"])),
+                         [("plxnative-artist", "930001"), ("plxnative-album", "931101")])
         with self.assertRaises(ValueError):
             self.mf.mock_server_args({"name": "x", "mock": {"home_hubs": -1}})
         with self.assertRaises(ValueError):
