@@ -16,7 +16,8 @@ name: Music captures
 
 on:
   push:
-    branches: [music-playback, 'music-stage-*']
+    # `main` since 2026-12-09, when the owner moved the music work there (`docs/music-plan.md`, rule 1).
+    branches: [main, music-playback, 'music-stage-*']
     paths-ignore:
       - 'docs/**'
       - '**/*.md'

@@ -43,14 +43,16 @@ music kinds.
 
 ## Rules for every stage
 
-1. **Work is committed to the integration branch.** The integration branch is `music-playback`: its
-   draft pull request against `main` (#1) is where the whole is read and where CI runs on every push.
-   This rule first said one stage was one pull request, cut as `music-stage-N` and squash-merged. The
-   owner changed it on 2026-12-02: `music-stage-1` was merged into `music-playback` part-way through
-   stage 1 (a fast-forward, which closed pull request #2 as merged), and the work continues on
-   `music-playback` itself. A stage is still one unit with its own exit, and a stage's commits stay
-   separable so that stage 7 can offer them upstream stage by stage. `main` stays identical to upstream
-   `main`, and upstream `main` is merged into `music-playback` at the start of each stage.
+1. **Work is committed to this fork's `main`.** The owner decided it on 2026-12-09: `music-playback`
+   was merged into `main` (a fast-forward, which closed its draft pull request #1 as merged) and
+   stages 2 and 3 are written on `main` itself, where `CI` and `Simulator CI` run on every push and
+   the capture job publishes to `captures/main`. This is the owner's exception, for this fork, to
+   `AGENTS.md`'s "main takes squash merges only": that rule keeps upstream's trunk readable, and this
+   trunk is the fork's working line. What it costs: `main` is no longer identical to upstream `main`,
+   so upstream is brought in by a merge, at the start of each stage, and never by a fast-forward. A
+   stage is still one unit with its own exit, and a stage's commits stay separable so that stage 7
+   can offer them upstream stage by stage. Before that the rule said one stage was one pull request
+   (`music-stage-N`, squash-merged), then, from 2026-12-02, that work landed on `music-playback`.
 2. **Evidence is named by tier** (the `which-tier` skill). Logic: host tests in CI. Anything drawn:
    simulator captures. Playback: the television. A stage is not done on a tier that cannot see it.
 3. **No ledger grows** (`ci/allow/`), no machine reads a global, starts a worker or reads a clock
@@ -104,7 +106,7 @@ met a path it does not know. The mock now answers it with no Live TV provider. W
 
 ## Stage 1: music as data
 
-On `music-playback` (rule 1; it began on `music-stage-1`, pull request #2). Written means "in the
+On `main` since 2026-12-09 (rule 1; it was written on `music-stage-1` and `music-playback`). Written means "in the
 branch with its host tests". Nothing in this stage adds a page or a player, but two parts of it change
 what the existing screens show, and nobody has seen either on a simulator or a television yet. The
 Music store changes nothing a viewer sees: no screen sends it a command until stage 2.
