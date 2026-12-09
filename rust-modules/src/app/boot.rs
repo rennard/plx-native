@@ -1652,6 +1652,7 @@ pub(crate) unsafe fn construct(
             detail_tried,
             collection_tried,
             music_tried: false,
+            music_artist_sent: false,
             content_boot: None,
             play_tried,
             play_await: None,
