@@ -139,6 +139,8 @@ pub(crate) struct Scenarios {
     pub(crate) detail_tried: bool,
     /// `/tmp/plxnative-collection=<ratingKey>` — direct Collection-page boot.
     pub(crate) collection_tried: bool,
+    /// `plxnative-artist` / `plxnative-album` (see [`music_arm`]).
+    pub(crate) music_tried: bool,
     /// The headless detail-page walk (`plxnative-detail`/`-play`), see [`ContentBoot`].
     pub(crate) content_boot: Option<ContentBoot>,
     pub(crate) play_tried: bool,
@@ -1501,6 +1503,38 @@ fn detail_arm(app: &mut App, fr: &mut Frame) -> bool {
     true
 }
 
+/// `/tmp/plxnative-artist=<ratingKey>` and `/tmp/plxnative-album=<ratingKey>` — mount an artist's
+/// or an album's page through the argument a music card's press produces (`docs/music-plan.md`,
+/// stage 2). The page asks the Music store for its item when it enters, so the head and the
+/// listing land asynchronously, as they do behind a press. With both set, the album's page is
+/// pushed over the artist's, which is the stack a viewer builds.
+fn music_arm(app: &mut App, fr: &mut Frame) -> bool {
+    if app.scenarios.music_tried || fr.now.wrapping_sub(app.t0) <= 500 { return true; }
+    app.scenarios.music_tried = true;
+    use plx_data::stores::music::MusicRef;
+    use plx_screens::registry::ContentArg;
+    let read = |name: &str| plx_base::devtrig::read(name).filter(|rk| !rk.is_empty());
+    let (artist, album) = (read("artist"), read("album"));
+    if artist.is_none() && album.is_none() { return true; }
+    let sid = match crate::app::boot::direct_trigger_server() {
+        Ok(sid) => sid,
+        Err(_e) => {
+            #[cfg(feature = "devtriggers")]
+            plx_base::eventlog::log(&format!("plxnative-artist/album: refused: {_e}"));
+            return false;
+        }
+    };
+    if let Some(rk) = artist {
+        crate::app::bridge::nav_push(&mut app.pages, AppArg::Content(ContentArg::Artist(MusicRef::new(sid, &rk, ""))));
+        plx_base::eventlog::log(&format!("plxnative-artist: rk={rk} server={}", sid.raw()));
+    }
+    if let Some(rk) = album {
+        crate::app::bridge::nav_push(&mut app.pages, AppArg::Content(ContentArg::Album(MusicRef::new(sid, &rk, ""))));
+        plx_base::eventlog::log(&format!("plxnative-album: rk={rk} server={}", sid.raw()));
+    }
+    true
+}
+
 /// `/tmp/plxnative-collection=<ratingKey>` — mount the Collection page through the same argument
 /// a kind-4 card produces. The mock/server supplies the header and children asynchronously.
 fn collection_arm(app: &mut App, fr: &mut Frame) -> bool {
@@ -2302,6 +2336,9 @@ pub(crate) unsafe fn each_frame(app: &mut App, fr: &mut Frame) -> bool {
         return false;
     }
     if !collection_arm(app, fr) {
+        return false;
+    }
+    if !music_arm(app, fr) {
         return false;
     }
     if !play_arm(app, fr) {

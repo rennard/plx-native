@@ -4327,6 +4327,7 @@ pub(in crate::app) mod lifecycle_regression_tests {
                 quality_playing_since: Default::default(),
                 detail_tried: Default::default(),
                 collection_tried: Default::default(),
+                music_tried: Default::default(),
                 content_boot: Default::default(),
                 play_tried: Default::default(),
                 play_await: Default::default(),

@@ -83,6 +83,41 @@
           "size": "1920x1080"
         }
       ]
+    },
+    {
+      "name": "music-artist",
+      "mock": "music",
+      "state": "An artist's page: the picture, the name and the facts line over a shelf of square covers per kind of album, focus on the newest album.",
+      "triggers": {
+        "artist": "930001"
+      },
+      "expect": [
+        "plxnative-artist: rk=930001"
+      ],
+      "outputs": [
+        {
+          "file": "music-artist.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-album",
+      "mock": "music",
+      "state": "An album's page, pushed over its artist's: the cover, the title, the artist and the facts line, Play focused, then the tracks of a two-disc album under a heading per disc.",
+      "triggers": {
+        "artist": "930001",
+        "album": "931101"
+      },
+      "expect": [
+        "plxnative-album: rk=931101"
+      ],
+      "outputs": [
+        {
+          "file": "music-album.jpg",
+          "size": "1920x1080"
+        }
+      ]
     }
   ]
 }
