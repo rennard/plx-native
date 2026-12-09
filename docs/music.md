@@ -153,7 +153,9 @@ on. The rest of the table is the borrowed show page and the side-engine sheet be
      has no entry in `SCREEN_SHAPES`. Adding either moves `SCREEN_SHAPES_PIN`, and the replay
      fixtures under `tests/fixtures/replay/` would have to be re-recorded in the simulator. No
      recording holds this surface (canon tag 18 and `ScreenId` 35 are allocated forward), so the
-     existing fixtures stay valid. Add both and re-record when a simulator is at hand.
+     existing fixtures stay valid. The sheet is left undeclared on purpose now: it is removed when
+     music moves into the player page (`docs/music-plan.md`, stage 3), and the pin already moved
+     once on 2026-12-09 for the artist and album pages.
    - **Not written:** reporting progress to PMS, so plays are not scrobbled.
 5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
    background while browsing.
@@ -188,6 +190,10 @@ upstream's own lesson the Music pill must not land before something below it can
   its Linux simulator job and its Windows launcher job pass. Read the jobs, not the run's colour.
 - It cannot download an Actions artifact either, so what is drawn is seen through
   `.github/workflows/music-captures.yml`: simulator scenes pushed as JPEGs to `captures/<branch>`.
+- Since 2026-12-09 the work is also done in a local session on the owner's Mac, which has what the
+  cloud session lacks: `make sim-macos`, the music scenes rendered with `tools/screenshots.py
+  --scenes tests/screenshots/music-scenes.json`, a live walk through the simulator's remote FIFO,
+  and the replay recorder (`tests/focusfp.sh --rec`). The television is still a separate step.
 - Host tests can prove the driver's logic and a capture can prove a layout. Neither can prove the
   points under "Not verified". Those need a television.
 
