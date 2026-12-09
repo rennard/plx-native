@@ -313,10 +313,15 @@ fn bind_private(path: &std::path::Path) -> std::io::Result<UnixListener> {
 }
 
 // A peer can close its writing half and still be able to receive replies.
+//
+// The poll asks for POLLOUT, not for nothing: Linux reports POLLHUP whatever was asked, but macOS
+// (the simulator's host) reports a hang-up only on an event that was requested, and with none it
+// answers nothing for a peer that is gone. POLLIN would not do there either, since a half-closed
+// peer reads as hung up on it; on the writing side only a peer that is fully closed does.
 fn peer_disconnected(conn: &UnixStream) -> bool {
     let mut fd = libc::pollfd {
         fd: conn.as_raw_fd(),
-        events: 0,
+        events: libc::POLLOUT,
         revents: 0,
     };
     // SAFETY: fd is live through conn, and poll reads/writes exactly one pollfd.
@@ -798,6 +803,16 @@ mod tests {
         assert!(read_line(&client).contains("\"kind\":\"stopped\""));
         assert!(read_line(&client).is_empty());
         handler.join().unwrap();
+    }
+
+    #[test]
+    fn a_peer_is_gone_only_once_it_has_closed_both_halves() {
+        let (peer, conn) = UnixStream::pair().unwrap();
+        assert!(!peer_disconnected(&conn), "an open peer");
+        peer.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(!peer_disconnected(&conn), "a peer that only stopped writing still reads replies");
+        drop(peer);
+        assert!(peer_disconnected(&conn), "a closed peer");
     }
 
     #[test]
