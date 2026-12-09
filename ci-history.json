@@ -1,4 +1,4 @@
-{"updated":"2026-12-09T00:24:08Z",
+{"updated":"2026-12-09T00:30:42Z",
 "ci":[
 {"id":46201556059,"at":"2026-11-28T23:25:47Z","sha":"23ca3abb6","title":"play-uri: audio-only driver for one music track","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":7,"host python/shell/C gates":327,"host lint + type-checks":228,"armv7 cross-build and artifact assertions":499,"host harness tests":291,"host unit tests (default features)":484,"host unit tests (hostsim)":309,"host checks (NOT a device gate)":5,"cross-build (armv7) + artifact assertions":3}},
 {"id":46204598143,"at":"2026-11-29T00:04:12Z","sha":"d33324759","title":"music: play a track from its album or artist page","pr":1,"event":"pull_request","conclusion":"success","attempt":1,"jobs":{"which gates apply":6,"host harness tests":220,"armv7 cross-build and artifact assertions":423,"host python/shell/C gates":239,"host unit tests (hostsim)":276,"host unit tests (default features)":312,"host lint + type-checks":279,"host checks (NOT a device gate)":3,"cross-build (armv7) + artifact assertions":4}},
@@ -33,7 +33,8 @@
 {"id":46898559004,"at":"2026-12-02T14:05:12Z","sha":"e718f171e","title":"data: the Watchlist subject's doc names the music rows too","pr":1,"event":"pull_request","conclusion":"failure","attempt":1,"jobs":{"Linux simulator build + launch":288,"Windows launcher syntax":21}},
 {"id":46921237558,"at":"2026-12-02T15:59:03Z","sha":"647243c58","title":"docs: stage 1's Music store is written, and a cloud session can build","pr":1,"event":"pull_request","conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":21,"Linux simulator build + launch":356}},
 {"id":46927452518,"at":"2026-12-02T16:38:23Z","sha":"6c3e2f580","title":"docs: what the first captures of the music library showed","pr":1,"event":"pull_request","conclusion":"failure","attempt":1,"jobs":{"Linux simulator build + launch":365,"Windows launcher syntax":24}},
-{"id":46930373330,"at":"2026-12-02T16:59:06Z","sha":"b8930bbb7","title":"A C1 keeps Dolby Vision after a seek or resume","pr":1569,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":57,"Linux simulator build + launch":725}}
+{"id":46930373330,"at":"2026-12-02T16:59:06Z","sha":"b8930bbb7","title":"A C1 keeps Dolby Vision after a seek or resume","pr":1569,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":57,"Linux simulator build + launch":725}},
+{"id":48194366594,"at":"2026-12-09T00:15:29Z","sha":"86b7c1eb5","title":"music: the work moves to main, and the capture job follows it","pr":null,"conclusion":"failure","attempt":1,"jobs":{"Windows launcher syntax":16,"Linux simulator build + launch":334}}
 ],
 "nightly":[],
 "cancelled":{"2026-11-29":{"push":0,"pull_request":3},"2026-12-02":{"push":1,"pull_request":13}},
