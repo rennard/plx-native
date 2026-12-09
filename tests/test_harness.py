@@ -462,15 +462,15 @@ class ReplayFixtures(unittest.TestCase):
         """Actual CLI and actual guard, without executing any outbound operation."""
         source = os.path.join(self.FIXTURES, 'v13-owned-input-content')
         expected = {
-            'manifest.json': 'd6249831f1ba50249cf2790db69ed3d26bf3fcd291f74a6fb4f99ebd87e901f6',
-            'rec-0000.jsonl': 'a2268521f7451e17e376f42c97f49eea5a8a9628826cde836df6add1eacf2986',
+            'manifest.json': 'eb7e2d4215df27162bcd477ab6d53998743bcaa34c26664aecccd443c5339e1b',
+            'rec-0000.jsonl': 'c7958d4f9a60b3a0f28595b7aec4febf684302954b87d45cb0c3a93e771cda6c',
         }
         for name, digest in expected.items():
             with open(os.path.join(source, name), 'rb') as f:
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest(), digest)
         with open(os.path.join(source, 'manifest.json'), encoding='utf-8') as f:
             original = json.load(f)
-        self.assertEqual((original['schema'], original['state_fp']), (3, 1138700787614915019))
+        self.assertEqual((original['schema'], original['state_fp']), (3, 8028176673280089850))
         with tempfile.TemporaryDirectory() as root:
             subprocess.run(['git', 'init', '-q', root], check=True)
             fixtures = os.path.join(root, 'tests', 'fixtures', 'replay')
@@ -486,6 +486,7 @@ class ReplayFixtures(unittest.TestCase):
                      ('raw-producer', ('anchor',), 'DELETE', True),
                      ('legal-enum', ('init', 'data', 'ui_preferences', 'subtitle_size'), 'large', True),
                      ('unknown-fp', ('state_fp',), 15567541324829359260, False),
+                     ('pre-music-pages-v13-fp', ('state_fp',), 1138700787614915019, False),
                      ('pre-media-delete-v13-fp', ('state_fp',), 9368468189897822625, False),
                      ('pre-whats-on-v13-fp', ('state_fp',), 8363262880582770195, False),
                      ('pre-channels-shelf-v13-fp', ('state_fp',), 2884821880834123965, False),
@@ -706,8 +707,8 @@ class ReplayFixtures(unittest.TestCase):
             '6-settings-family': 4239819007634745513,
             '12-filmography-detail-return': 4239819007634745513,
             '12-filmography-detail-return-current': 13512213413816145485,
-            'v13-owned-input-content': 1138700787614915019,
-            '13-by-id-filmography': 1138700787614915019,
+            'v13-owned-input-content': 8028176673280089850,
+            '13-by-id-filmography': 8028176673280089850,
         })
 
     def _tool(self, *args):

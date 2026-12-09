@@ -793,3 +793,11 @@ overflow's `delete` subject, which moved `SCREEN_SHAPES_PIN` again (`0x0c73_d7b2
 `plxnative-rec rerecord`, `anchor: true` preserved; shape `1138700787614915019`). `make check-replay` replays them SAME
 in Targets and Resolve (962 and 1292 frames, every difference counter zero); the four historical fixtures keep their
 expected refusal. `docs/ui-replay-v13-anchor.md` has the record.
+
+Music, stage 2 (`docs/music-plan.md`, this fork) declared the artist and album pages (`ARG_SHAPE` gains `Content::Artist`
+and `Content::Album`, `SCREEN_SHAPES` their two screen shapes) and changed what `LibraryLayout` records about its grid
+(`tiles:u32` where it recorded `episodes:bool`), which moved `SCREEN_SHAPES_PIN` (`0x22dd_4185_44a1_1e06` ->
+`0x79d1_e957_7969_ad97`), so the two current anchors were recorded afresh in the macOS simulator
+(`tests/focusfp.sh --rec --only 12,13`, `plxnative-rec rerecord`, `anchor: true` preserved; shape `8028176673280089850`).
+`tests/replay_fixtures.py` replays them SAME in Targets and Resolve (914 and 1203 frames, every difference counter zero);
+the four historical fixtures keep their expected refusal. `docs/ui-replay-v13-anchor.md` has the record.

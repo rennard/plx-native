@@ -2456,10 +2456,9 @@ pub enum AppArg {
     /// whatever page asked for it. It reads the Metadata store's `music()` and carries nothing.
     ///
     /// **Not in [`ARG_SHAPE`] or [`SCREEN_SHAPES`], on purpose.** Either would move
-    /// `SCREEN_SHAPES_PIN`, and the replay fixtures recorded against the old pin would have to be
-    /// re-recorded in the simulator, which the session that added this could not run. No recording
-    /// holds this surface (its canon tag and `ScreenId` are allocated forward), so the fixtures
-    /// stay byte-compatible. Add both, and re-record, when a simulator is at hand.
+    /// `SCREEN_SHAPES_PIN` for a surface that is on its way out: `docs/music-plan.md` removes it
+    /// when music moves into the player page (stage 3). No recording holds it (its canon tag and
+    /// `ScreenId` are allocated forward), so leaving it undeclared costs no fixture anything.
     NowPlaying,
     /// **Live TV Browse's filter menu** (`screens::livetv::filter_menu`, PR7): the four filters, in a glass panel that grows out
     /// of the filter control on the page's header row. It carries the Live TV instance the pick is reported to, the filter in
@@ -2593,7 +2592,7 @@ impl AppArg {
     }
 }
 
-pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryCollections{section:u32},LibraryRecommended{section:u32},Search,Watchlist,LiveTv,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Catalog{hex:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,LibraryFavourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryCollections{section:u32},LibraryRecommended{section:u32},Search,Watchlist,LiveTv,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Catalog{hex:str},Artist{sid:u32,rk:str,name:str},Album{sid:u32,rk:str,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,LibraryFavourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(page:u8)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      VersionsPanel{host:u32,sid:u32,rk:str,anchor:[u32;4],opener:Option<{entry:u32,elem:u32}>},\
@@ -3252,6 +3251,8 @@ pub const SCREEN_SHAPES: &[&str] = &[
     crate::preplay_panel::SHAPE,
     crate::channel_entry_panel::SHAPE,
     crate::livetv::filter_menu::SHAPE,
+    crate::music::artist::ArtistScreen::SHAPE,
+    crate::music::album::AlbumScreen::SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -3491,7 +3492,11 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // canon tag 16), and the hero overflow's argument carries the page's item for its Delete row
 // (`HeroOverflow{rows:len,delete:Option<…>}`). Previous pin: 0x0c73_d7b2_0b49_1548.
 // Re-record incompatible replay anchors.
-const SCREEN_SHAPES_PIN: u64 = 0x22dd_4185_44a1_1e06;
+// Music, stage 2 (`docs/music-plan.md`): `ARG_SHAPE` gains `Content::Artist` and `Content::Album` (canon tags 5 and 6, each
+// `sid`, `rk` and the name shown until the record lands), `SCREEN_SHAPES` gains `ArtistScreen::SHAPE` and `AlbumScreen::SHAPE`,
+// and `LibraryLayout` records which tile its grid lists (`tiles:u32`: posters, stills or square covers) where it recorded
+// `episodes:bool`. Previous pin: 0x22dd_4185_44a1_1e06.
+const SCREEN_SHAPES_PIN: u64 = 0x79d1_e957_7969_ad97;
 
 #[cfg(test)]
 mod arg_tests {
