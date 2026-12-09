@@ -1,9 +1,12 @@
 # Music: the plan to make it well engineered
 
 Written 2026-11-29, after the first working slices on `music-playback` (`docs/music.md` records what
-those are), and revised 2026-12-02 after the first trial on a television. This replaces that
-document's stage list. Stage 0 is closed except for one log; stage 1 is written and waits on its
-exit's one read of a real server; every stage after it is still to do.
+those are), revised 2026-12-02 after the first trial on a television and 2026-12-09 when the work
+moved to `main` and stage 2's pages were written. This replaces that document's stage list. Stage 0
+is closed except for one log; stage 1 is written and waits on its exit's one read of a real server;
+stage 2's two pages are written and four of its parts are not ("What is left of stage 2"); of stage
+3 only the request's track form exists, and playback is still the app's own audio driver; every
+stage after it is still to do.
 
 ## What was decided
 
@@ -236,26 +239,71 @@ listings, and says whether an artist's and an album's `/children` honour a windo
 
 ## Stage 2: artist and album pages
 
-- **Square tiles** as a shared style in `ui/src/cards` (a `RowStyle`), used by the Library grid, the
-  shelves and both pages. Not a screen-local primitive.
-- **Artist page**: a `cards::Stack` page (`screens/src/CLAUDE.md`, "Building a card page"): the
-  artist's header, then album shelves.
-- **Album page**: art, title, artist, year, Play and Shuffle, then a track table on `TableView`
-  (number, title, length), sectioned by disc.
-- Full declaration of both surfaces (rule 4), including re-recorded fixtures. Pressing an artist or
-  album tile opens these, never the Detail page.
-- Remove the show-shape borrowing from `metadata.rs` (moved here from stage 1).
-- Music scenes for the capture job. Done first, so every later part of this stage can be looked at:
-  `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to
-  run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read
-  another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and
-  the capture job renders all of them on every push, beside the three existing screens. The
-  triggers that reach them: `plxnative-library=2` opens the music library, and `plxnative-libtype`
-  takes `artists`, `albums` and `tracks`. The seeded mock's art is flat tiles, so these captures
-  show layout, focus and wording, not artwork.
+On `main` (rule 1). Written means "in the branch with its host tests". The two pages are written and
+are what a music card opens; four parts of the stage are not, and each is named below so nothing
+reads as done on the strength of the pages alone.
+
+| Part | State |
+|---|---|
+| **Music scenes for the capture job.** Done first, so every later part can be looked at: `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and the capture job renders all of them on every push, beside the three existing screens. The triggers that reach them: `plxnative-library=2` opens the music library, `plxnative-libtype` takes `artists`, `albums` and `tracks`, and `plxnative-artist=<rk>` / `plxnative-album=<rk>` mount the two pages (the album's over the artist's when both are set). The seeded mock's art is flat tiles, so these captures show layout, focus and wording, not artwork. | Written. |
+| **Square tiles** as a shared style: `RowStyle::SQUARE` (`ui/src/card_row.rs`, re-exported from `plx_ui::cards`), HOME's motion at 250 x 250. | Written, and used by the artist page's shelves. **Not used by the Library grid or Home's shelves**, whose music tiles are still portrait: see "What is left". |
+| **Artist page** (`screens/src/music/artist.rs`, `ContentArg::Artist`, route word `artist`, page id 36): a `cards::Stack` page. The artist's picture, name and a facts line (how many albums, two genres), then one shelf of square covers per kind of album the artist has, in `AlbumKind`'s order, newest first. A cover is captioned with its title over its year whatever the Under posters setting says, because a cover does not carry its title the way a poster does (`captions::still_block`, the block every tile that is not a poster wears). OK on a cover opens that album's page. | Written. |
+| **Album page** (`screens/src/music/album.rs`, `ContentArg::Album`, route word `album`, page id 37): a `cards::Stack` page. The cover, the title, the artist, a facts line (year, track count, running time), Play, then the tracks in playing order: number, title, length (`3:07`), under a heading per disc when there is more than one. A track with no file is listed in the quiet ink and asks for nothing. | Written, with two departures: see "Where the album page departs from this plan". |
+| **A press opens these, never the Detail page.** `app::input::activate_card` sends an artist card to the artist's page, an album card to the album's, and a track card to the page of the album that lists it (a track's row carries its album's key in `show_rk`). A track whose row names no album still opens the Detail page. | Written. |
+| **The request names its kind** (the first point of stage 3, written here because the album page needs something to ask for): `PlayIntent::Tracks { sid, tracks, start }`, the album's tracks in playing order and the place to start. Until stage 3 the app's audio driver takes it (`app::music::track_request`), so a track still plays on the set. | Written. |
+| **Full declaration of both surfaces** (rule 4). | **Partly.** Each has its route word, page id, canon tag, mount arm, accessibility ids with a conformance run (`music::tests::artist_conforms`, `album_conforms`, tabled in the registry's coverage) and boot trigger. **Not done:** neither is in `ARG_SHAPE` or `SCREEN_SHAPES` (the Now Playing sheet's precedent, and for its reason: either moves `SCREEN_SHAPES_PIN`, and the replay fixtures can only be re-recorded in a simulator), the artist page is not in the card conformance table (`cards_conformance_tests.rs`), and there is no scenario in `tests/manifest.json`. No `fit_report` is owed: neither page builds a `TableView`. |
+| **Remove the show-shape borrowing from `metadata.rs`** (moved here from stage 1). | **Not done.** No card reaches it any more, but `app::music::track_request` still reads a track's own Detail page through it, and that page is where a track with no album lands. It goes with the audio driver in stage 3. |
+
+### Where the album page departs from this plan
+
+- **The track list is a list section of the page's `Stack`, not a `TableView`.** A `TableView` owns
+  its own scroll and its own focus index, and this list has to scroll with the head above it in the
+  page's one scroll, with BACK-restored focus held by the engine like every other element of the
+  page. `Kind::Custom` with one element per track is the `Stack`'s own provision for that ("a list
+  ... that the page walks and rects itself"), and the rows are drawn with the table's row metrics and
+  its focus pill, the way Search draws its recent searches. What it gives up: the table's row
+  motion and its fit report. If this is offered upstream the author may want the table extended to
+  sit inside a `Stack` instead.
+- **There is no Shuffle control.** The plan put Play and Shuffle on this page. Shuffle is a queue
+  mode, and the queue is stage 4's; a control that did nothing until then would be a dead button on
+  the set, so it arrives with the queue.
+
+### What the captures of the two pages showed (2026-12-09)
+
+`music-artist` and `music-album` on `captures/main`, against the seeded mock (flat colour for art,
+`s`-prefixed tokens for names), in English:
+
+- **The artist's page** draws as designed: the crumb, the picture, the name, "5 albums" and the
+  genres on one line; the Albums shelf with its two covers, the first focused and captioned with
+  its title over "2005"; the Singles & EPs shelf under it at Home's pitch. The covers are square.
+- **The album's page** draws as designed: the cover, the title, the artist, "2004 · 14 tracks ·
+  52m", Play focused; "Disc 1" over eight numbered rows with their lengths on the right edge, then
+  "Disc 2".
+- **What the first run got wrong was the scene, not the page.** The album's crumb read "Home" where
+  a viewer coming from the artist reads the artist's name: the trigger pushed both pages in one
+  frame, and the second push stood on the page under the first. The trigger now asks for the
+  artist's page and pushes the album's once that is the route.
+
+Not seen in any capture: a focused track row (no trigger seats focus in the list), a failed or
+empty page's read-out, a long title's ellipsis, any language but English, and real artwork.
+
+### What is left of stage 2
+
+1. The Library grid's and Home's music tiles: square, and captioned with their title under every
+   setting (the 2026-12-02 captures' two findings). The Library's layout has two shapes today
+   (posters, and the Episodes listing's stills) and a third joins `LibraryLayout`'s recorded shape.
+2. `ARG_SHAPE`, `SCREEN_SHAPES`, the moved pin and the re-recorded fixtures, which need a job that
+   runs `plxnative-rec rerecord` in the Linux simulator and hands the fixtures back the way the
+   capture job hands back JPEGs.
+3. The artist page's row in the card conformance table, and a `tests/manifest.json` scenario for
+   each page.
+4. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
+   `.unavailable`, `.disc`), in all fourteen catalogs.
 
 *Exit:* simulator captures of both pages in English and the longest shipped language; conformance and
-fit tests green; focus travel checked in the simulator.
+fit tests green; focus travel checked in the simulator. **Not met**: the captures are English only,
+and focus travel is covered by host tests (Down from Play to the first track, the list's ends), not
+by a simulator walk.
 
 ## Stage 3: playback through the common player
 
