@@ -66,7 +66,9 @@ music kinds.
    (`docs/sans-io-guide.md`).
 4. **A new surface is fully declared**: `ARG_SHAPE`, `SCREEN_SHAPES`, the moved pin, re-recorded replay
    fixtures (`plxnative-rec rerecord`), a conformance mount, a fit report in every shipped language, a
-   scenario in `dev/scenarios.rs` and `tests/manifest.json`.
+   scenario in `dev/scenarios.rs` and `tests/manifest.json`, and for a page a sample in the registry's
+   page census (`every_page_arg`) with its namespace in the replay alphabet's id pattern
+   (`tests/fixtures/replay/ALPHABET.json`).
 5. **Server behaviour is read, not assumed**: each endpoint is checked against a real PMS, recorded in
    `docs/pms-api.md`, and served by `tests/mock_pms.py` from the closed alphabet.
 6. **Reviews before push**: `pr-reviewer` on the combined diff, `fw-compat-reviewer` for anything
@@ -335,6 +337,23 @@ the longest rendering of the music strings, counted in characters) and two key-d
 states, `music-artist-shelf` (one Down) and `music-album-track` (two Downs from Play). In Spanish
 the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album's "Reproducir",
 "2004 · 14 pistas · 52min", "Disco 1"; nothing is cut or collides.
+
+### What the first full local gate found (2026-12-09)
+
+`make check-cargo` had not run to its end on a Mac for this work before. Two things came out of it.
+
+- **The two pages were missing from the page census.** `every_page_arg()` held neither, so the
+  route alphabet the application's heartbeat tests derive had no `artist` or `album`, and the two
+  device scenes' route words failed `every_manifest_route_word_is_one_the_heartbeat_prints` and
+  `the_manifest_uses_a_subset_of_the_derived_alphabets`. Both pages are in the census now, the
+  coverage table counts them, and the replay alphabet's id pattern names their namespaces. Rule 4
+  above lists the census and the alphabet, which it did not.
+- **An upstream test could not finish on macOS**, and it hid the failures above for as long as it
+  ran. The debug socket's closed-peer probe (`src/app/api/socket.rs`, `devtriggers` only) polled
+  with no requested events; Linux reports a hang-up regardless and macOS reports nothing, so the
+  server thread of `a_late_reply_cannot_reach_a_new_connection_reusing_the_id` never ended. The
+  probe asks for `POLLOUT` now, which reports a hang-up only for a peer closed in both directions
+  on both systems. It is a change to upstream's file, made on this fork so the gate runs here.
 
 ### What is left of stage 2
 
