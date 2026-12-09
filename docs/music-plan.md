@@ -284,6 +284,15 @@ reads as done on the strength of the pages alone.
   frame, and the second push stood on the page under the first. The trigger now asks for the
   artist's page and pushes the album's once that is the route.
 
+- **The second run found a fault in the pages.** With the album's page pushed over the artist's,
+  nothing on it was focused. The focus engine seats a page when it enters and afterwards only
+  reconciles the focus it holds, and both pages entered with no element at all: the shelves and
+  Play existed only once the listing had been read. (The first run hid it: a page pushed at boot is
+  seated by another route.) Both pages now hold a seat from entry, the album's on Play, which is
+  drawn disabled until a track with a file is read, and the artist's on its head until the shelves
+  land and the seat moves to the first cover. The third run shows Play focused over the artist's
+  page and the first cover focused on the artist's.
+
 Not seen in any capture: a focused track row (no trigger seats focus in the list), a failed or
 empty page's read-out, a long title's ellipsis, any language but English, and real artwork.
 
