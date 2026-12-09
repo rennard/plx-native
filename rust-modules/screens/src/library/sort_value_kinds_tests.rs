@@ -103,7 +103,7 @@ fn seasons_and_episodes_views_space_their_rows_for_a_value_only_when_the_sort_ha
         assert_eq!(page.layout.value_line(), shows, "{listed:?} {sort}");
         assert_eq!(page.layout.grid_pitch() - page.layout.card_h(), if shows { 60.0 } else { 40.0 }, "{listed:?} {sort}");
         assert_eq!(page.layout.cols(), if listed == LibraryType::Episodes { 4 } else { 6 }, "{listed:?}: the columns are the view's own");
-        assert_eq!(page.layout.is_episodes(), listed == LibraryType::Episodes);
+        assert_eq!(page.layout.tiles() == layout::Tiles::Stills, listed == LibraryType::Episodes);
     }
     // The setting Off: every view keeps the old geometry, a sort with a value included.
     let _off = Setting::set(off());

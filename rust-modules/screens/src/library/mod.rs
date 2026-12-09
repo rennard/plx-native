@@ -64,7 +64,7 @@ use plx_ui::page_regions::{Arrival, BackStep, PageRegions};
 use plx_ui::{Rect, Spring};
 use plx_ui::xfade::Xfade;
 use identity::{KeyRegistry, KeyRegion, region_of_elem};
-use layout::{Layout, Block, CONTENT_TOP};
+use layout::{Layout, Block, Tiles, CONTENT_TOP};
 use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, RECOMMENDED, SORTFILTER};
 #[cfg(test)]
 use layout::COLS;
@@ -109,6 +109,18 @@ impl<H: LibraryLike> plx_ui::master_detail::KeyRegion<H> for Regions {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Readout { Loading, Empty, Failed, Grid }
+
+/// The shape of tile a section's listing is drawn in ([`Tiles`]): stills for a TV library's
+/// episodes, square covers for everything a music library lists (its artists, its albums and its
+/// tracks, whose tile is their album's cover), posters for the rest.
+fn tiles_of(kind: SecKind, listed: plx_data::browse::LibraryType) -> Tiles {
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
+    match (kind, listed) {
+        (_, Episodes) => Tiles::Stills,
+        (_, Albums | Tracks) | (SecKind::Artist, Primary) => Tiles::Covers,
+        (SecKind::Movie | SecKind::Show, Primary) | (_, Seasons | Collections) => Tiles::Posters,
+    }
+}
 
 /// **The kind of row (`PmsMovie::kind`) a listing of `listed` in a `kind` library holds, when that
 /// listing can show a sort value**: a movie library's movies, a TV library's shows, seasons or
@@ -564,20 +576,22 @@ impl LibraryScreen {
     /// `CaptionPolicy::only`), and `None`, the legacy band, for the
     /// Episodes listing, whose landscape stills are not on the policy like every other landscape
     /// surface (`registry::captions::still_label` words their 92 px block in the 114 px legacy band,
-    /// which the policy's 80 / 40 px gap would run under the next row).
+    /// which the policy's 80 / 40 px gap would run under the next row), and for a music library's
+    /// three listings, whose covers are not posters either: a cover does not carry its title the way
+    /// a poster does, so its block (`registry::captions::cover_label`) is shown under every setting.
     fn grid_policy(&self) -> Option<plx_ui::caption_policy::CaptionPolicy> {
         use plx_data::browse::LibraryType;
         // a grid lists ONE kind of tile, so its band is sized by that kind's own line (a TV shows
         // grid by the show line; Movies, Seasons and Collections by the movie line, `details_for`)
         let shows = self.listed == LibraryType::Primary && self.kind == SecKind::Show;
-        (self.listed != LibraryType::Episodes).then(|| self.caption_policy.only(shows))
+        (tiles_of(self.kind, self.listed) == Tiles::Posters).then(|| self.caption_policy.only(shows))
     }
 
     fn sync<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) {
         self.caption_policy = crate::registry::captions::policy_for(H::screen_inputs(cx));
         let listing = H::listing(cx);
         self.listed = listing.library_type();
-        self.layout = self.layout.with_episodes(self.listed == plx_data::browse::LibraryType::Episodes);
+        self.layout = self.layout.with_tiles(tiles_of(self.kind, self.listed));
         let directory = H::directory(cx);
         let identity = listing.id().map(|id| LibrarySectionIdentity { sid: id.sid, key: id.section });
         let epoch = listing.id().map(|id| id.epoch).or(directory.epoch());
@@ -645,6 +659,8 @@ impl LibraryScreen {
                 self.wanted_kind = None;
             }
         }
+        // The section's kind is settled now, and an artist listing's tiles are read from it.
+        self.layout = self.layout.with_tiles(tiles_of(self.kind, self.listed));
         let values = shows_sort_values(self.kind, self.listed, crate::registry::captions::sort_value_for(H::screen_inputs(cx)),
             listing.sorts().get(listing.sort_index()).map(|sort| sort.key.as_str()));
         // The rows' pitch changes with the value lines (60 <-> 40 px) under a grid that is already
@@ -738,15 +754,15 @@ impl LibraryScreen {
         let rows = if rows == 0 && self.grid_fade.is_swapping() && self.readout == Readout::Loading {
             self.layout.rows
         } else { rows };
-        let episodes = self.layout.is_episodes();
+        let tiles = self.layout.tiles();
         let values = self.values;
         let band_h = if values { plx_ui::cards::SORT_VALUE_BAND_H }
             else { self.grid_policy().as_ref().map_or(plx_ui::cards::LEGACY_BAND_H, plx_ui::caption_policy::band_h) };
         self.layout = if self.readout == Readout::Failed {
             Layout::failed(true)
-        } else { Layout::new(true, rows) }.with_episodes(episodes).with_band_h(band_h).with_value_line(values)
+        } else { Layout::new(true, rows) }.with_tiles(tiles).with_band_h(band_h).with_value_line(values)
             .with_grid_bands(self.pair.detail.band_geometry());
-        self.target_layout = Layout::new(true, rows).with_episodes(episodes).with_band_h(band_h).with_value_line(values)
+        self.target_layout = Layout::new(true, rows).with_tiles(tiles).with_band_h(band_h).with_value_line(values)
             .with_grid_focus(grid_focus.map(|index| index / self.layout.cols()));
         if self.grid_reset_pending {
             self.scroll_target = self.target_layout.row_reveal(0);

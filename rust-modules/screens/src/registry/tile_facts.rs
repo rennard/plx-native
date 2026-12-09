@@ -189,6 +189,19 @@ pub fn deck_overlay(
     plx_ui::widgets::still_overlay(p, facts, tile.rect, tile.radius, plx_ui::widgets::StillFooter::Continue { cue, pop: tile.pop }, measure);
 }
 
+/// The size a music row's picture is asked for at: the square tile's own (`RowStyle::SQUARE`,
+/// 250 x 250), which an artist's page and an album's page also draw their head's picture at.
+pub const COVER_RES: (c_int, c_int) = (250, 250);
+
+/// **A music row's tile art**: its cover (an album's own, a track's album's) or an artist's
+/// picture, square. Asked for by its path at [`COVER_RES`], not as a poster: a poster's request is
+/// 2:3, which crops a cover before the tile ever sees it, and a music row wears none of the marks
+/// a poster's facts carry (no watched disc, no resume bar). Every surface that draws a music row as
+/// a tile reads this one conversion (the Library's grid, Home's shelves).
+pub fn cover(m: &PmsMovie) -> plx_ui::widgets::Art<'_> {
+    plx_ui::widgets::Art::Thumb { sid: m.sid.raw(), key: &m.thumb, res: COVER_RES }
+}
+
 /// Whether `thumb` is the server's generated composite of a collection
 /// (`/library/collections/{rk}/composite/{stamp}`), the thumb the poster store bakes into our fan
 /// and whose collection name the card then sets live. A custom poster, or no art at all, is not.
@@ -198,8 +211,8 @@ pub fn is_composite_thumb(thumb: &str) -> bool {
 
 /// The row's numeric kind (`0` movie, `1` show, `2` season, `3` episode, `4` collection), named.
 /// A value outside that table is [`TileKind::Other`], which the library reads as none of the three
-/// it draws differently: the music kinds (`pms::KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`) are that
-/// today, drawn as a plain poster until they have a tile of their own (`docs/music-plan.md`, stage 2).
+/// it draws differently: the music kinds (`pms::KIND_ARTIST`, `KIND_ALBUM`, `KIND_TRACK`) are that,
+/// and a surface that draws one as a tile draws its [`cover`], not a poster.
 fn kind_of(kind: c_int) -> TileKind {
     match kind {
         0 => TileKind::Movie,

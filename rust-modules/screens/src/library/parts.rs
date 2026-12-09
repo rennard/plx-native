@@ -33,7 +33,9 @@ pub(super) const RAIL_GROUP: GroupId = GroupId(0x4c49_4202);
 const NO_HOLES: &[(usize, usize)] = &[];
 
 pub(super) fn grid_art(item: &plx_data::pms::PmsMovie) -> Art<'_> {
-    if item.kind == 3 { Art::Still(Some(tile_facts::of(item))) } else { Art::Poster(Some(tile_facts::of(item))) }
+    if item.kind == 3 { Art::Still(Some(tile_facts::of(item))) }
+    else if plx_data::pms::is_music_kind(item.kind) { tile_facts::cover(item) }
+    else { Art::Poster(Some(tile_facts::of(item))) }
 }
 
 /// The standard focused caption policy; a grid sorted by a value draws its value line instead.
@@ -43,9 +45,12 @@ pub(super) fn caption_policy() -> CaptionPolicy { crate::registry::captions::pol
 /// A grid card's label under `policy`: the focused caption band shows exactly what the Under
 /// posters setting chose, for every POSTER (a season is named for its show by the one builder, like
 /// a season on Home; a collection's details line is its size, and a name its face cuts rides it). An episode is a landscape still, not a poster, and keeps its own block in the
-/// legacy band ([`captions::still_label`](crate::registry::captions::still_label)).
+/// legacy band ([`captions::still_label`](crate::registry::captions::still_label)), and so does a
+/// music row, whose square cover is not a poster either
+/// ([`captions::cover_label`](crate::registry::captions::cover_label)).
 pub(super) fn grid_label(item: &plx_data::pms::PmsMovie, policy: &CaptionPolicy) -> ui_cards::TileLabel {
     if item.kind == 3 { return crate::registry::captions::still_label(item, ""); }
+    if plx_data::pms::is_music_kind(item.kind) { return crate::registry::captions::cover_label(item); }
     crate::registry::captions::label(policy, &tile_facts::caption_facts(item), None)
 }
 

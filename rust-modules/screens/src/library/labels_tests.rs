@@ -95,6 +95,45 @@ fn episode_grid_art_and_focus_labels_use_the_landscape_card_contract() {
     assert!(matches!(super::parts::grid_art(&season), plx_ui::widgets::Art::Poster(Some(_))));
 }
 
+/// A music library's three listings are grids of square covers: six columns at the posters'
+/// pitch, each tile its row's cover asked for square (never as a 2:3 poster, which crops it), and
+/// the focused tile captioned with its title over who it is by, whatever the Under posters setting.
+#[test]
+fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
+    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+    use super::layout::Tiles;
+    for listed in [Primary, Albums, Tracks] {
+        assert_eq!(super::tiles_of(SecKind::Artist, listed), Tiles::Covers, "{listed:?}");
+    }
+    for kind in [SecKind::Movie, SecKind::Show] {
+        for listed in [Primary, Seasons, Collections] { assert_eq!(super::tiles_of(kind, listed), Tiles::Posters, "{kind:?} {listed:?}"); }
+        assert_eq!(super::tiles_of(kind, Episodes), Tiles::Stills, "{kind:?}");
+    }
+    let covers = Layout::new(true, 4).with_tiles(Tiles::Covers);
+    let posters = Layout::new(true, 4);
+    assert_eq!((covers.cols(), covers.card_w(), covers.card_h()), (COLS, CARD_W, CARD_W), "a cover is square");
+    assert_eq!(covers.cell_x(COLS - 1), posters.cell_x(COLS - 1), "in the posters' columns");
+    assert_eq!(posters.grid_pitch() - covers.grid_pitch(), CARD_H - CARD_W, "rows closer by what a cover is shorter");
+    assert_eq!(covers.style().focus_scale, RowStyle::SQUARE.focus_scale);
+    // No setting takes a cover's title away: the caption is not on the Under posters policy.
+    let nothing = plx_ui::caption_policy::CaptionPolicy { title: false, ..POLICY };
+    for (kind, byline, line) in [(KIND_ALBUM, Some("Artist"), Some("Artist · 1997")), (KIND_TRACK, Some("Artist"), Some("Artist")),
+        (KIND_ARTIST, None, None)] {
+        let item = PmsMovie { kind, title: "Name".into(), year: 1997, thumb: "/cover".into(), byline: byline.map(str::to_owned),
+            ..Default::default() };
+        let plx_ui::widgets::Art::Thumb { key, res, .. } = super::parts::grid_art(&item) else {
+            panic!("{kind}: a music tile asks for its cover by path, not as a poster");
+        };
+        assert_eq!((key, res), ("/cover", crate::registry::tile_facts::COVER_RES), "{kind}");
+        for policy in [&POLICY, &nothing] {
+            let label = super::parts::grid_label(&item, policy);
+            assert_eq!(label.title.as_deref().map(|t| t.to_str().unwrap()), Some("Name"), "{kind}");
+            assert_eq!(label.caption.as_deref().map(|t| t.to_str().unwrap()), line, "{kind}");
+        }
+    }
+}
+
 #[test]
 fn owned_library_overscan_probe_covers_every_legacy_edge() {
     let measure = FixtureMeasure;

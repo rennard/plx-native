@@ -512,10 +512,6 @@ def main():
             die(f"scene {s['name']}: unknown mock {s['mock']!r} (known: {', '.join(sorted(MOCKS))})")
     defaults = dict(manifest["defaults"], canvas=manifest["canvas"])
     catalog = json.loads(CATALOG.read_text())
-    try:
-        mock_pms.CatalogLibrary(CATALOG)
-    except ValueError as e:
-        die(f"{e} — run `make demo-library`")
     canvas = size_of(manifest["canvas"])
     try:
         for s in manifest["scenes"]:
@@ -539,6 +535,14 @@ def main():
         for film in [catalog["hero"], *catalog.get("hero_alternatives", [])]:
             jobs.append((dict(home, name=f"home-hero-{film}"), film,
                          [{"file": f"home-hero-{film}.jpg", "size": size}]))
+
+    # The derived demo artwork is the catalog mock's; a run whose every scene names a seeded mock
+    # (the music manifest) draws none of it and needs no `make demo-library`.
+    if any("mock" not in s for s, _, _ in jobs):
+        try:
+            mock_pms.CatalogLibrary(CATALOG)
+        except ValueError as e:
+            die(f"{e} — run `make demo-library`")
 
     report, reports = [], {}
 

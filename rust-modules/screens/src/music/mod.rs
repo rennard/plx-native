@@ -30,7 +30,7 @@ pub(crate) mod tests;
 pub(crate) const HEADER_TOP: f32 = MARGIN_X;
 /// The item's picture: a square, because a cover is one and an artist's picture is cropped to one.
 pub(crate) const ART: f32 = 250.0;
-pub(crate) const ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = (250, 250);
+pub(crate) const ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = crate::registry::tile_facts::COVER_RES;
 /// The title column, one XL gap past the picture, to the page's right margin.
 pub(crate) const COL_X: f32 = MARGIN_X + ART + theme::space::XL;
 pub(crate) const TEXT_W: f32 = SCR_W - MARGIN_X - COL_X;

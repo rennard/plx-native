@@ -39,12 +39,34 @@ pub(super) enum Block {
     Status,
 }
 
+/// The shape of the grid's tiles, which is the kind of thing the listing holds: a poster for a
+/// film, a show, a season or a collection; a landscape still for an episode; a square cover for an
+/// artist, an album or a track (a cover is square, and a poster's 2:3 crops it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Tiles {
+    #[default]
+    Posters,
+    Stills,
+    Covers,
+}
+
+impl Tiles {
+    /// The canon's code. Appended to, never renumbered: a recording holds it.
+    fn code(self) -> u32 {
+        match self {
+            Tiles::Posters => 0,
+            Tiles::Stills => 1,
+            Tiles::Covers => 2,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Layout {
     pub libraries: bool,
     pub rows: usize,
     pub status: bool,
-    episodes: bool,
+    tiles: Tiles,
     grid_bands: [GridBand; MAX_GRID_BANDS],
     /// The focused grid row's band height under the Under posters setting (0 / 80 / 112; the
     /// legacy 114 until [`with_band_h`](Self::with_band_h)). A pref input, not motion: not in the canon.
@@ -56,11 +78,11 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub(super) const SHAPE: &'static str = "LibraryLayout{libraries:bool,rows:u32,status:bool,episodes:bool,grid_bands:[(row:u32,expansion:f32)]}";
+    pub(super) const SHAPE: &'static str = "LibraryLayout{libraries:bool,rows:u32,status:bool,tiles:u32,grid_bands:[(row:u32,expansion:f32)]}";
 
     pub(super) fn write(&self, c: &mut plx_machine::machine::Canon) {
-        let Self { libraries, rows, status, episodes, grid_bands, band_h: _, value_line: _ } = self;
-        c.bool(*libraries).u32(*rows as u32).bool(*status).bool(*episodes);
+        let Self { libraries, rows, status, tiles, grid_bands, band_h: _, value_line: _ } = self;
+        c.bool(*libraries).u32(*rows as u32).bool(*status).u32(tiles.code());
         c.seq(grid_bands.iter().filter(|band| band.row != usize::MAX).count());
         for band in grid_bands.iter().filter(|band| band.row != usize::MAX) {
             c.u32(band.row as u32).f32(band.expansion);
@@ -72,7 +94,7 @@ impl Layout {
             libraries,
             rows,
             status: false,
-            episodes: false,
+            tiles: Tiles::Posters,
             grid_bands: [GridBand::CLOSED; MAX_GRID_BANDS],
             band_h: plx_ui::cards::LEGACY_BAND_H,
             value_line: false,
@@ -83,7 +105,14 @@ impl Layout {
         Self { status: true, ..Self::new(libraries, 0) }
     }
 
-    pub(super) fn with_episodes(self, episodes: bool) -> Self { Self { episodes, ..self } }
+    pub(super) fn with_tiles(self, tiles: Tiles) -> Self { Self { tiles, ..self } }
+
+    #[cfg(test)]
+    pub(super) fn with_episodes(self, episodes: bool) -> Self {
+        self.with_tiles(if episodes { Tiles::Stills } else { Tiles::Posters })
+    }
+
+    pub(super) fn tiles(&self) -> Tiles { self.tiles }
 
     pub(super) fn with_value_line(self, on: bool) -> Self { Self { value_line: on, ..self } }
 
@@ -115,20 +144,23 @@ impl Layout {
         self.grid_top() + row as f32 * self.grid_pitch() + self.band_growth_before(row)
     }
 
-    pub(super) fn is_episodes(&self) -> bool { self.episodes }
-
-    pub(super) fn cols(&self) -> usize { if self.episodes { EPISODE_COLS } else { COLS } }
+    pub(super) fn cols(&self) -> usize { if self.tiles == Tiles::Stills { EPISODE_COLS } else { COLS } }
 
     /// The grid keeps the shared episode treatment and gap, fitting four stills in the band
     /// before the alphabet rail. Its height follows the shared aspect, so the grid's hit boxes,
-    /// scroll window and draws all describe the same cards.
+    /// scroll window and draws all describe the same cards. Covers stand in the posters' six
+    /// columns at the posters' pitch, as the shared square tile ([`RowStyle::SQUARE`]).
     pub(super) fn style(&self) -> RowStyle {
-        let style = if self.episodes {
-            let base = RowStyle::EPISODE;
-            let w = (GRID_RIGHT - MARGIN_X - (EPISODE_COLS - 1) as f32 * base.gap)
-                / EPISODE_COLS as f32;
-            RowStyle { w, h: w * base.h / base.w, ..base }
-        } else { RowStyle { gap: GRID_GAP, ..RowStyle::HOME } };
+        let style = match self.tiles {
+            Tiles::Stills => {
+                let base = RowStyle::EPISODE;
+                let w = (GRID_RIGHT - MARGIN_X - (EPISODE_COLS - 1) as f32 * base.gap)
+                    / EPISODE_COLS as f32;
+                RowStyle { w, h: w * base.h / base.w, ..base }
+            }
+            Tiles::Posters => RowStyle { gap: GRID_GAP, ..RowStyle::HOME },
+            Tiles::Covers => RowStyle { gap: GRID_GAP, ..RowStyle::SQUARE },
+        };
         style.with_right_reserve(SCR_W - GRID_RIGHT)
     }
 

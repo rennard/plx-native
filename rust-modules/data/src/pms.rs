@@ -212,6 +212,12 @@ pub struct PmsMovie {
     /// to caption a library grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort_info: Option<SortInfo>,
+    /// Who a music row is by, for the line under its cover: an album's artist (`parentTitle`), and
+    /// a track's own performer (`originalTitle`, which a compilation's tracks carry) or, when it
+    /// names none, its album's artist (`grandparentTitle`). `None` on an artist and on every video
+    /// row. It is a field of its own and not `show_title`, so no caption reads an album as a show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub byline: Option<String>,
 }
 
 // Remote derive keeps the field rules in one place while allowing non-inlined trait entry
@@ -665,7 +671,12 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
         // A track's parent is its album, which is the page a press on the track opens
         // (`app::input::activate_card`): the key rides where a season's show key does. Its title
         // does not, so no caption reads an album as a show.
-        KIND_TRACK => m.show_rk = clean(&it.parent_rating_key),
+        KIND_TRACK => {
+            m.show_rk = clean(&it.parent_rating_key);
+            m.byline = [&it.original_title, &it.grandparent_title].into_iter().map(|name| clean(name))
+                .find(|name| !name.is_empty());
+        }
+        KIND_ALBUM => m.byline = Some(clean(&it.parent_title)).filter(|name| !name.is_empty()),
         _ => {}
     }
     // A COLLECTION HAS NO WATCH OR RESUME STATE of its own, whatever counters the server sends
@@ -5160,6 +5171,14 @@ mod sort_info_tests {
         // A track names its album, the page a press on it opens; the album's title is not its show's.
         assert_eq!((track.show_rk.as_str(), track.show_title.as_str()), ("931101", ""));
         assert!(album.show_rk.is_empty() && artist.show_rk.is_empty());
+        // Who it is by: an album's artist, a track's own performer before its album's artist, and
+        // nobody for an artist.
+        assert_eq!((artist.byline.as_deref(), album.byline.as_deref(), track.byline.as_deref()), (None, Some("Artist"), None));
+        let by = |json: serde_json::Value| row(json).byline;
+        assert_eq!(by(serde_json::json!({"type":"track","ratingKey":"1","grandparentTitle":"Artist"})).as_deref(), Some("Artist"));
+        assert_eq!(by(serde_json::json!({"type":"track","ratingKey":"1","grandparentTitle":"Various Artists",
+            "originalTitle":"Performer"})).as_deref(), Some("Performer"));
+        assert_eq!(by(serde_json::json!({"type":"episode","ratingKey":"1","parentTitle":"Season 1","grandparentTitle":"Show"})), None);
         // What playing a track needs is still on the row.
         assert_eq!((track.part.as_str(), track.acodec.as_str(), track.dur_ns), ("/library/parts/1/file.flac", "flac", 201_000 * 1_000_000));
         // A kind this parser has never heard of is unchanged: it still reads as the movie.

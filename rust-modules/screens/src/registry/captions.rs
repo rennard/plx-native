@@ -256,10 +256,37 @@ pub fn still_block(title: &str, fact: &str) -> TileLabel {
     TileLabel::from_lines([line(title), line(fact)])
 }
 
+/// **A music row's focused block**: a cover is not a poster (it does not carry its title the way a
+/// poster's artwork does) and so is off the Under posters policy like every tile that is not one,
+/// in the legacy band under every setting: the row's title over who it is by and, for an album,
+/// its year ("Artist · 2008"). An artist is its name alone. Made by [`still_block`], so a line the
+/// row has nothing for is absent. The Library's music listings and Home's music shelves read this
+/// ONE builder.
+pub fn cover_label(item: &plx_data::pms::PmsMovie) -> TileLabel {
+    let year = (item.kind == plx_data::pms::KIND_ALBUM && item.year > 0).then(|| item.year.to_string());
+    let facts = item.byline.clone().into_iter().chain(year).filter(|part| !part.is_empty()).collect();
+    still_block(&item.title, &plx_ui::caption_policy::join(facts).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use plx_ui::caption_policy::{DetailPart, DetailParts};
+
+    /// A cover's block names the row and who it is by; an album adds its year, an artist has
+    /// nothing under its name, and no line is drawn empty.
+    #[test]
+    fn a_cover_is_captioned_with_its_title_over_who_it_is_by() {
+        use plx_data::pms::{PmsMovie, KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+        let row = |kind, byline: Option<&str>, year| PmsMovie { kind, title: "Name".into(), byline: byline.map(str::to_owned), year,
+            ..Default::default() };
+        let said = |m: &PmsMovie| lines(&cover_label(m));
+        assert_eq!(said(&row(KIND_ALBUM, Some("Artist"), 2008)), [Some("Name".into()), Some("Artist · 2008".into())]);
+        assert_eq!(said(&row(KIND_ALBUM, None, 2008)), [Some("Name".into()), Some("2008".into())]);
+        assert_eq!(said(&row(KIND_ALBUM, Some("Artist"), 0)), [Some("Name".into()), Some("Artist".into())]);
+        assert_eq!(said(&row(KIND_TRACK, Some("Artist"), 2008)), [Some("Name".into()), Some("Artist".into())], "a track's year is its album's");
+        assert_eq!(said(&row(KIND_ARTIST, None, 0)), [Some("Name".into()), None]);
+    }
 
     fn lines(l: &TileLabel) -> [Option<String>; 2] {
         let text = |c: &Option<std::ffi::CString>| c.as_ref().map(|c| c.to_string_lossy().into_owned());
