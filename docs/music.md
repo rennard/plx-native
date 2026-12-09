@@ -1,11 +1,13 @@
 # Music in this fork: design record
 
-Status on 2026-12-02: **the first slices are written and one of them is proven: a track plays on a
-television** ("Tried on a set"). Everything around that sound is a stand-in (the show page, a sheet
-that never appeared), and `docs/music-plan.md` is the plan that replaces the stand-ins; where the
-stage list below and that plan disagree, the plan is the one in force. Branch `music-playback`, cut
-from upstream `main` at `f308863`. Upstream PlxNative scopes music out (`README.md`,
-`docs/parity-gaps.md`); this fork adds it.
+Status on 2026-12-09: **the first slices are written and one of them is proven: a track plays on a
+television** ("Tried on a set"). Since then an artist and an album have pages of their own
+(`screens/src/music/`, the plan's stage 2), which is what a music card opens now; nobody has seen
+them on a set. Playback is still the first slices': the app's own audio driver and a sheet that
+never appeared on the set. `docs/music-plan.md` is the plan that replaces them; where the stage list
+below and that plan disagree, the plan is the one in force. The work is on this fork's `main` since
+2026-12-09 (before that on `music-playback`, cut from upstream `main` at `f308863`). Upstream
+PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`); this fork adds it.
 
 Everything under "What upstream has" was read from the source at that commit. Everything under
 "Not verified" is device behaviour nobody has measured yet.
@@ -118,6 +120,9 @@ on. The rest of the table is the borrowed show page and the side-engine sheet be
    the music hubs PMS already sends reach Home's shelves, and the Detail fetch gives an artist
    and an album the show's shape (an artist's albums are its seasons, numbered by position; an
    album is its own one season; tracks are the episodes). The page still words itself as a show.
+   Since 2026-12-09 no card opens that page for an artist or an album: they open their own pages,
+   and the album's page asks with `PlayIntent::Tracks`, which `music::track_request` takes without
+   reading a Detail. The show-shaped fetch is still there for a track's own page.
 
    Known gaps: only the original file's URL is tried (no transcode fallback), and music does not
    stop for a Live TV tune or a held trailer start. A music card has had no hold menu since the
@@ -161,8 +166,9 @@ upstream's own lesson the Music pill must not land before something below it can
 - Until 2026-12-02 the cloud session this is written in could not compile, and every change went
   through the fork's CI to find out. Since the owner allowed package downloads it can: it installs
   the pinned toolchain (`rustup toolchain install`, from `rust-modules/rust-toolchain.toml`),
-  fetches the crates, and with `libsdl2-dev`, `libsdl2-ttf-dev` and `libgl1-mesa-dev` from apt links
-  the application crate's host tests. Each new session starts from nothing and pays that once.
+  fetches the crates, and with `libsdl2-dev`, `libsdl2-ttf-dev` and `libgl-dev` from apt (after an
+  `apt-get update`; the image of 2026-12-09 has no `libgl1-mesa-dev`) links the application crate's
+  host tests. Each new session starts from nothing and pays that once.
   Measured in one (2 cores, 7 GB): a cold `cargo check -p plx_data --tests` 46 s; a cold build of
   the application crate's test binary about two and a half minutes; `make test-crate` for the
   application, screens and machine crates 98 s once that binary existed; `make lint` 152 s and
@@ -174,6 +180,12 @@ upstream's own lesson the Music pill must not land before something below it can
   built test binary run under `nobody`). CI stays the gate for the full suite.
 - Not tried there: the ARM cross-build (it needs the webOS toolchain) and `make sim-linux`. Not
   possible there: the macOS simulator and anything on the television.
+- `make check-python` runs there (about ten minutes) and one of its steps cannot pass in it:
+  `tools/test_abr_calibrate_plant.py` reads `git log --diff-filter=A`, which the session's shallow
+  clone cannot answer. Every other step passed on 2026-12-09.
+- **On this fork `Simulator CI` reports failure on every run, upstream's own commits included.** Its
+  two macOS jobs are cancelled after fifteen minutes with no step run (no macOS runner takes them);
+  its Linux simulator job and its Windows launcher job pass. Read the jobs, not the run's colour.
 - It cannot download an Actions artifact either, so what is drawn is seen through
   `.github/workflows/music-captures.yml`: simulator scenes pushed as JPEGs to `captures/<branch>`.
 - Host tests can prove the driver's logic and a capture can prove a layout. Neither can prove the
@@ -182,6 +194,7 @@ upstream's own lesson the Music pill must not land before something below it can
 ## Keeping the fork mergeable
 
 - Prefer new modules to edits in upstream's large files.
-- Keep `main` identical to upstream `main`; do the work on branches.
+- `main` carries the music work since 2026-12-09 (the owner's decision; `docs/music-plan.md`, rule
+  1), so upstream is brought in by a merge and never by a fast-forward.
 - The licence is GPL-3.0-or-later (`LICENSING.md`). Read `TRADEMARKS.md` before publishing a
   build under the PlxNative name; that has not been checked for this plan.
