@@ -40,7 +40,9 @@ use crate::registry::{AppFx, ContentLike, ContentReq, MusicLike, PlayIntent};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sec {
     /// The cover, the title, the artist, the facts line and Play: drawn by the page, Play its one
-    /// focus element.
+    /// focus element. Play is there from the moment the page enters, before the album is read: it
+    /// is the page's first seat, and a page that enters with nothing to seat is left with no focus
+    /// when its content lands. Until the tracks are read it is drawn disabled and OK does nothing.
     Head,
     /// The track list: one focus element per track.
     Tracks,
@@ -212,9 +214,12 @@ impl Page {
             .v(VAlign::CapTop).draw(p, Rect::new(COL_X, top + HEADER_TOP + META_DY, TEXT_W, 0.0));
         Label::new(self.meta.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY)
             .v(VAlign::CapTop).draw(p, Rect::new(COL_X, top + HEADER_TOP + META_DY + theme::space::XL, TEXT_W, 0.0));
-        if album.is_some_and(|a| a.status() == MusicStatus::Ready) {
+        if !album.is_some_and(|a| a.status() == MusicStatus::Failed) {
+            // Enabled once there is a track with a file to play; before that it holds the seat.
+            let playable = album.is_some_and(|a| a.status() == MusicStatus::Ready && a.tracks.iter().any(TrackRow::playable));
             Button::new(plx_os::i18n::msg::browse_detail_play_c().as_ptr(), theme::size::BODY, Self::play_rect(measure, top))
                 .icon(plx_ui::icons::Icon::Play)
+                .enabled(playable)
                 .focused(focused)
                 .draw(&Env::inert(), p);
         }
@@ -274,7 +279,10 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     fn sections(&self, cx: &Cx<'_, H>, out: &mut Vec<SectionSpec<Sec>>) {
         let album = self.album(cx);
         let ready = album.is_some_and(|a| a.status() == MusicStatus::Ready);
-        out.push(SectionSpec::new(Sec::Head, Kind::Custom { height: HEAD_H, focusable: ready }, PLAY_GROUP).named("head"));
+        // Play is a stop unless the page is a verdict with no head (unavailable) or a failed read,
+        // whose one stop is *Try again*: `reconcile` moves a focus on Play there (`fallback`).
+        let play = !album.is_some_and(|a| matches!(a.status(), MusicStatus::Unavailable | MusicStatus::Failed));
+        out.push(SectionSpec::new(Sec::Head, Kind::Custom { height: HEAD_H, focusable: play }, PLAY_GROUP).named("head"));
         if ready {
             // The list as the store has it NOW, not as last synced: `sections` and the lengths it
             // implies are read in the event that lands the album, before the page's next sync.
@@ -291,7 +299,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     }
 
     fn fallback(&self, _cx: &Cx<'_, H>, out: &mut Vec<Sec>) {
-        out.extend([Sec::Head, Sec::Tracks, Sec::Status]);
+        out.extend([Sec::Head, Sec::Status, Sec::Tracks]);
     }
 
     fn cards<'a>(&'a self, _cx: &'a Cx<'_, H>, _k: Sec) -> Option<NoCards> { None }

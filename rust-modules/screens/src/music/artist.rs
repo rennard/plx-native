@@ -53,7 +53,8 @@ fn kind_title(ix: usize) -> &'static std::ffi::CStr {
 /// The page's sections, in document order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sec {
-    /// The artist's picture, name and facts line, drawn by the page. Not a focus stop.
+    /// The artist's picture, name and facts line, drawn by the page. It is the page's one focus
+    /// element while the albums are still being read ([`SEAT_ELEM`]) and none once they are.
     Head,
     /// The shelf of one kind of album, by its place in [`KINDS`].
     Shelf(usize),
@@ -61,12 +62,21 @@ pub(crate) enum Sec {
     Status,
 }
 
-/// A shelf's group is its kind's place, so the engine's first seat on a fresh mount (`GroupId(0)`)
-/// is the first album, and a remembered cover keeps its group whichever shelves are present.
-const SHELF_GROUP: [GroupId; 4] = [GroupId(0), GroupId(1), GroupId(2), GroupId(3)];
-const HEAD_GROUP: GroupId = GroupId(8);
+/// The head's group is `GroupId(0)`, the group a fresh mount seats: the page enters before its
+/// albums are read, when no shelf exists, and a page that enters with nothing to seat is left with
+/// no focus at all when the shelves land (the engine reconciles the focus it holds and seats none
+/// it does not). So the head holds the seat while the listing is read, and the landing moves it:
+/// the head stops being an element, and `reconcile` falls back to the first cover (`fallback`), or
+/// to *Try again* for a read that failed.
+const HEAD_GROUP: GroupId = GroupId(0);
+/// A shelf's group is its kind's place, so a remembered cover keeps its group whichever shelves
+/// are present.
+const SHELF_GROUP: [GroupId; 4] = [GroupId(1), GroupId(2), GroupId(3), GroupId(4)];
 const STATUS_GROUP: GroupId = GroupId(9);
 
+/// The head as a focus element: the seat a loading page holds. It draws no focus and OK on it does
+/// nothing.
+const SEAT_ELEM: u32 = 0;
 const RETRY_ELEM: u32 = 1;
 /// A cover's element is its shelf and its place on it: `FIRST_CARD_ELEM + (kind << 16) + index`.
 /// The store publishes an artist's albums once, whole and in a fixed order, and does not re-read
@@ -204,7 +214,8 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         let artist = self.artist(cx);
         // Named for what they are (the accessibility ids: `shelf.<kind>.card.<i>`, `status.0`): a
         // shelf's position moves with the kinds the artist has, its kind does not.
-        out.push(SectionSpec::new(Sec::Head, Kind::Custom { height: HEAD_H, focusable: false }, HEAD_GROUP).named("head"));
+        let loading = artist.is_none_or(|a| a.status() == MusicStatus::Loading);
+        out.push(SectionSpec::new(Sec::Head, Kind::Custom { height: HEAD_H, focusable: loading }, HEAD_GROUP).named("head"));
         if let Some(artist) = artist.filter(|a| a.status() == MusicStatus::Ready) {
             for group in &artist.groups {
                 let kind = kind_ix(group.kind);
@@ -222,7 +233,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
 
     fn fallback(&self, _cx: &Cx<'_, H>, out: &mut Vec<Sec>) {
         out.extend((0..KINDS.len()).map(Sec::Shelf));
-        out.push(Sec::Status);
+        out.extend([Sec::Status, Sec::Head]);
     }
 
     fn cards<'a>(&'a self, cx: &'a Cx<'_, H>, k: Sec) -> Option<Albums<'a>> {
@@ -233,7 +244,19 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     }
 
     fn elem_of(&self, k: Sec) -> Option<u32> {
-        (k == Sec::Status).then_some(RETRY_ELEM)
+        match k {
+            Sec::Head => Some(SEAT_ELEM),
+            Sec::Status => Some(RETRY_ELEM),
+            Sec::Shelf(_) => None,
+        }
+    }
+
+    /// The loading seat stands on the picture.
+    fn focus_rect(&self, _cx: &Cx<'_, H>, k: Sec, section: Rect) -> Rect {
+        match k {
+            Sec::Head => art_rect(section.y),
+            Sec::Shelf(_) | Sec::Status => section,
+        }
     }
 
     /// A cover has no hold menu (the module doc).

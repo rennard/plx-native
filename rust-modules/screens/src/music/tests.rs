@@ -324,6 +324,86 @@ fn a_failed_read_offers_try_again_which_asks_the_store_again() {
         [AppFx::Store(_, StoreCmd::Music(MusicCmd::Open { slot: MusicSlot::Album, id }))] if id.rk == "931101"));
 }
 
+/// A page as it enters: opened in the store, nothing read yet.
+fn loading_store(slot: MusicSlot, id: MusicRef) -> MusicStore {
+    use plx_data::stores::music::MusicCmd;
+    let mut store = MusicStore::default();
+    store.run(MusicCmd::Open { slot, id }, &plx_plex::plex::ClientKeys::default());
+    store
+}
+
+fn key(elem: u32) -> FocusKey<u32> { FocusKey { entry: ENTRY, elem } }
+
+/// The engine seats a page when it enters and afterwards only reconciles the focus it holds: a
+/// page with nothing to seat at entry has no focus when its content lands. So the artist's page
+/// holds a seat on its head while the albums are read, and the landing moves it to the first
+/// cover; a failed read moves it to *Try again*.
+#[test]
+fn an_artists_page_holds_a_seat_while_it_loads_and_the_landing_moves_it_to_the_first_cover() {
+    let _guard = plx_base::testlock::serial();
+    let _policy = crate::registry::captions::PolicyPin::default_setting();
+    let mut rig = Rig::new(loading_store(MusicSlot::Artist, artist_ref()), ArtistScreen::new(ENTRY, artist_ref()));
+    let seat = {
+        let cx = rig.cx();
+        let shown = ids(&rig.screen, &cx);
+        assert_eq!(shown.iter().map(|(path, _, _)| path.as_str()).collect::<Vec<_>>(), ["head.0"]);
+        let mut groups = Vec::new();
+        Focusable::<MusicHost>::groups(&rig.screen, &cx, &mut groups);
+        assert_eq!(groups.first().map(|g| g.id), Some(plx_machine::machine::GroupId(0)), "the group a fresh mount seats");
+        find(&rig.screen, &cx, "head.0").expect("the loading seat")
+    };
+    rig.focus(seat);
+    assert!(rig.step(ScreenEvent::Activate(seat)).is_empty(), "OK on the seat asks for nothing");
+    assert_eq!(Focusable::<MusicHost>::reconcile(&rig.screen, key(seat), &rig.cx()), key(seat), "still loading: it stands");
+
+    rig.store.install_artist_for_test(artist_ref(), discography());
+    rig.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 1));
+    let cx = rig.cx();
+    let first = find(&rig.screen, &cx, "shelf.0.card.0").expect("the newest album");
+    assert_eq!(Focusable::<MusicHost>::reconcile(&rig.screen, key(seat), &cx), key(first));
+    assert!(find(&rig.screen, &cx, "head.0").is_none(), "the head is no stop once the shelves are there");
+    drop(cx);
+
+    let mut failed = Rig::new(loading_store(MusicSlot::Artist, artist_ref()), ArtistScreen::new(ENTRY, artist_ref()));
+    failed.store.set_status_for_test(MusicSlot::Artist, MusicStatus::Failed);
+    failed.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 1));
+    let cx = failed.cx();
+    let retry = find(&failed.screen, &cx, "status.0").expect("Try again");
+    assert_eq!(Focusable::<MusicHost>::reconcile(&failed.screen, key(seat), &cx), key(retry));
+}
+
+/// The album's page has Play from the moment it enters, for the same reason: it is the seat. OK
+/// on it asks for nothing until the tracks are read, and a failed read moves focus to *Try again*.
+#[test]
+fn an_albums_play_is_its_seat_from_entry_and_asks_for_nothing_until_the_tracks_are_read() {
+    let _guard = plx_base::testlock::serial();
+    let mut rig = Rig::new(loading_store(MusicSlot::Album, album_ref()), AlbumScreen::new(ENTRY, album_ref()));
+    let play = {
+        let cx = rig.cx();
+        let shown = ids(&rig.screen, &cx);
+        assert_eq!(shown.iter().map(|(path, _, subject)| (path.as_str(), subject.as_deref())).collect::<Vec<_>>(),
+            [("head.play", None)], "one stop, naming no track yet");
+        let mut groups = Vec::new();
+        Focusable::<MusicHost>::groups(&rig.screen, &cx, &mut groups);
+        assert_eq!(groups.first().map(|g| g.id), Some(plx_machine::machine::GroupId(0)), "the group a fresh mount seats");
+        find(&rig.screen, &cx, "head.play").expect("Play")
+    };
+    rig.focus(play);
+    assert!(rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(1))).is_empty(), "nothing to play yet");
+
+    rig.store.install_album_for_test(album_ref(), "The Artist", 2004, track_list());
+    rig.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 1));
+    assert_eq!(Focusable::<MusicHost>::reconcile(&rig.screen, key(play), &rig.cx()), key(play), "the landing leaves the seat on Play");
+    let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(2)));
+    assert_eq!(asked_tracks(&asked).map(|(_, start)| start), Some(0));
+
+    rig.store.set_status_for_test(MusicSlot::Album, MusicStatus::Failed);
+    rig.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 2));
+    let cx = rig.cx();
+    let retry = find(&rig.screen, &cx, "status.0").expect("Try again");
+    assert_eq!(Focusable::<MusicHost>::reconcile(&rig.screen, key(play), &cx), key(retry));
+}
+
 #[test]
 fn the_pages_names_are_their_route_words() {
     let artist = ArtistScreen::new(ENTRY, artist_ref());
