@@ -7078,6 +7078,52 @@ fn the_continue_watching_row_is_a_row_of_420_by_236_stills_under_no_label_block(
     assert_eq!(drawn_rect(&s, view, None, 1, 0).w, CARD_W, "poster shelves are unchanged");
 }
 
+/// **A music hub is a shelf of square covers, each captioned with its title**, whatever the Under
+/// posters setting says: `home.music.recent` is known by its identifier (so the row is a cover's
+/// height before a card lands), draws its cards' `thumb` at 250 x 250 and words them with the one
+/// cover block. The poster shelf beside it is unchanged, and follows by the covers' own pitch.
+#[test]
+fn a_music_hub_is_a_shelf_of_square_covers_titled_under_every_setting() {
+    let _guard = plx_base::testlock::serial();
+    let mut state = plx_data::pms::PmsState::default();
+    let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
+    plx_data::pms::seed_named_hubs_for_test(&mut state, &adapter, 3, &[
+        ("home.music.recent", "/hubs/home/recentlyAdded?type=9", "Recently Added Music"),
+        ("home.movies.recent", "/hubs/recent", "Recent")]);
+    let snapshot = plx_data::pms::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut s = screen(view);
+    s.snap.jump(1.0);
+    let music = s.rows.iter().position(|r| is_cover_hub(&r.identity)).expect("the music hub is a row");
+    let poster = s.rows.iter().position(|r| row_kind(&r.identity) == HomeRowKind::Poster).expect("a poster shelf beside it");
+    for policy in [plx_ui::caption_policy::CaptionPolicy::default(),
+        plx_ui::caption_policy::CaptionPolicy::same(false, plx_base::detail_parts::DetailParts::NONE)] {
+        s.caption_policy = policy;
+        s.layout_grid();
+        let style = s.row_style(music);
+        assert_eq!((style.w, style.h, style.gap), (RowStyle::SQUARE.w, RowStyle::SQUARE.h, RowStyle::SQUARE.gap));
+        assert_eq!((style.w, style.h), (250.0, 250.0));
+        let (a, b) = (drawn_rect(&s, view, None, music, 0), drawn_rect(&s, view, None, music, 1));
+        assert_eq!((a.w, a.h, b.x - a.x), (250.0, 250.0, 250.0 + RowStyle::SQUARE.gap));
+        assert_eq!(s.grid.shelves[music].band_h(), plx_ui::caption_policy::BAND_TWO_LINES,
+            "a cover keeps the room for its title over who it is by, with nothing ticked too");
+        assert_eq!(drawn_rect(&s, view, None, poster, 0).w, CARD_W, "poster shelves are unchanged");
+    }
+    if music + 1 < s.rows.len() {
+        assert_eq!(s.grid.base_y(music + 1) - s.grid.base_y(music), RowStyle::SQUARE.pitch_fixed() + s.grid.shelves[music].under_band(),
+            "the shelf below follows by the covers' own pitch, not a poster row's");
+    }
+    let cx = cx(view, None);
+    let cards = s.cards_with(&cx, view, music);
+    let item = cards.item(0).expect("the hub's first card");
+    assert!(matches!(CardSource::<TestHost>::art(&cards, 0),
+        Art::Thumb { key, res: (250, 250), .. } if key == item.thumb), "the card's own square thumb");
+    let label = CardSource::<TestHost>::label(&cards, 0);
+    let block = crate::registry::captions::cover_label(item);
+    assert_eq!((label.title, label.caption), (block.title, block.caption), "the one cover block, with nothing ticked too");
+    assert_eq!(CardSource::<TestHost>::progress(&cards, 0), None, "a cover wears no resume bar");
+}
+
 /// **Only the Continue Watching deck opts in to the deck's art walk**, with the keys its projection
 /// built once beside its cards; a poster shelf builds none, and a card the projection did not build
 /// the keys for (another item at that place) draws the old chain.

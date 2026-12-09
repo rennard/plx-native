@@ -4309,6 +4309,8 @@ fn col_at(x: f32, scroll: f32, count: usize) -> Option<usize> {
 enum HomeRowKind {
     Deck,
     Live,
+    /// A shelf of music: square covers, each captioned with its title ([`is_cover_hub`]).
+    Cover,
     Poster,
 }
 
@@ -4317,6 +4319,8 @@ fn row_kind(identity: &HomeHubIdentity) -> HomeRowKind {
         HomeRowKind::Deck
     } else if is_live_hub(identity) {
         HomeRowKind::Live
+    } else if is_cover_hub(identity) {
+        HomeRowKind::Cover
     } else {
         HomeRowKind::Poster
     }
@@ -4326,13 +4330,15 @@ fn kind_style(kind: HomeRowKind) -> &'static RowStyle {
     match kind {
         HomeRowKind::Deck => &RowStyle::STILL,
         HomeRowKind::Live => &RowStyle::CHANNEL,
+        HomeRowKind::Cover => &RowStyle::SQUARE,
         HomeRowKind::Poster => &RowStyle::HOME,
     }
 }
 
 /// **The row style a hub's shelf is drawn in**: the Continue Watching row is a row of landscape
 /// stills ([`RowStyle::STILL`]), Live TV's Recent channels row uses 250×140 channel plates
-/// ([`RowStyle::CHANNEL`]), and every other hub a poster shelf ([`RowStyle::HOME`]).
+/// ([`RowStyle::CHANNEL`]), a music hub 250×250 covers ([`RowStyle::SQUARE`]), and every other hub
+/// a poster shelf ([`RowStyle::HOME`]).
 fn style_of(identity: &HomeHubIdentity) -> &'static RowStyle {
     kind_style(row_kind(identity))
 }
@@ -4348,9 +4354,15 @@ fn shelf_policy(deck: bool, policy: plx_ui::caption_policy::CaptionPolicy) -> pl
 fn is_live_hub(identity: &HomeHubIdentity) -> bool {
     matches!(identity, HomeHubIdentity::Identifier { id, .. } if id.as_ref() == plx_data::livetv::LIVE_TV_HUB)
 }
+/// **A music shelf** ([`plx_plex::plex::hub_title::is_music_hub`]): decided by the hub's identifier,
+/// never by its cards, so the row is a cover's height from its first frame, descriptor or not.
+fn is_cover_hub(identity: &HomeHubIdentity) -> bool {
+    matches!(identity, HomeHubIdentity::Identifier { id, .. } if plx_plex::plex::hub_title::is_music_hub(id))
+}
 fn kind_policy(kind: HomeRowKind, policy: plx_ui::caption_policy::CaptionPolicy) -> plx_ui::caption_policy::CaptionPolicy {
     match kind {
         HomeRowKind::Live => crate::registry::captions::live_tv_policy(),
+        HomeRowKind::Cover => crate::registry::captions::cover_policy(),
         HomeRowKind::Deck => crate::registry::captions::NOTHING_UNDER_STILLS,
         HomeRowKind::Poster => policy,
     }
@@ -4741,6 +4753,11 @@ impl<'s, 'v, 'l> HomeCards<'s, 'v, 'l> {
         self.home.rows.get(self.row).is_some_and(|r| is_live_hub(&r.identity))
     }
 
+    /// Is this row a music shelf of square covers?
+    fn cover(&self) -> bool {
+        self.home.rows.get(self.row).is_some_and(|r| is_cover_hub(&r.identity))
+    }
+
     fn channel(&self, i: usize) -> Option<&'l plx_data::livetv::Channel> {
         let lv = self.live?;
         let item = self.item(i)?;
@@ -4839,6 +4856,9 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_, '_, '_> {
             }
             return Art::Poster(None);
         }
+        if self.cover() {
+            return self.item(i).map_or(Art::Poster(None), tile_facts::cover);
+        }
         let facts = self.facts(i);
         if self.deck() { Art::Still(facts) } else { Art::Poster(facts) }
     }
@@ -4858,13 +4878,14 @@ impl<H: HomeLike> CardSource<H> for HomeCards<'_, '_, '_> {
                 crate::registry::captions::live_label(item.summary.clone(), None)
             };
         }
+        if self.cover() { return crate::registry::captions::cover_label(item) }
         crate::registry::captions::shelf_label(&self.home.caption_policy, item, false)
     }
 
-    /// A poster wears the resume bar through the shelf; a still draws its own in its footer and
-    /// Live TV channel plates carry no progress bar.
+    /// A poster wears the resume bar through the shelf; a still draws its own in its footer, and
+    /// Live TV channel plates and music covers carry no progress bar.
     fn progress(&self, i: usize) -> Option<f32> {
-        if self.deck() || self.live() { return None }
+        if self.deck() || self.live() || self.cover() { return None }
         self.item(i).and_then(PmsMovie::resume_frac)
     }
 

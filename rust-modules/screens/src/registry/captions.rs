@@ -165,6 +165,13 @@ pub fn live_tv_policy() -> CaptionPolicy {
     CaptionPolicy::same(true, DetailParts::MOVIE_DEFAULT)
 }
 
+/// A cover needs its title and who it is by whatever the Under posters setting hides under a
+/// poster: the band a shelf of covers reserves and opens is the two-line one, as a live tile's is
+/// ([`live_tv_policy`]). The wording is [`cover_label`]'s.
+pub fn cover_policy() -> CaptionPolicy {
+    CaptionPolicy::same(true, DetailParts::MOVIE_DEFAULT)
+}
+
 /// The label block of a Live TV tile: `title` over `line` (the airing's words, or the channel's identity),
 /// worded through [`live_tv_policy`] like every live label. A tile with no `line` is its title alone.
 pub fn live_label(title: String, line: Option<String>) -> TileLabel {

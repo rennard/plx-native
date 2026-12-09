@@ -85,6 +85,24 @@
       ]
     },
     {
+      "name": "music-home",
+      "mock": "music",
+      "state": "Home dived to its shelves with focus on the second cover of Recently Added Music: a shelf of square covers, the focused one titled over its artist and year.",
+      "triggers": {
+        "heropin": "0",
+        "grid": "3,1"
+      },
+      "expect": [
+        "hubs: landed"
+      ],
+      "outputs": [
+        {
+          "file": "music-home.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
       "name": "music-artist",
       "mock": "music",
       "state": "An artist's page: the picture, the name and the facts line over a shelf of square covers per kind of album, focus on the newest album.",

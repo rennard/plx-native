@@ -76,6 +76,17 @@ pub fn is_recently_added_hub(hub_identifier: &str) -> bool {
         || PER_LIBRARY_PREFIXES.iter().any(|p| hub_identifier.starts_with(p))
 }
 
+/// **Is this Home hub a shelf of music?** `home.music.recent` is the one Home hub PMS is known to
+/// fill with music (`docs/pms-api.md` §3 and "Music": its `type` is `album`), and PMS mints one per
+/// music library under the same identifier when a household owns two, as it does for the other
+/// types. The answer is read from the identifier and not from the cards, so a row keeps it while it
+/// holds no cards (a released row is a descriptor) and Home lays the shelf out at a cover's height
+/// before a page lands. A music hub under any other identifier (a promoted collection of albums,
+/// `custom.collection.*`) is not known here and is drawn as the poster shelf every unrecognised hub is.
+pub fn is_music_hub(hub_identifier: &str) -> bool {
+    hub_identifier == "home.music.recent"
+}
+
 /// A `home.<type>.recent` whole-server hub's own per-type "Recently Added {Type}" string, for the
 /// case PMS mints it because a household owns exactly one library of that type (`home_hubs`'s
 /// `home.movies.recent`/`home.television.recent`/`home.music.recent`/`home.videos.recent`/
