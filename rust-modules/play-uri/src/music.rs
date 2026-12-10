@@ -30,6 +30,10 @@ pub struct Config {
     pub transport: &'static dyn UriMedia,
     pub clock: Box<dyn MonotonicClock>,
     pub app_id: String,
+    /// The transport asks this of the track's URL on its own thread before the Load is sent, so
+    /// a credential never leaves over a connection the app would not send it on (the video
+    /// driver's guard, `backend::Config::authorize_url`).
+    pub authorize_url: fn(&str) -> bool,
     /// From `start` to the service's first `playing`. Past it the start fails as timed out.
     pub startup_timeout_ms: u64,
     /// How long a close may go unconfirmed before the registration is quarantined.
@@ -416,6 +420,7 @@ impl AudioDriver {
                     self.config.transport,
                     self.url.as_deref().unwrap_or(""),
                     &self.config.app_id,
+                    self.config.authorize_url,
                 ) {
                     queue.push_back(answer);
                     continue;
@@ -585,6 +590,7 @@ mod tests {
                 transport: bus,
                 clock: Box::new(Clock(clock.clone())),
                 app_id: "app.test".into(),
+                authorize_url: |_| true,
                 startup_timeout_ms: 500,
                 release_allowance_ms: 100,
             });

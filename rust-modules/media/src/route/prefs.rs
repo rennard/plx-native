@@ -36,7 +36,7 @@
 //! frozen top-level keys: no pick in this module ever writes one.
 use super::plan::{supported_quality, Quality, QUALITY_LADDER};
 use plx_plex::plex::session::{
-    MarkerSkipMode, IntroSkipPref, CreditsSkipPref, DolbyVisionMode, DolbyVisionModePref, InstantDpadSeeking, InstantDpadSeekingPref, UriEngine, UriEnginePref, effective, own_prefs, persist_profile_pref, AudioEnhancementsPref, DeckPress, DeckPressPref, DirectPlayMode,
+    DetailAutoplay, DetailAutoplayPref, MarkerSkipMode, IntroSkipPref, CreditsSkipPref, DolbyVisionMode, DolbyVisionModePref, InstantDpadSeeking, InstantDpadSeekingPref, RemoteControl, RemoteControlPref, UriEngine, UriEnginePref, effective, own_prefs, persist_profile_pref, AudioEnhancementsPref, DeckPress, DeckPressPref, DirectPlayMode,
     DirectPlayModePref, HdrOverlayBrightness, HdrOverlayBrightnessPref, NextEpisodeMode, NextEpisodeModePref, Preferences, ProfilePrefs, ProfilePrefsRecord,
     ProfileSetting, ProfileWrite, QualityPref, Row, Setting, SkipInterval, SkipIntervalPref, SubtitlePosition,
     SubtitlePositionPref, SubtitleSize, SubtitleSizePref, SubtitleTone, SubtitleTonePref, TrailerAutoplayPref, HudEndTimePref, UnderPosters,
@@ -143,7 +143,7 @@ macro_rules! packed_by_index {
         }
     )*};
 }
-packed_by_index!(MarkerSkipMode = 1, DolbyVisionMode = 0, InstantDpadSeeking = 0, UriEngine = 0, NextEpisodeMode = 0, SkipInterval = 1, DeckPress = 0, SubtitleSize = 1, SubtitlePosition = 0, SubtitleTone = 0, HdrOverlayBrightness = 1);
+packed_by_index!(DetailAutoplay = 0, MarkerSkipMode = 1, DolbyVisionMode = 0, InstantDpadSeeking = 0, RemoteControl = 0, UriEngine = 0, NextEpisodeMode = 0, SkipInterval = 1, DeckPress = 0, SubtitleSize = 1, SubtitlePosition = 0, SubtitleTone = 0, HdrOverlayBrightness = 1);
 
 impl Packed for DirectPlayMode {
     const SEED: u16 = 0;
@@ -233,6 +233,7 @@ impl Packed for AudioEnhancements {
 }
 
 live_cell!(pub(super) INSTANT_DPAD_SEEKING: InstantDpadSeeking, "instant D-pad seeking");
+live_cell!(pub(super) REMOTE_CONTROL: RemoteControl, "remote control");
 live_cell!(pub(super) URI_ENGINE: UriEngine, "playback engine");
 live_cell!(pub(super) INTRO_SKIP: MarkerSkipMode, "intro skip");
 live_cell!(pub(super) CREDITS_SKIP: MarkerSkipMode, "credits skip");
@@ -285,6 +286,10 @@ live_cell!(
     pub(super) HUD_END_TIME: bool, "estimated playback end time"
 );
 live_cell!(
+    /// What autoplays when opening a Detail page (`Trailers`, `ThemeMusic`, `Off`).
+    pub(super) DETAIL_AUTOPLAY: DetailAutoplay, "detail page autoplay"
+);
+live_cell!(
     /// The seated profile's current quality pick. An atomic rather than a field on `Session` because it
     /// OUTLIVES a playback (it is a preference, not session state) and because `appkit::more_menu`
     /// reads it to draw the checkmark while `ResolveEnv::snapshot` reads it to hand the worker a
@@ -335,6 +340,21 @@ macro_rules! live_setting {
 
 live_setting!(DirectPlayModePref, DIRECT_PLAY_MODE, "direct play mode");
 live_setting!(InstantDpadSeekingPref, INSTANT_DPAD_SEEKING, "instant D-pad seeking");
+static REMOTE_CONTROL_PUBLISH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+impl LiveSetting for RemoteControlPref {
+    fn live() -> RemoteControl { REMOTE_CONTROL.get() }
+    fn publish(v: RemoteControl) {
+        let _guard = REMOTE_CONTROL_PUBLISH_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        REMOTE_CONTROL.set(v);
+        plx_plex::plex::identity::set_pubsub_advertised(v == RemoteControl::On);
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    fn publishes() -> u32 { REMOTE_CONTROL.publishes() }
+    fn log_label() -> &'static str { "remote control" }
+}
 live_setting!(UriEnginePref, URI_ENGINE, "playback engine");
 live_setting!(IntroSkipPref, INTRO_SKIP, "intro skip");
 live_setting!(CreditsSkipPref, CREDITS_SKIP, "credits skip");
@@ -348,6 +368,16 @@ live_setting!(SubtitleTonePref, crate::player::SUBTITLE_TONE, "subtitle tone");
 live_setting!(AudioEnhancementsPref, crate::player::AUDIO_ENHANCEMENTS, "audio enhancements");
 live_setting!(TrailerAutoplayPref, crate::player::preview::TRAILER_AUTOPLAY, "hero trailer autoplay");
 live_setting!(HudEndTimePref, HUD_END_TIME, "estimated playback end time");
+impl LiveSetting for DetailAutoplayPref {
+    fn live() -> DetailAutoplay { DETAIL_AUTOPLAY.get() }
+    fn publish(v: DetailAutoplay) {
+        DETAIL_AUTOPLAY.set(v);
+        crate::player::preview::TRAILER_AUTOPLAY.set(v.allows_trailers());
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    fn publishes() -> u32 { DETAIL_AUTOPLAY.publishes() }
+    fn log_label() -> &'static str { "detail page autoplay" }
+}
 live_setting!(NextEpisodeModePref, NEXT_EPISODE_MODE, "next episode mode",
     fn after_saved(mode: NextEpisodeMode) {
         plx_telemetry::diag::event(plx_telemetry::diag::schema::DiagEvent::FeatureUsed {
@@ -402,6 +432,7 @@ pub const LIVE_ROWS: &[LiveRow] = &[
     LiveRow::of::<NextEpisodeModePref>(),
     LiveRow::of::<SkipIntervalPref>(),
     LiveRow::of::<InstantDpadSeekingPref>(),
+    LiveRow::of::<RemoteControlPref>(),
     LiveRow::of::<UriEnginePref>(),
     LiveRow::of::<DolbyVisionModePref>(),
     LiveRow::of::<IntroSkipPref>(),
@@ -411,6 +442,7 @@ pub const LIVE_ROWS: &[LiveRow] = &[
     LiveRow::of::<AudioEnhancementsPref>(),
     LiveRow::of::<TrailerAutoplayPref>(),
     LiveRow::of::<HudEndTimePref>(),
+    LiveRow::of::<DetailAutoplayPref>(),
 ];
 
 /// Capture the actual packed values of every live preference, in LIVE_ROWS order.
@@ -840,13 +872,14 @@ choices! {
     NextEpisode => NextEpisodeModePref,
     SkipInterval => SkipIntervalPref,
     InstantDpadSeeking => InstantDpadSeekingPref,
+    RemoteControl => RemoteControlPref,
     UriEngine => UriEnginePref,
     DolbyVision => DolbyVisionModePref,
     IntroSkip => IntroSkipPref,
     CreditsSkip => CreditsSkipPref,
     DeckPress => DeckPressPref,
     UnderPosters => UnderPostersPref,
-    TrailerAutoplay => TrailerAutoplayPref,
+    DetailAutoplay => DetailAutoplayPref,
     HudEndTime => HudEndTimePref,
     SubtitleSize => SubtitleSizePref,
     SubtitlePosition => SubtitlePositionPref,
@@ -968,6 +1001,9 @@ pub fn set_next_episode_mode(mode: NextEpisodeMode) -> bool { confirm::<NextEpis
 pub fn instant_dpad_seeking() -> InstantDpadSeeking { InstantDpadSeekingPref::live() }
 pub fn restore_instant_dpad_seeking(seeking: InstantDpadSeeking) { restore_live::<InstantDpadSeekingPref>(seeking) }
 
+pub fn remote_control() -> RemoteControl { RemoteControlPref::live() }
+pub fn restore_remote_control(mode: RemoteControl) { restore_live::<RemoteControlPref>(mode) }
+
 /// The seated profile's playback engine: `On` is the viewer's opt-in to the URI engine. The route
 /// owner snapshots it into `ResolveEnv` at the press, as the quality and the direct-play mode.
 pub fn uri_engine() -> UriEngine { UriEnginePref::live() }
@@ -990,6 +1026,11 @@ pub fn set_deck_press(mode: DeckPress) -> bool { confirm::<DeckPressPref>(mode) 
 pub fn hud_end_time() -> bool { HudEndTimePref::live() }
 /// Restore the end-time cell from the active profile without writing it back.
 pub fn restore_hud_end_time(v: bool) { restore_live::<HudEndTimePref>(v) }
+
+/// What autoplays on a Detail page for the seated profile (`Trailers`, `ThemeMusic`, `Off`).
+pub fn detail_autoplay() -> DetailAutoplay { DetailAutoplayPref::live() }
+#[cfg(any(test, feature = "test-support"))]
+pub fn restore_detail_autoplay(v: DetailAutoplay) { restore_live::<DetailAutoplayPref>(v) }
 
 /// What sits under the focused poster, for the seated profile. Safe from any thread; a reader takes
 /// no lock.

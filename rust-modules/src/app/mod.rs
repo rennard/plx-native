@@ -74,10 +74,16 @@ pub(crate) mod platform;
 mod runtime_owners;
 pub(crate) mod chrome;
 mod collections_probe;
+pub(crate) mod companion;
 pub(crate) mod content;
 mod music;
 pub(crate) mod deeplink;
 pub(crate) mod reread;
+pub(crate) mod theme_music;
+pub(crate) mod watch_party;
+pub(crate) mod watch_party_media;
+pub(crate) mod watch_party_player;
+pub(crate) mod watch_party_tracker;
 pub(crate) mod run;
 use self::boot::*;
 use self::events::*;
@@ -208,12 +214,15 @@ pub(crate) struct App {
     /// already finished by then). See `input::menu_play_tick`, driven every frame beside
     /// `pump_detail()` (`app/run.rs`).
     pub(crate) menu_play_await: Option<MenuPlayAwait>,
+    pub(super) companion_resolve_gen: Option<u32>,
     /// Socket replies owned by the frame loop until their command settles.
     #[cfg(feature = "devtriggers")]
     api_waiting: std::collections::VecDeque<api::InFlight>,
     /// A title another app asked to open (`deeplink`), until Home is up to hand it to
     /// `menu_play_await`.
     pub(crate) deeplink: deeplink::DeepLink,
+    /// Off-frame TLS `/identity` preflight runner and external launch queue for [`deeplink`].
+    pub(crate) deeplink_preflight: adapters::deeplink_preflight::DeeplinkPreflightDriver,
     pub(crate) prev: u32,
     /// A playback exit is owed a re-read of Home's hubs and every library's shelves. Armed by
     /// `exit_player`; spent by `playback_tick` once the stop's `stopped` POST has landed
@@ -298,6 +307,8 @@ pub(crate) struct App {
     /// the value it was given. There is no process-global copy: a missing one is a compile error, not
     /// a television that boots with no window. A host test builds an `App` with `platform::Platform::HOST_TEST`.
     platform: &'static platform::Platform,
+    /// Detail screen theme music state machine & lazy SDL2 PCM sink.
+    pub(crate) theme_music: theme_music::ThemeMusicController,
 }
 
 impl App {
@@ -481,6 +492,9 @@ unsafe fn run_and_shutdown(app: &mut App) -> Exit {
     let failed = finish_recording(&mut app.rec, bridge.landgate())
         || bridge.controlled_failure().is_some();
     app.glass.sources.borrow_mut().clear();
+    app.theme_music.shutdown();
+    app.runtime.bridge(&mut app.bridge).watch_party_leave_for_exit();
+    app.runtime.bridge(&mut app.bridge).companion_shutdown(clock::now());
     let release = run::shutdown(&mut app.player.session, &mut app.adapters.player, &*app.surface);
     // The crash-channel guard is the one `Drop` that persists something (it closes the capture
     // backend and removes its database), so it runs here explicitly: nothing drops the `App`.

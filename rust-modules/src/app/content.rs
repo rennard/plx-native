@@ -30,6 +30,7 @@ pub(crate) struct CommandResources<'a> {
     pub(crate) ptr: &'a mut super::input::Pointer,
     pub(crate) rec: &'a mut super::recorder::Recplay,
     pub(crate) boot_initial: &'a mut Option<super::bootstrap::Initial>,
+    pub(crate) theme_music: &'a mut super::theme_music::ThemeMusicController,
 }
 
 struct ScreenCommandApp<'a, 'owners> {
@@ -38,6 +39,7 @@ struct ScreenCommandApp<'a, 'owners> {
     player: &'a mut plx_media::player::machine::Player,
     adapters: &'a mut Adapters,
     menu_play_await: &'a mut Option<super::input::MenuPlayAwait>,
+    theme_music: &'a mut super::theme_music::ThemeMusicController,
 }
 
 impl ScreenCommandApp<'_, '_> {
@@ -97,7 +99,8 @@ pub(crate) fn execute_resource_command(
     use plx_machine::machine::AppCommandOutcome;
     use plx_screens::registry::ResourceAppFx;
     let mut app = ScreenCommandApp { pages, bridge, player: resources.player,
-        adapters: resources.adapters, menu_play_await: resources.menu_play_await };
+        adapters: resources.adapters, menu_play_await: resources.menu_play_await,
+        theme_music: resources.theme_music };
     match effect {
         ResourceAppFx::Library(request) => library_command(&mut app, source, request, ret, now),
         ResourceAppFx::Home(request) => home_command(&mut app, source, request, ret, now),
@@ -109,6 +112,14 @@ pub(crate) fn execute_resource_command(
                 surface.entry.id == entry && surface.phase == plx_ui::containers::modal::Phase::Closing);
             if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) && !closing_menu {
                 return AppCommandOutcome::Refused;
+            }
+            if matches!(
+                request.act,
+                plx_screens::registry::ItemMenuAction::Play(_)
+                    | plx_screens::registry::ItemMenuAction::PlayFromStart(_)
+                    | plx_screens::registry::ItemMenuAction::PlayTrailer { .. }
+            ) {
+                app.theme_music.stop_immediate();
             }
             let mut playback = CommandPlayback { inner: resources.playback, refused: false };
             // Dismiss preceded this effect; the live closing surface is still its addressed sender.
@@ -191,7 +202,9 @@ pub(super) fn halt_preview_now(
         // PreviewStart is declined below without Feed. An already marked preview still owns an
         // addressed attempt and must be retired through the common playback stop door.
         if plx_media::route::is_preview(ps) {
+            let prior = super::playback::snapshot_session_sids(ps);
             plx_media::player::stop_playback(ps, pa);
+            super::playback::retire_outgoing_ephemerals(prior, None);
         }
     }
 }
@@ -238,6 +251,8 @@ pub(super) fn request_play_intent(
     meta: &mut plx_data::stores::metadata::MetadataStore,
     play: &plx_screens::registry::PlayIntent,
 ) -> bool {
+    let prior_cur = plx_media::route::cur_sid(session);
+    let prior_req = plx_media::route::request_sid(session);
     match play {
         plx_screens::registry::PlayIntent::Item {
             sid, rk, part, vcodec, acodec, title, context, version, show_rk,
@@ -247,15 +262,34 @@ pub(super) fn request_play_intent(
                 show_rk,
             );
             if ok {
+                super::playback::retire_overwritten_request_ephemeral(
+                    prior_req,
+                    plx_media::route::item_sid(*sid),
+                    prior_cur,
+                );
                 note_extra_now_playing(meta, *sid, rk, context);
             }
             ok
         }
-        plx_screens::registry::PlayIntent::Movie { item, version } =>
-            plx_media::route::request_play_movie(session, meta, super::playback::start_caps(), item, &super::playback::movie_ctx(item), *version),
+        plx_screens::registry::PlayIntent::Movie { item, version } => {
+            let ok = plx_media::route::request_play_movie(session, meta, super::playback::start_caps(), item, &super::playback::movie_ctx(item), *version);
+            if ok {
+                super::playback::retire_overwritten_request_ephemeral(
+                    prior_req,
+                    plx_media::route::item_sid(item.sid),
+                    prior_cur,
+                );
+            }
+            ok
+        }
         plx_screens::registry::PlayIntent::Live { sid, dvr, channel, title } => {
             let ok = plx_media::route::request_live(session, meta, super::playback::start_caps(), *sid, dvr, channel, title);
             if ok {
+                super::playback::retire_overwritten_request_ephemeral(
+                    prior_req,
+                    plx_media::route::item_sid(*sid),
+                    prior_cur,
+                );
                 // The previous item's caption would otherwise label the channel for the whole tune.
                 meta.run(plx_data::stores::metadata::MetadataCmd::SetNowPlaying(None));
             }
@@ -318,7 +352,9 @@ pub(super) fn clear_engine_for_play(
         PlayClearance::Clear => true,
         PlayClearance::RetireOrphan => {
             log("play: stopping an off-route engine nothing owns before the new Load");
+            let prior = super::playback::snapshot_session_sids(ps);
             plx_media::player::stop_playback(ps, pa);
+            super::playback::retire_outgoing_ephemerals(prior, None);
             true
         }
     }
@@ -713,6 +749,7 @@ fn content_command(app: &mut ScreenCommandApp<'_, '_>, source: MachineId, reques
             // the store, from the engine's next pump.
             ContentReq::Music(cmd) => super::music::command(cmd),
             ContentReq::Play { play, resume_ns } => {
+                app.theme_music.stop_immediate();
                 // A music track never enters the video player: the audio driver plays it and the
                 // page stays where it is (`docs/music.md`, stage 2).
                 if let Some(track) = super::music::track_request(app.bridge.metadata_mut(), &play) {
@@ -753,6 +790,7 @@ fn content_command(app: &mut ScreenCommandApp<'_, '_>, source: MachineId, reques
                     Some(ret), &mut app.pages, &mut app.bridge);
             }
             ContentReq::PreviewStart { sid, rk, part, vcodec, acodec, title } => {
+                app.theme_music.stop_immediate();
                 #[cfg(not(feature = "play-feed"))]
                 {
                     let _ = (part, vcodec, acodec, title);

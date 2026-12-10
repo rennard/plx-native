@@ -210,6 +210,7 @@ mod engine {
                 transport: plx_os::tv::uri::installed(),
                 clock: Box::new(Clock(plx_media::player::adapter::MonotonicMs::start())),
                 app_id: plx_base::paths::app_id().to_owned(),
+                authorize_url: plx_media::curlio::native_credential_url_allowed,
                 startup_timeout_ms: 15_000,
                 release_allowance_ms: 10_000,
             }),
