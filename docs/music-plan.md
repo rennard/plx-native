@@ -357,6 +357,13 @@ the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album
 
 ### What is left of stage 2
 
+**Stage 3 starts with the end of stage 2 still to be tested (owner's decision, 2026-12-10).** Stage
+2 is not accepted as finished: its two pages have been seen only in the simulator, and the checks
+below are still owed. They do not hold stage 3 back. The pages are looked at and measured on the
+set (item 1) in the same sitting as stage 3's own television work, and the read of a real server
+(item 3, and `docs/pms-api.md` §11) happens before stage 3 is called done, because stage 3's route
+reads a track's media fields from the same unobserved answers.
+
 1. **The two device scenes are unmeasured.** `artist-idle` and `album-idle` carry the newest
    settled pages' floor and ceiling, and their comments say so. They need one run on the set.
 2. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
@@ -387,6 +394,9 @@ mock: flat tiles for art and tokens for names. Not covered by it: real artwork a
 failed or empty page, and anything the set alone shows (LG's text rasterization, frame rate).
 
 ## Stage 3: playback through the common player
+
+Started on the owner's word of 2026-12-10 with stage 2's hardware checks still owed ("What is left
+of stage 2"); they are closed alongside this stage, not before it.
 
 - **The request names its kind.** `PlayIntent` gains a track form, so nothing infers "this is music"
   from the page on screen.
@@ -455,6 +465,8 @@ playing session. Stage 6 last because it reuses the tiles, the track table and t
    the page layouts), which are drawn from the mock.
 3. A word that a stage's evidence is accepted before the next one starts, now that stages are not
    separate pull requests (rule 1), and the authorization for any merge into `main` or offer upstream.
+   For stage 2 that word was to go on to stage 3 with its end untested (2026-12-10), so stage 2's
+   acceptance is still owed.
 4. Before stage 5: a guest or test profile on the set to play against, so nothing writes play counts
    to a real viewing record while it is being tested.
 
