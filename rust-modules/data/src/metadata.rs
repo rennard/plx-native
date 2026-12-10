@@ -1899,6 +1899,30 @@ pub struct Detail {
 }
 
 impl Detail {
+    /// **This page's item as a music track**, when it is one: what its Play asks for (`PlayIntent::Tracks`, one
+    /// track), so a track reaches the track route and never the video route. A track whose row names no album opens
+    /// this page (`docs/music-plan.md`, stage 2). The Detail keeps the track's artist (`grandparentTitle`) and not
+    /// its album's title, so the player's line over the title names the artist alone.
+    pub fn track_row(&self) -> Option<crate::music::TrackRow> {
+        (self.kind == "track").then(|| crate::music::TrackRow {
+            rk: self.rk.clone(),
+            title: self.title.clone(),
+            index: u32::try_from(self.index).unwrap_or(0),
+            disc: u32::try_from(self.season).ok().filter(|&disc| disc > 0).unwrap_or(1),
+            dur_ms: self.dur_ms,
+            performer: String::new(),
+            album_rk: String::new(),
+            album: String::new(),
+            artist_rk: self.show_rk.clone(),
+            artist: self.show_title.clone(),
+            thumb: self.thumb.clone(),
+            plays: 0,
+            part: self.part.clone(),
+            container: self.container.clone(),
+            codec: self.acodec.clone(),
+        })
+    }
+
     pub fn show_started(&self) -> bool {
         self.on_deck.as_ref().is_some_and(|ep| ep.resume_ms > 0 || ep.watched)
             || self.seasons.iter().any(|s| s.viewed_leaf_count > 0)

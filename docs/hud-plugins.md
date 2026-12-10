@@ -300,6 +300,7 @@ Other subsystems the plan touches
   menu reports `Action::Hud(command)`, the overlay closes More and asks `PlayerReq::Command`, and
   `perform_hud_command` runs it, the performer a placed control uses, F16; `apply_more_action` never receives a
   folded row). The ONE required control is the More opener (`open_more`), in the root state (compact,
+  for every package read for video; the embedded `builtin:music` alone is read for music and asks none, below R1;
   Discs slot): More holds Stats for nerds, which is how bug reports leave TVs (F16), and it is the home
   of every folded command, so it cannot fold into itself. Section "Reachability" defines the state graph;
   classic passes it as it is.
@@ -635,7 +636,7 @@ Each maps to an action the app already performs; the performer is shared with th
 |---|---|---|---|---|
 | `toggle_play` | - | the `Key::Play|Pause|PlayPause` arm, extracted to one function, PlayPause path incl. `take_target` (F13) | always | keys, OK on picture |
 | `seek` | `by`: a nonzero integer of seconds, whose sign is the direction (then `dir` is forbidden), or `"setting"`, which requires `dir`: `back` or `forward` | `commit_jump`'s `SeekBurst` and `CommitSeek`, extracted with the signed step in ns as a parameter (today `signed_step(forward)` = `scrub_step_ns() x +-1`, `seek_jump.rs:16-18`; a literal `by` passes `by x 10^9`) and a keep-HUD flag (today `self.hud.hide(false)`, `:43`): a control press keeps the HUD up and extends its linger, the hidden-HUD tap still hides it (F14) | duration known (`seek_jump.rs:39-40`) | Left/Right, FF/REW, hold |
-| `previous`, `next` | - | `queue_transport::step` (F15) | `Controls::for_item` (`player_hud.rs:749-752`): the pair is absent for a non-episode or with neither neighbour; Previous is enabled by `previous` alone (the playing row has a predecessor in the play queue; there is no restart target any more), Next by `next` (F6) | none |
+| `previous`, `next` | - | `queue_transport::step` (F15) | `Controls::for_item` (`player_hud.rs:749-752`): the pair is absent for a film, and for an episode or a music track with neither neighbour (a track's queue is its album's tracks, `route::request_track`); Previous is enabled by `previous` alone (the playing row has a predecessor in the play queue; there is no restart target any more), Next by `next` (F6) | none |
 | `open_tracks` | `tab`: `subtitles`, `audio` | `OverlayKind::Tracks { tab: 1 | 0 }` (F15) | always (F6) | none |
 | `open_more` | `page`: `root` (default), `quality`, `speed` | `OverlayKind::More { page }`; `quality` is what was `More { quality: true }` (F18); `speed` is the address PR3 added by turning that bool into `page: Option<MorePage>` (F16) | always | none |
 | `toggle_section` | `section`: `chapters`, `info` | opens or closes the section (D6) | chapters: the playing item has chapters (`chapters_panel::has_chapters`) | none |
@@ -775,7 +776,9 @@ Up Next's two buttons are (`up_next::layout_at`; Watch is item 0 and cancels, th
 the initial focus and the countdown's target); pressing Watch there dismisses the offer. Watch Credits in the Up Next pair cancels the countdown and leaves Next Episode available. Automatic credits retains that pair and its geometry, using five presented
 seconds on the primary button instead of the legacy ten-second clock.
 
-- R1. `open_more` is placed, at or above `MIN_CONTROL_SIZE`, in the root state (compact, Discs) under EVERY valuation
+- R1 (for the video vocabulary, which is every package a viewer installs, picks or loads; the embedded `builtin:music` is
+  read for `Vocabulary::Music`, which has nothing to fold into More, so R1 asks nothing of it).
+  `open_more` is placed, at or above `MIN_CONTROL_SIZE`, in the root state (compact, Discs) under EVERY valuation
   of the content conditions the package names (`chapters.present`, actual `title.is_episode`) and independent
   navigation-pair availability (named by a placed `previous` or `next`); `transport.paused` counts as
   holding either way, because `toggle_play`'s keys flip it (F13). The compiler enumerates the valuations (two per

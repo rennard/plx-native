@@ -52,7 +52,8 @@ profile: **Standard** (the default) is this app's own player, which feeds the st
 **Experimental** is an opt-in that hands the file's URL to the TV's own media pipeline (the URI engine,
 `docs/uri-first-migration.md`). This app's own player screen and controls stay in both: only fetching
 and decoding move. The opt-in is the viewer's own qualification of a URI source for that profile only:
-nobody who has not turned it on is routed to URI, and the row is visible to everyone in every shipped
+no video goes to URI for a profile that has not turned it on (a music track always does, since the URI
+engine is the only one that plays one: `docs/music-plan.md`, stage 3), and the row is visible to everyone in every shipped
 language.
 
 With Experimental on, only a direct play of the original file can go to the TV's pipeline, and only

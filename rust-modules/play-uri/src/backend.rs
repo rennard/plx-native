@@ -33,8 +33,9 @@ pub trait MonotonicClock { fn now_ms(&self) -> u64; }
 /// for a picture. It is also what every attempt whose source has no picture runs on, whatever the
 /// executor was composed with (the audio binding, [`UriBackend::bound`]): a music track is loaded
 /// with no window, binds no plane and never presents.
-/// Routed in production only for a viewer who turned on Settings > Playback engine > Experimental:
-/// nothing else is offered to it. A `devtriggers` build can compose a dev qualifier and certified
+/// A picture binding (`Acb`, `Exported`) is routed in production only for a viewer who turned on
+/// Settings > Playback engine > Experimental: no other video is offered to it. A music track is offered
+/// for every viewer and always runs `Unbound`. A `devtriggers` build can compose a dev qualifier and certified
 /// capabilities for it (the app's `dev::uri_product`); its attempt then also writes the
 /// `uri-trace:` stream (`uri_trace`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,8 +50,9 @@ pub const TAG_UNBOUND: &str = "unbound";
 /// composed and of the display's window mode. The path is ready when it can show a source at all:
 /// the ACB plane (whose handle is made later, on demand, and checked by [`UriDriver::ready_to_start`]),
 /// or the exported window with a real canvas on a display in the mode that exports it (`VP_EXPORTED`).
-/// An unbound executor shows nothing. This is only the path: what may be offered through it is still
-/// decided by the capabilities the product certifies. The preview rectangle is never placeable.
+/// An unbound executor shows nothing. This is only the path: what video may be offered through it is
+/// still decided by the capabilities the product certifies (a music track, which needs no path, is
+/// qualified against what the driver can call). The preview rectangle is never placeable.
 pub fn display_evidence(binding: Binding, display_mode: i32) -> DisplayEvidence {
     match binding {
         Binding::Acb => DisplayEvidence::ready(TAG_ACB),

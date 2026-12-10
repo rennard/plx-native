@@ -12,8 +12,9 @@
 //! measurer is passed in. The draw ([`super::render`])
 //! walks the result and computes nothing.
 //!
-//! `builtin:classic` is the only package that ships in this release, and it always loads (it is embedded
-//! and a test parses and compiles it clean in every shipped language): [`load_classic`] cannot fail. A
+//! Two packages ship embedded, and both always load (a test parses and compiles each clean in every shipped
+//! language): `builtin:classic`, the default for every video ([`load_classic`]), and `builtin:music`, which the
+//! player draws for every music track ([`load_music`]); neither can fail, and neither can be installed or picked. A
 //! dev package that does not parse is refused ([`DevStep::Report`]) and the owner keeps drawing what it drew: the chosen package, or classic.
 
 use std::sync::Arc;

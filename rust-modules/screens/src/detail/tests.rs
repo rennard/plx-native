@@ -6397,3 +6397,36 @@ fn the_play_pill_reads_disabled_when_no_playback_driver_is_composed() {
     assert_eq!(inks[1], Some(plx_ui::theme::INK_DISABLED), "no driver: the disabled ink");
     assert!(inks[0].is_some() && inks[0] != inks[1], "a driver composed: the ordinary ink");
 }
+
+/// **A track's own page asks for a track** (`docs/music-plan.md`, stage 3: the request names its kind). A track
+/// whose row names no album opens this page, and its Play must reach the track route (`PlayIntent::Tracks`, one
+/// track), never the video route a `PlayIntent::Item` takes, which would offer it to the Feed.
+#[test]
+fn a_tracks_page_plays_it_as_a_track() {
+    let _guard = install(Detail {
+        sid: ServerId::UNSET,
+        rk: "t1".into(),
+        kind: "track".into(),
+        title: "Song".into(),
+        show_title: "Artist".into(),
+        show_rk: "a1".into(),
+        index: 3,
+        dur_ms: 200_000,
+        part: "/library/parts/9/1/song.flac".into(),
+        acodec: "flac".into(),
+        thumb: "/art/t1".into(),
+        ..Default::default()
+    });
+    let mut screen = bare(&_guard, ServerId::UNSET, "t1");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAY), Some(hero::ELEM_PLAY));
+    match play_item(&effects) {
+        Some((PlayIntent::Tracks { tracks, start, .. }, 0)) => {
+            assert_eq!(*start, 0);
+            let [track] = tracks.as_slice() else { panic!("one track: {tracks:?}") };
+            assert_eq!((track.rk.as_str(), track.part.as_str(), track.codec.as_str()), ("t1", "/library/parts/9/1/song.flac", "flac"));
+            assert_eq!((track.artist.as_str(), track.title.as_str(), track.index), ("Artist", "Song", 3));
+        }
+        other => panic!("a track's Play is a track request: {other:?}"),
+    }
+    clear();
+}

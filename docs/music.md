@@ -3,9 +3,10 @@
 Status on 2026-12-09: **the first slices are written and one of them is proven: a track plays on a
 television** ("Tried on a set"). Since then an artist and an album have pages of their own
 (`screens/src/music/`, the plan's stage 2), which is what a music card opens now; nobody has seen
-them on a set. Playback is still the first slices': the app's own audio driver and a sheet that
-never appeared on the set. `docs/music-plan.md` is the plan that replaces them; where the stage list
-below and that plan disagree, the plan is the one in force. The work is on this fork's `main` since
+them on a set. Since 2026-12-10 (the plan's stage 3) a track plays on the player page through the
+common route and the URI engine, drawn with `builtin:music`; the first slices' audio driver and Now
+Playing sheet are gone, and nothing plays a track from another page. `docs/music-plan.md` is the plan
+in force; where the stage list below and that plan disagree, the plan wins. The work is on this fork's `main` since
 2026-12-09 (before that on `music-playback`, cut from upstream `main` at `f308863`). Upstream
 PlxNative scopes music out (`README.md`, `docs/parity-gaps.md`); this fork adds it.
 
@@ -128,11 +129,10 @@ mode (`screens/src/player/music.rs`) with the embedded HUD package `builtin:musi
    remote arm and the `MusicNow` value it read are gone; the player's music mode replaced them.
    What the side engine had and the common player does not have yet: a track that ends is
    followed by the next (stage 4 of the plan), and the remote acting on a track from another page.
-5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
-   background while browsing.
+5. **Later.** Playlists, music in Search, playing in the background while browsing.
 
-Stages 1 and 2 answer whether a track plays at all. Stage 3 is what makes it reachable, and per
-upstream's own lesson the Music pill must not land before something below it can play.
+Stages 1 and 2 answered whether a track plays at all. Stage 3 made it reachable, and per upstream's
+own lesson the Music pill must not land before something below it can play.
 
 ## Verification
 
@@ -165,7 +165,7 @@ upstream's own lesson the Music pill must not land before something below it can
   cloud session lacks: `make sim-macos`, the music scenes rendered with `tools/screenshots.py
   --scenes tests/screenshots/music-scenes.json`, a live walk through the simulator's remote FIFO,
   and the replay recorder (`tests/focusfp.sh --rec`). The television is still a separate step.
-- Host tests can prove the driver's logic and a capture can prove a layout. Neither can prove the
+- Host tests can prove the route's and the player's logic and a capture can prove a layout. Neither can prove the
   points under "Not verified". Those need a television.
 
 ## Keeping the fork mergeable

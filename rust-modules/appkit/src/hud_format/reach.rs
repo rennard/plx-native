@@ -1,5 +1,5 @@
 //! **Reachability over the HUD's state graph** (`docs/hud-plugins.md`, "Reachability over the HUD's state
-//! graph"): R1, R3 and R4 as findings, R2 as DATA (the commands the app folds into More), over a parsed
+//! graph"): R1 (for the video vocabulary, [`Vocabulary`]), R3 and R4 as findings, R2 as DATA (the commands the app folds into More), over a parsed
 //! [`Package`]. [`check`] is the one entry point; it then runs [`super::validate`]'s invariants.
 //!
 //! **The graph.** A state is (the open sections, the slot). The content conditions the package names

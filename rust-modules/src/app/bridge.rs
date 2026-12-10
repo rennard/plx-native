@@ -1529,18 +1529,19 @@ impl Bridge<'_> {
         self.mounter.player_hud_ms = Some(ms);
     }
 
-    /// The compiled HUD every player instance from now on is constructed with — see
-    /// [`AppMounter::player_compiled`]. Set at boot, again by `run::refresh_hud` when a controlled run or a dev package compiles on the first player frame, and by every hand-over of `huds_tick` (the profile's chosen package).
     /// The music mode's compiled HUD ([`AppMounter::player_music`]), handed over once, by `run::adopt_hud`'s first
     /// compile. `true` once it has one.
     pub(crate) fn has_player_music(&self) -> bool {
         self.mounter.player_music.is_some()
     }
 
+    /// Hand the mounter the music mode's compiled HUD (see [`Self::has_player_music`]).
     pub(crate) fn seed_player_music(&mut self, compiled: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>) {
         self.mounter.player_music = Some(compiled);
     }
 
+    /// The compiled HUD every player instance from now on is constructed with — see
+    /// [`AppMounter::player_compiled`]. Set at boot, again by `run::refresh_hud` when a controlled run or a dev package compiles on the first player frame, and by every hand-over of `huds_tick` (the profile's chosen package).
     pub(crate) fn seed_player_compiled(&mut self, compiled: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>) {
         self.mounter.player_compiled = compiled;
         // the Player HUD page lists the finish-time switch only over a HUD that declares its lane

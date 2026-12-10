@@ -5,9 +5,9 @@ those are), revised 2026-12-02 after the first trial on a television and 2026-12
 moved to `main` and stage 2's pages were written. This replaces that document's stage list. Stage 0
 is closed except for one log; stage 1 is written and waits on its exit's one read of a real server;
 stage 2 is written and its exit is met in the simulator, with three things left that the work
-itself cannot close ("What is left of stage 2"); of stage
-3 only the request's track form exists, and playback is still the app's own audio driver; every
-stage after it is still to do.
+itself cannot close ("What is left of stage 2"); stage 3
+is written (the route, the audio binding, the music mode, the removals: "Where stage 3 stands") and
+its television exit is still owed; every stage after it is still to do.
 
 ## What was decided
 
@@ -148,8 +148,10 @@ A music row is no longer a movie to anything that asks. In the order a viewer wo
 - A press that asks to PLAY a music card (Home's hero, a Continue Watching card) no longer takes the
   movie's arm, which handed a track to the video player. It takes the show's (`activate_card`): the
   item's page is requested and what Play does is decided when that lands (`menu_play_tick`). What it
-  then does for an artist, an album or a track has not been traced or pressed on a set; stage 3
-  replaces this path when a play request names its kind.
+  then does for an artist, an album or a track has not been traced or pressed on a set. Since stage 2
+  a music card opens its own page instead (`activate_card` → `music_content_arg`), and since stage 3 a
+  track's Play names its kind (`PlayIntent::Tracks`), from the album's page and from a track's own
+  Detail page alike.
 
 Since stage 2 a music row is a square cover in the Library's grid, on a row of music on the
 Library's Recommended page and on Home's `home.music.recent` shelf (`tile_facts::cover`). It is
@@ -413,10 +415,10 @@ of stage 2"); they are closed alongside this stage, not before it.
 
 | Part | State |
 |---|---|
-| **The request names its kind.** | Written. `PlayIntent::Tracks` builds a `TrackQueue` from the album's rows (`TrackRow::queue_row`) and calls `plx_media::route::request_track`. The request carries the queue (`PlaybackRequest.track`), so a retry, Previous and Next carry the same rows, and `route::is_music` answers from the press on. |
+| **The request names its kind.** | Written. A track's own Detail page (a track whose row names no album) asks the same way, with one track (`Detail::track_row`), so no track reaches the video route. `PlayIntent::Tracks` builds a `TrackQueue` from the album's rows (`TrackRow::queue_row`) and calls `plx_media::route::request_track`. The request carries the queue (`PlaybackRequest.track`), so a retry, Previous and Next carry the same rows, and `route::is_music` answers from the press on. |
 | **The route.** | Written, without the transcode fallback. The music branch of `build_stream` (`route::music::plan`) asks the composition's qualifier for the track's own file (`qualify_track`); the product answers a FLAC, MP3 or AAC track as a URL carrier with no picture and refuses any other codec (`UriDecline::TrackCodec`), which the player shows as a failure. The server's music transcode (`docs/pms-api.md` §11) waits on the read of a real server. A track writes no viewing record yet (`writes_viewing_record`: no timeline, no scrobble; stage 5). |
-| **The engine work.** | Written. A source with no picture runs on no display path: `UriSource::without_picture`, and `UriBackend` binds nothing for it (`Unbound`), so no ACB or exported window is made and the offer asks no `ready_to_start`. **`fw-compat-reviewer` is still owed.** No Cargo input changed. |
-| **Music mode of the player page.** | Written. `screens/src/player/music.rs`: a track is drawn with the embedded HUD package `builtin:music` (`appkit/src/hud_format/fixtures/music/`), whatever HUD the viewer chose, over the album art as the ground (`plx_ui::art_ground`). The package places the artist and album (the request's context line) over the title, the shared playbar with time played and time left (`clocks: "ends"`), and Previous, play/pause and Next. It places no track or subtitle menu, no More and no section; it is read for the music vocabulary (`hud_format::reach::Vocabulary::Music`), which asks for no More disc because nothing folds into one, and every other package is still checked for video. The transport stays up for a track, and BACK leaves in one press. The id `builtin:music` is reserved like `builtin:classic`. Previous and Next step through the album (`Controls::now`). A track that ends leaves the player: following it with the next is stage 4's. |
+| **The engine work.** | Written. A source with no picture runs on no display path: `UriSource::without_picture`, and `UriBackend` binds nothing for it (`Unbound`), so no ACB or exported window is made and the offer asks no `ready_to_start`. `fw-compat-reviewer` (2026-12-10, from source: no FFI, linkage or build input changed; CI grades the ELF): no findings. No Cargo input changed. |
+| **Music mode of the player page.** | Written. `screens/src/player/music.rs`: a track is drawn with the embedded HUD package `builtin:music` (`appkit/src/hud_format/fixtures/music/`), whatever HUD the viewer chose, over the album art as the ground (`plx_ui::art_ground`). The package places the artist and album (the request's context line) over the title, the shared playbar with time played and time left (`clocks: "ends"`), and Previous, play/pause and Next. It places no track or subtitle menu, no More and no section; it is read for the music vocabulary (`hud_format::reach::Vocabulary::Music`), which asks for no More disc because nothing folds into one, and every other package is still checked for video. The transport stays up for a track, and BACK leaves in one press. The id `builtin:music` is reserved like `builtin:classic`. It is compiled at boot beside the viewer's HUD (`run::adopt_hud`); what that costs on the set is unmeasured and is read from the boot at the television check. Previous and Next step through the album (`Controls::now`). A track that ends leaves the player: following it with the next is stage 4's. |
 | **Remove everything under "What gets removed".** | Done, all five. |
 
 *Exit, on the television:* a FLAC, an MP3 and an AAC track each play, seek, pause and stop; BACK

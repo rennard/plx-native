@@ -4373,8 +4373,8 @@ fn project_sections(mc: &plx_plex::plex::MediaContainer) -> Vec<(i64, String, Se
 pub enum SecKind {
     Movie,
     Show,
-    /// A music library, this fork's (`docs/music.md`): its grid lists artists, an artist opens the
-    /// show-shaped page with its albums and tracks, and a track plays through the audio driver.
+    /// A music library, this fork's (`docs/music.md`): its grid lists artists, an artist opens its
+    /// own page (`screens/src/music/`), and a track plays on the player page (`route::request_track`).
     Artist,
 }
 

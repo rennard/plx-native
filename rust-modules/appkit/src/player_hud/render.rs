@@ -1,6 +1,6 @@
 //! **The renderer of a compiled HUD** (`docs/hud-plugins.md`, "Architecture"): it draws the compact
 //! state of a [`Compiled`] package through the shared widgets, computing nothing a frame could have
-//! been told. `builtin:classic` is the only package that ships, and it draws here exactly as the
+//! been told. `builtin:classic` (the default HUD) draws here exactly as the
 //! hand-written `classic::draw_hud` (since deleted) did: the census test in this module's tests holds the
 //! renderer to the hashes that draw froze on the host, and the simulator's frame dump is the proof of pixels.
 //! A package with no state for the frame draws nothing: [`draw`] returns `false`.

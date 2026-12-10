@@ -74,8 +74,8 @@ pub fn is_music_kind(kind: c_int) -> bool {
 }
 
 pub fn listable(type_str: &str) -> bool {
-    // The music kinds are this fork's (`docs/music.md`): an album or artist opens the show-shaped
-    // page with its tracks, and a track plays through the audio driver.
+    // The music kinds are this fork's (`docs/music.md`): an artist or album opens its own page
+    // (`screens/src/music/`), and a track plays on the player page through `route::request_track`.
     matches!(type_str, "movie" | "show" | "season" | "episode" | "artist" | "album" | "track")
 }
 
