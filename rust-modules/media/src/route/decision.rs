@@ -12101,10 +12101,11 @@ pub fn mark_live_channel_for_test(ps: &mut PlaybackSession, channel: plx_data::l
 }
 
 /// Make `ps` the request for track `rk` among `queue` (what [`request_track`] leaves before the resolve), its
-/// queue rows installed, for a case that reads [`is_music`], [`playing_track`] and the queue's neighbours.
+/// queue rows installed, for a case that reads [`is_music`], [`playing_track`] and the queue's neighbours. A `rk`
+/// that is not one of `queue`'s marks nothing, so the case's own reads fail.
 #[cfg(any(test, feature = "test-support"))]
 pub fn mark_track_for_test(ps: &mut PlaybackSession, queue: super::music::TrackQueue, sid: ServerId, rk: &str) {
-    let row = queue.row(sid, rk).cloned().expect("the track is one of the queue's");
+    let Some(row) = queue.row(sid, rk).cloned() else { return };
     ps.request = Some(PlaybackRequest {
         sid, rk: row.rk.clone(), part: row.part.clone(), vcodec: String::new(), acodec: row.acodec.clone(),
         title: row.title.clone(), ctx: super::music::kicker(&row), preview: false, live: None,
