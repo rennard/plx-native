@@ -39,9 +39,13 @@ use std::os::raw::c_int;
 /// It was briefly TWO functions, a timer-only `hud_shown` wrapped by this one. That is the same
 /// trap with a friendlier name on it — seven call sites, no compiler help, and "shown" is the
 /// obvious one to reach for. One predicate, no wrong choice.
+///
+/// **A music track's transport is always up** (`player/music.rs`): there is no picture for it to uncover, so it
+/// neither lingers out nor hides, and BACK leaves in one press (`PlayerScreen::key`'s music arm).
 #[inline]
 pub fn hud_visible(ps: &plx_media::route::PlaybackSession, now: u32, until: u32, is_paused: bool, dismissed: bool) -> bool {
-    ((now < until || is_paused) && !dismissed)
+    plx_media::route::is_music(ps)
+        || ((now < until || is_paused) && !dismissed)
         || (plx_media::player::loading(ps) && !super::seek_jump::seek_stays_hidden(ps, dismissed))
 }
 

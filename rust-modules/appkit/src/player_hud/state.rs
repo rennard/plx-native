@@ -42,7 +42,8 @@ pub enum Action { Previous, Next, Subtitles, Audio, More }
 /// episode of the queue and nothing else**: it is enabled exactly when the playing row has a
 /// predecessor (`queue_neighbors`), so on the first episode of a queue it is disabled. Restarting
 /// the current episode is `HudCommand::FromBeginning` (the Info tab's action, and a More-menu row
-/// in a package that folds it), never a second meaning of this button.
+/// in a package that folds it), never a second meaning of this button. A music track has the pair
+/// by the same rule: its queue is its album's tracks (`route::request_track`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Controls {
     pub previous: bool,
@@ -51,7 +52,7 @@ pub struct Controls {
 impl Controls {
     pub const NONE: Self = Self { previous: false, next: false };
     pub fn now(ps: &plx_media::route::PlaybackSession) -> Self {
-        if plx_media::route::cur_kind(ps) != "episode" { return Self::NONE; }
+        if !plx_media::route::is_music(ps) && plx_media::route::cur_kind(ps) != "episode" { return Self::NONE; }
         let (previous, next) = plx_media::route::queue_neighbors(ps);
         Self::for_item(true, previous, next)
     }

@@ -74,8 +74,36 @@ const FOLDABLE: [Fold; 7] = [
 /// The sections: a bit of [`State::open`], the name `toggle_section` and `panel.<name>` use.
 const SECTIONS: [(u8, &str); 2] = [(1, "chapters"), (2, "info")];
 
-/// Check a parsed package: R1, R3, R4, the folds (R2) and the invariants of [`super::validate`].
+/// **The commands a HUD is checked against**: what the playing content can ask of it, which decides what R1 asks.
+/// It is the loader's to say, never the file's: every package a viewer installs, picks or loads as a dev package
+/// is checked for [`Vocabulary::Video`]; only the music mode's embedded HUD (`builtin:music`,
+/// [`crate::player_hud::loaded::load_music`]) is read for [`Vocabulary::Music`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Vocabulary {
+    /// A film or an episode: the whole command table, so every command a package does not place must be
+    /// reachable as a row of More (R1, R2).
+    Video,
+    /// A music track (`docs/music-plan.md`, stage 3): play and pause, seek, Previous and Next. The track menus,
+    /// the sections, From the Beginning, Go to Detail and the More menu's quality, speed and stats rows do not
+    /// apply to a track, so nothing folds and no More is required.
+    Music,
+}
+
+impl Vocabulary {
+    /// Must a package place `open_more` in the root (R1)? Only where commands can fold into it.
+    fn needs_more(self) -> bool {
+        self == Self::Video
+    }
+}
+
+/// Check a parsed package for [`Vocabulary::Video`]: R1, R3, R4, the folds (R2) and the invariants of
+/// [`super::validate`].
 pub fn check(package: &Package) -> Checked {
+    check_for(package, Vocabulary::Video)
+}
+
+/// [`check`] for the content `vocabulary` names: R1 only where that content has commands that fold into More.
+pub fn check_for(package: &Package, vocabulary: Vocabulary) -> Checked {
     let layout = Layout::read(&package.layout);
     let mut findings = Vec::new();
     let mut folded = [false; FOLDABLE.len()];
@@ -91,7 +119,7 @@ pub fn check(package: &Package) -> Checked {
         }
     }
 
-    if let Some(v) = more_missing {
+    if let Some(v) = more_missing.filter(|_| vocabulary.needs_more()) {
         findings.push(layout.more_finding(v));
     }
     layout.opener_findings(&mut findings);

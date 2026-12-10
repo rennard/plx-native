@@ -104,59 +104,30 @@ on. The rest of the table is the borrowed show page and the side-engine sheet be
 
 ## Stages
 
-1. **Audio driver.** `rust-modules/play-uri/src/music.rs`: `AudioDriver`, over the same
-   `Lifecycle` and transport executor as the video driver. `start` (a track token and a URL),
-   `pause`, `resume`, `seek`, `stop`, and `poll`, which returns loaded, playing, paused, position,
-   buffering, ended, failed and released. Host tests against a scripted bus. Nothing composes it
-   yet, so no build plays music.
-2. **App wiring.** `rust-modules/src/app/music.rs` holds the one `AudioDriver` (made on the first
-   track, over `plx_os::tv::uri::installed()`) and pumps it once a frame from
-   `content::content_requests`. `ContentReq::Play` asks `music::track_request` first: a play
-   that names a track on a track, album or artist page goes to the driver and the page stays;
-   any other play stops the music. Play on the playing track stops it. Nothing draws it: the
-   event log's `music:` lines are the read-out.
+*Stages 1, 2 and 4 below were the first slices. All three were removed in the plan's stage 3
+(2026-12-10): a track now plays through the common player. `PlayIntent::Tracks` goes to
+`plx_media::route::request_track`, the route's music branch (`media/src/route/music.rs`) qualifies
+the track's own file for the URI engine (`OriginalQualifier::qualify_track`; the product carries FLAC,
+MP3 and AAC, `TRACK_CODECS` in `app/adapters/backends.rs`), and `UriBackend` plays a source with no
+picture on no display path (`UriSource::without_picture`). The player page draws a track in its music
+mode (`screens/src/player/music.rs`) with the embedded HUD package `builtin:music`.*
 
-   The reach it ships with, ahead of stage 3: `pms::listable` admits `artist | album | track`, so
-   the music hubs PMS already sends reach Home's shelves, and the Detail fetch gives an artist
-   and an album the show's shape (an artist's albums are its seasons, numbered by position; an
-   album is its own one season; tracks are the episodes). The page still words itself as a show.
-   Since 2026-12-09 no card opens that page for an artist or an album: they open their own pages,
-   and the album's page asks with `PlayIntent::Tracks`, which `music::track_request` takes without
-   reading a Detail. The show-shaped fetch is still there for a track's own page.
-
-   Known gaps: only the original file's URL is tried (no transcode fallback), and music does not
-   stop for a Live TV tune or a held trailer start. A music card has had no hold menu since the
-   card kinds (`docs/music-plan.md`, "What the card kinds changed"); before them a hold opened the
-   video menu, whose Play opened the page instead of playing.
+1. **Audio driver.** Removed. It was `play-uri/src/music.rs`'s `AudioDriver`, a second driver over
+   the same `Lifecycle` and transport executor as the video driver.
+2. **App wiring.** Removed. It was `src/app/music.rs`, which held the one `AudioDriver`, pumped it
+   from `content::content_requests` and took a track's play ahead of the player. The Detail fetch's
+   show shape for an artist and an album went with it: an artist and an album are their own kinds
+   in `data/src/metadata.rs` again.
 3. **Reach.** Written. `SecKind::Artist` is a library type again: a music library gets a pill
    after TV Shows (`TAB_KEY_MUSIC`, `HomeTab::Music`), its grid lists artists (`type=8`), and an
    artist opened the show-shaped page above until 2026-12-09, and its own page since. The per-type tables in `browse/view.rs` are indexed
    by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family and
    shows no sort value. Since the plan's stage 1 the library also lists its albums (`type=9`) and
    its tracks (`type=10`) from the type menu, and each count has its own noun ("31 artists").
-4. **Now Playing.** Written, except scrobbling.
-   - The queue (`app/music.rs`): Play on a track queues every track its album or artist page has
-     loaded and starts at the pressed one; a track that ends is followed by the next; a failed
-     one ends the queue.
-   - The remote: while a track is held and no video player is mounted, PAUSE, PLAY, PLAY/PAUSE
-     and STOP act on it, and REWIND / FAST-FORWARD move to the previous / next track.
-   - The sheet (`screens/src/now_playing.rs`, `AppArg::NowPlaying`): presented when a track is
-     asked for, over the page that asked. The track's title and length, then Pause or Resume,
-     Next track, Previous track and Stop. It is a host of the shared `plx_ui::menu::Menu`,
-     modelled on `alt_sources.rs`. The engine publishes what it holds to the Metadata store
-     (`MetadataCmd::SetMusic`, `MusicNow`) whenever that changes, the sheet reads it there, and
-     its rows come back as `ContentReq::Music`. Pressing the playing track again brings the
-     sheet back.
-   - It shows no elapsed time. A store change relayouts the Detail page under the sheet, so a
-     position published every second would relayout the album page every second.
-   - **Fork debt: the shape inventory.** `AppArg::NowPlaying` is not in `ARG_SHAPE` and the sheet
-     has no entry in `SCREEN_SHAPES`. Adding either moves `SCREEN_SHAPES_PIN`, and the replay
-     fixtures under `tests/fixtures/replay/` would have to be re-recorded in the simulator. No
-     recording holds this surface (canon tag 18 and `ScreenId` 35 are allocated forward), so the
-     existing fixtures stay valid. The sheet is left undeclared on purpose now: it is removed when
-     music moves into the player page (`docs/music-plan.md`, stage 3), and the pin already moved
-     once on 2026-12-09 for the artist and album pages.
-   - **Not written:** reporting progress to PMS, so plays are not scrobbled.
+4. **Now Playing.** Removed. The sheet (`screens/src/now_playing.rs`, `AppArg::NowPlaying`), its
+   remote arm and the `MusicNow` value it read are gone; the player's music mode replaced them.
+   What the side engine had and the common player does not have yet: a track that ends is
+   followed by the next (stage 4 of the plan), and the remote acting on a track from another page.
 5. **Later.** Playlists, music in Search, dedicated artist and album pages, playing in the
    background while browsing.
 

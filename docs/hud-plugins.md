@@ -453,7 +453,11 @@ Every member's original bytes are preserved, including JSON key order.
 The manifest owns `package_format`, `id`, `version`, `name`, `author`, `license` and
 `hud: {format, entry}`. Optional fields are `resources`, `notices`, `app` and `$schema`.
 `package_format` and `hud.format` independently start at `"1.0"`. `id` is reverse-DNS, with
-`builtin:classic` reserved for the embedded package. External installation refuses that reserved id.
+`builtin:classic` and `builtin:music` reserved for the two embedded packages. External installation refuses
+both reserved ids. `builtin:music` is the player's music mode (`screens/src/player/music.rs`), never a
+viewer's pick: it is read for the music vocabulary (`hud_format::reach::Vocabulary::Music`), which asks
+for no `open_more` because a track has nothing to fold into More, and as a viewer's package it would be
+refused for that (`HUD-E0801`).
 `version` is the plugin's semver. `resources` maps logical ids to package-root-relative file paths.
 `notices` lists UTF-8 legal text members. Each member has exactly one inventory owner, every inventory
 path exists, every resource is used by the HUD, and additional archive members are rejected.

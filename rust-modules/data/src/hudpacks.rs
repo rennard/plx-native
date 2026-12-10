@@ -93,12 +93,23 @@ use serde_json::Map;
 /// (`app/adapters/huds.rs::tests`).
 pub const BUILTIN_CLASSIC: &str = "builtin:classic";
 
+/// The id of the music mode's HUD (`docs/music-plan.md`, stage 3): compiled in like Classic, drawn for
+/// every music track whatever HUD the viewer chose, and claimed by no file. It is never listed or
+/// selected: the player takes it for a track, and only then. The same literal as
+/// `appkit::hud_format::schema::BUILTIN_MUSIC_ID`, pinned with Classic's in `app/adapters/huds.rs::tests`.
+pub const BUILTIN_MUSIC: &str = "builtin:music";
+
+/// Is `id` one of the compiled-in packages' ids, which a file may never claim?
+pub fn is_builtin_id(id: &str) -> bool {
+    id == BUILTIN_CLASSIC || id == BUILTIN_MUSIC
+}
+
 /// The manifest/index identifier bound, shared with the appkit descriptor walker.
 pub const MAX_PACKAGE_ID_BYTES: usize = 256;
 
-/// A reverse-DNS package identity, including the reserved embedded Classic identity.
+/// A reverse-DNS package identity, including the reserved embedded identities ([`is_builtin_id`]).
 pub fn valid_package_id(text: &str) -> bool {
-    if text == BUILTIN_CLASSIC {
+    if is_builtin_id(text) {
         return true;
     }
     text.len() <= MAX_PACKAGE_ID_BYTES
@@ -1587,7 +1598,7 @@ let (mut removing,): (Removing,) = (removing,);
             Verdict::Loadable(meta) => (meta, None),
             Verdict::Unloadable(meta, why) => (meta, Some(*why)),
         };
-        if meta.id == BUILTIN_CLASSIC {
+        if is_builtin_id(&meta.id) {
             return Err(Refusal::BuiltinId);
         }
         if let Some(why) = unloadable {
@@ -1769,7 +1780,7 @@ fn parse_index(bytes: &[u8]) -> Dir {
     if file.v != INDEX_FORMAT { return readonly(); }
     let mut index = Index::new();
     for (id, record) in file.packs {
-        if id == BUILTIN_CLASSIC || !valid_package_id(&id) || record.package_format != "1.0" || record.hud_format != "1.0" {
+        if is_builtin_id(&id) || !valid_package_id(&id) || record.package_format != "1.0" || record.hud_format != "1.0" {
             return readonly();
         }
         let Some(sha) = Sha::parse(&record.sha) else { return readonly() };

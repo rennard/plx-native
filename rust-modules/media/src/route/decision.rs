@@ -11901,6 +11901,7 @@ pub fn request_track(
     rk: &str,
 ) -> bool {
     let Some(row) = queue.row(sid, rk).cloned() else { return false };
+    let ctx = super::music::kicker(&row);
     request_play_inner(
         ps,
         meta,
@@ -11912,7 +11913,7 @@ pub fn request_track(
             vcodec: String::new(),
             acodec: row.acodec,
             title: row.title,
-            ctx: String::new(),
+            ctx,
             preview: false,
             live: None,
             version: None,
@@ -12099,9 +12100,37 @@ pub fn mark_live_channel_for_test(ps: &mut PlaybackSession, channel: plx_data::l
     set_live_info(ps, Some(LiveInfo { channel }));
 }
 
+/// Make `ps` the request for track `rk` among `queue` (what [`request_track`] leaves before the resolve), its
+/// queue rows installed, for a case that reads [`is_music`], [`playing_track`] and the queue's neighbours.
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_track_for_test(ps: &mut PlaybackSession, queue: super::music::TrackQueue, sid: ServerId, rk: &str) {
+    let row = queue.row(sid, rk).cloned().expect("the track is one of the queue's");
+    ps.request = Some(PlaybackRequest {
+        sid, rk: row.rk.clone(), part: row.part.clone(), vcodec: String::new(), acodec: row.acodec.clone(),
+        title: row.title.clone(), ctx: super::music::kicker(&row), preview: false, live: None,
+        version: None, show_rk: String::new(), adopted_play_queue: None, track: Some(queue.clone()),
+    });
+    seed_queue_for_test(ps, rk, queue.rows().to_vec(), None);
+    ps.cur_sid = sid;
+}
+
 /// This playback watches a Live TV channel: there is no timeline to seek in and nothing to resume.
 pub fn is_live(ps: &PlaybackSession) -> bool {
     ps.cur_live.is_some() || ps.request.as_ref().is_some_and(|r| r.live.is_some())
+}
+
+/// **Is the session a music track's?** From the request, so it answers from the press on, while the track still
+/// resolves, as [`is_live`] does: the player page draws its music mode (`builtin:music`, the album art as its
+/// ground) for it.
+pub fn is_music(ps: &PlaybackSession) -> bool {
+    ps.request.as_ref().is_some_and(|r| r.track.is_some())
+}
+
+/// **The queue row of the track the session plays or is resolving**: its album art, artist and album, which the
+/// player's music mode draws. `None` for anything but a track.
+pub fn playing_track(ps: &PlaybackSession) -> Option<&plx_plex::plex::QueueRow> {
+    let request = ps.request.as_ref()?;
+    request.track.as_ref()?.row(request.sid, &request.rk)
 }
 
 /// The requested channel and its server, including while its tune is still resolving.

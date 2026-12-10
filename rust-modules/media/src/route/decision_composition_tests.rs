@@ -319,6 +319,12 @@ fn a_track_plays_through_the_uri_driver_with_no_display_and_writes_nothing() {
     let sid = plx_plex::plex::register_for_test("music", "127.0.0.1", port, "token", "music-client");
     let mut meta = plx_data::stores::metadata::MetadataStore::default();
     assert!(request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "22"));
+    // The player's music mode reads the request from the press on, before the track resolves.
+    assert!(crate::route::is_music(&ps));
+    assert_eq!(crate::route::playing_track(&ps).map(|row| row.rk.as_str()), Some("22"));
+    // SAFETY: the HUD buffer is a NUL-terminated fixed array the session owns.
+    let kicker = unsafe { std::ffi::CStr::from_ptr(crate::route::ctxline_cptr(&ps)) };
+    assert_eq!(kicker.to_str(), Ok("Artist \u{00b7} Album"), "the line over the title is the artist and album");
     assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
     let start = pump_play(&mut ps, &mut meta).expect("the track resolves");
     let offer = start.uri_offer.expect("a track resolves to a URI offer");

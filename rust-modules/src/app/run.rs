@@ -542,12 +542,18 @@ pub(super) fn boot_hud(bridge: &mut super::bridge::Bridge, controlled: bool) -> 
 
 /// **The one place the app takes a compile into use**: keeps it as the app's current HUD and hands it to the
 /// mounter (`Bridge::seed_player_compiled`), so the next player page is constructed with it. Boot and
-/// [`refresh_hud`] (a controlled run's first player frame, the dev package) both come through here.
+/// [`refresh_hud`] (a controlled run's first player frame, the dev package) both come through here. The first one
+/// also compiles the music mode's HUD (`builtin:music`), in the same language and on the same measurer, once: the
+/// process's language is fixed, and no profile picks it.
 pub(super) fn adopt_hud(
     bridge: &mut super::bridge::Bridge,
     slot: &mut Option<plx_appkit::player_hud::loaded::LoadedHud>,
     hud: plx_appkit::player_hud::loaded::LoadedHud,
 ) {
+    if !bridge.has_player_music() {
+        let music = plx_appkit::player_hud::loaded::load_music(plx_plex::plex::identity::version(), plx_os::i18n::current(), bridge.measure());
+        bridge.seed_player_music(music.compiled);
+    }
     bridge.seed_player_compiled(std::sync::Arc::clone(&hud.compiled));
     *slot = Some(hud);
 }

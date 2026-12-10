@@ -2925,6 +2925,11 @@ pub struct AppMounter {
     /// mounter nothing seeded (a controlled run, which compiles nothing outside a frame and never reaches the
     /// player) hands the page `Compiled::default()`, which has no state for any frame.
     pub player_compiled: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>,
+    /// **The music mode's compiled HUD** (`builtin:music`, `player_hud::loaded::load_music`), which every player
+    /// instance draws a music track with, whatever [`Self::player_compiled`] is (`player/music.rs`). Compiled once
+    /// per process beside the viewer's first; `None` until then (a controlled run before its first player frame),
+    /// and a page mounted with none draws a track with the viewer's HUD.
+    pub player_music: Option<std::sync::Arc<plx_appkit::hud_format::compile::Compiled>>,
 }
 
 /// **The one `mount` match** (spec §2.1) — the whole of what "add a screen" costs, in the module
@@ -3089,6 +3094,9 @@ where
             // for the playback.
             AppArg::Player => {
                 let mut page = crate::player::PlayerScreen::new(entry, std::sync::Arc::clone(&self.player_compiled));
+                if let Some(music) = &self.player_music {
+                    page = page.with_music_hud(std::sync::Arc::clone(music));
+                }
                 // **Where BACK, Stop and EOS land** (§5.1). Captured at the MOUNT, from the page
                 // that was on top when the push was asked for — never read live, because an
                 // overlay opening on this page's own stack changes the input owner and must not

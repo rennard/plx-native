@@ -1596,6 +1596,36 @@ mod tests {
         assert_eq!(driver.take_selections(), [BUILTIN_CLASSIC]);
     }
 
+    /// A dropped file claiming `builtin:music` is refused as Classic's id is, nothing is written, and no row is listed
+    /// for it: the player takes that HUD for a track and the viewer never picks it. The imposter is Classic's own
+    /// package under the reserved id, so it is valid as a viewer's HUD and only the id refuses it (the music mode's
+    /// own bytes are refused before their id is read: they place no More, which a viewer's HUD must).
+    #[test]
+    fn a_dropped_file_claiming_builtin_music_is_refused_and_is_never_listed() {
+        assert_eq!(plx_data::hudpacks::BUILTIN_MUSIC, plx_appkit::hud_format::schema::BUILTIN_MUSIC_ID,
+            "the two layers spell the music HUD alike");
+        let dir = Dir::new("builtin-music-id");
+        let mut driver = driver(&dir);
+        let cx = english();
+        let manifest = String::from_utf8(plx_appkit::hud_format::fixtures::files("classic").into_iter()
+            .find(|file| file.path == "manifest.json").expect("classic has a manifest").bytes.to_vec()).unwrap()
+            .replace("\"builtin:classic\"", "\"builtin:music\"");
+        assert!(manifest.contains("\"builtin:music\""), "the fixture's manifest names its id");
+        std::fs::write(dir.0.join("drop/imposter.plxhud"), plx_appkit::hud_format::fixtures::with_manifest("classic", &manifest)).unwrap();
+        assert!(matches!(plx_appkit::hud_format::admit::admit(plx_appkit::hud_format::MUSIC_PACKAGE, APP),
+            plx_appkit::hud_format::admit::Admission::Invalid), "the music HUD's own bytes are no viewer's package");
+        driver.refresh(String::new());
+        settle(&mut driver, &cx);
+        let drops = driver.store().drops();
+        assert_eq!(drops.len(), 1);
+        assert_eq!(drops[0].status, Err(Refusal::BuiltinId));
+        driver.install_drop(drops[0].sha.unwrap(), 1);
+        settle(&mut driver, &cx);
+        assert!(!dir.0.join("packs").exists() && !dir.0.join("installed.json").exists(), "nothing was written");
+        let ids: Vec<_> = driver.store().entries().into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, [BUILTIN_CLASSIC], "the music HUD is not a row");
+    }
+
     /// The reference with its info panel's text column no wider than English's kicker needs (a fixed-width column holds
     /// the text, so the cost of the package is the reference's own): it fits and prices in English, and a language whose
     /// kicker is longer does not fit it. The narrow language is the first shipped one the fit refuses.

@@ -1,0 +1,31 @@
+{
+  "layout": {
+    "anchor": "bottom", "inset": 13, "x_inset": 0, "band": "controls", "sections": "modal",
+    "scrim": { "cover": "fixed", "height": 470 },
+    "block": [
+      { "id": "top", "gap": "MD", "cells": [
+        { "align": "start", "valign": "bottom", "vstack": { "gap": 0, "w": "fill", "cells": [
+          { "text": { "bind": "title.kicker", "size": "CAPTION", "leading": 34, "max_lines": 1, "w": "fill",
+                      "ink": "TEXT_SECONDARY", "bold": false } },
+          { "text": { "bind": "title.main", "size": "HUD_TITLE", "leading": 54, "ink": "TEXT_PRIMARY", "bold": true,
+                      "max_lines": 1, "w": "fill" } }
+        ] } }
+      ] },
+      { "id": "bar", "chrome": "steady", "gap_before": 26, "cells": [
+        { "align": "start", "playbar": { "w": "fill", "fill": "TEXT_PRIMARY", "track": "RAIL_TRACK", "thickness": 8,
+                                         "clock_size": "CAPTION", "clocks": "ends", "mark": "busy_only" } }
+      ] },
+      { "id": "row", "gap_before": "MD", "cells": [
+        { "align": "center", "segment": { "id": "row", "gap": 32, "items": [
+          { "id": "prev", "command": "previous", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" },
+          { "id": "play", "command": "toggle_play", "widget": "disc", "size": 80, "rest": "film", "focus": "accent",
+            "face": { "playing": "builtin:pause", "paused": "builtin:play" } },
+          { "id": "next", "command": "next", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" }
+        ] } }
+      ] }
+    ],
+    "up_next": { "replaces": [ "row" ], "band": "row", "align": "center", "still": false, "caption": false,
+                 "watch_credits": { "rest": "film", "focus": "accent" }, "play_next": { "rest": "film", "focus": "accent" },
+                 "countdown": "fill_sweep" }
+  }
+}

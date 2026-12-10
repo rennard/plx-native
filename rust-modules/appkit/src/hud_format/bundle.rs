@@ -70,9 +70,16 @@ pub struct VerifiedPackage {
     sha256: [u8; 32],
     manifest: Manifest,
     hud: Package,
+    /// the content it was checked for ([`read_for`]), which the lint asks again ([`super::lint::fit_package`])
+    vocabulary: super::reach::Vocabulary,
 }
 
 impl VerifiedPackage {
+    /// The content this package was verified for: video for every package but the music mode's own.
+    pub fn vocabulary(&self) -> super::reach::Vocabulary {
+        self.vocabulary
+    }
+
     pub fn sha256(&self) -> [u8; 32] {
         self.sha256
     }
@@ -132,6 +139,12 @@ fn in_file(mut finding: Finding, file: &str) -> Finding {
 /// Decode one complete, bounded archive. The digest is computed here, before parsing, and compared
 /// with the confirmed/published digest when supplied. Oversized input never receives a digest.
 pub fn read(bytes: &[u8], expected: Option<[u8; 32]>) -> Decoded {
+    read_for(bytes, expected, super::reach::Vocabulary::Video)
+}
+
+/// [`read`] for the content `vocabulary` names ([`super::reach::check_for`]): the music mode's embedded HUD is
+/// read for [`super::reach::Vocabulary::Music`], every other package for video.
+pub fn read_for(bytes: &[u8], expected: Option<[u8; 32]>, vocabulary: super::reach::Vocabulary) -> Decoded {
     if bytes.len() > MAX_ARTIFACT_BYTES {
         return Decoded::failed(
             None,
@@ -298,7 +311,7 @@ pub fn read(bytes: &[u8], expected: Option<[u8; 32]>) -> Decoded {
         return Decoded::failed(Some(sha256), Some(manifest), findings);
     }
     findings.extend(
-        super::check(&hud)
+        super::reach::check_for(&hud, vocabulary)
             .findings
             .into_iter()
             .map(|finding| in_file(finding, &manifest.entry)),
@@ -311,6 +324,7 @@ pub fn read(bytes: &[u8], expected: Option<[u8; 32]>) -> Decoded {
                 sha256,
                 manifest: manifest.clone(),
                 hud,
+                vocabulary,
             }),
             None,
         )
@@ -352,8 +366,13 @@ pub(super) fn resource_uses(package: &Package) -> BTreeSet<&str> {
 /// The canonical archive and the verdict on those exact bytes. A malformed source never publishes
 /// a partial output artifact, and caller-side filesystem writes happen only after this succeeds.
 pub fn pack(files: &[archive::File]) -> Result<(Vec<u8>, Decoded), Decoded> {
+    pack_for(files, super::reach::Vocabulary::Video)
+}
+
+/// [`pack`], with the verdict taken for the content `vocabulary` names ([`read_for`]).
+pub fn pack_for(files: &[archive::File], vocabulary: super::reach::Vocabulary) -> Result<(Vec<u8>, Decoded), Decoded> {
     let bytes = archive::pack(files).map_err(|error| Decoded::failed(None, None, vec![archive_finding(error)]))?;
-    let decoded = read(&bytes, None);
+    let decoded = read_for(&bytes, None, vocabulary);
     if decoded.package.is_some() {
         Ok((bytes, decoded))
     } else {
@@ -478,7 +497,7 @@ mod tests {
     #[test]
     fn source_fixtures_use_the_canonical_writer() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/hud_format/fixtures");
-        for name in ["classic", "minimal", "reference", "hero-center", "tabs", "palette", "rising-tabs"] {
+        for name in ["classic", "music", "minimal", "reference", "hero-center", "tabs", "palette", "rising-tabs"] {
             let source = root.join(name);
             let manifest_bytes = std::fs::read(source.join("manifest.json")).unwrap();
             let manifest = manifest::read(&manifest_bytes, &Budget::new(JSON_DECODE_BYTES)).unwrap();
@@ -486,7 +505,9 @@ mod tests {
                 .files()
                 .map(|path| archive::File::new(path, std::fs::read(source.join(path)).unwrap()))
                 .collect();
-            let (bytes, _) = pack(&files).unwrap_or_else(|failure| panic!("{name}: {:?}", failure.findings));
+            // The music mode's HUD is read for its own vocabulary, as `load_music` reads it.
+            let vocabulary = if name == "music" { super::super::reach::Vocabulary::Music } else { super::super::reach::Vocabulary::Video };
+            let (bytes, _) = pack_for(&files, vocabulary).unwrap_or_else(|failure| panic!("{name}: {:?}", failure.findings));
             let path = root.join(format!("{name}.plxhud"));
             if std::env::var_os("PLX_HUD_BUNDLE_WRITE").is_some_and(|value| value == "1") {
                 std::fs::write(&path, &bytes).unwrap();

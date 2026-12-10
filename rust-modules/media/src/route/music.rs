@@ -43,6 +43,16 @@ impl TrackQueue {
     }
 }
 
+/// **The line above a track's title in the player**, its artist and album (`Artist · Album`): the request's
+/// context, which the HUD draws as `title.kicker` (`route::ctxline_cptr`). Either alone where the other is empty.
+pub(super) fn kicker(row: &QueueRow) -> String {
+    [row.show_title.as_str(), row.parent_title.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" \u{00b7} ")
+}
+
 /// Two queues are the same when they hold the same tracks in the same order.
 impl PartialEq for TrackQueue {
     fn eq(&self, other: &Self) -> bool {
@@ -114,6 +124,18 @@ mod tests {
         KnownSource, OriginalQualifier, OriginalRequest, ProductEvidence, ResolvePort, SOURCE_VERDICT_TTL,
     };
     use plx_playback_contract::uri::DisplayEvidence;
+
+    /// The line over a track's title is its artist and album, either alone when the other is unknown.
+    #[test]
+    fn the_kicker_is_the_artist_and_the_album() {
+        let sid = ServerId::from_raw(1);
+        let with = |artist: &str, album: &str| super::kicker(&QueueRow {
+            show_title: artist.into(), parent_title: album.into(), ..row(sid, "1", "track") });
+        assert_eq!(with("Artist", "Album"), "Artist \u{00b7} Album");
+        assert_eq!(with("Artist", ""), "Artist");
+        assert_eq!(with("", "Album"), "Album");
+        assert_eq!(with("", ""), "");
+    }
 
     fn row(sid: ServerId, rk: &str, kind: &str) -> QueueRow {
         QueueRow { sid, rk: rk.into(), kind: kind.into(), title: format!("Track {rk}"),

@@ -23,8 +23,11 @@
 mod ass_subtitles;
 mod seek_jump;
 mod live;
+mod music;
 #[cfg(test)]
 mod live_tests;
+#[cfg(test)]
+mod music_tests;
 pub mod zap;
 pub mod input;
 pub mod overlay;
@@ -216,6 +219,10 @@ pub struct PlayerScreen {
     /// the process's language is fixed, so a language change waits for the next launch). A page always has one (it is a constructor argument): the mount
     /// never compiles, and there is no state in which the page draws or places from anything else.
     pub compiled: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>,
+    /// The viewer's HUD (their pick, or `builtin:classic`), which [`Self::compiled`] is for everything but a track.
+    viewer_hud: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>,
+    /// The music mode's HUD (`builtin:music`), which [`Self::compiled`] is for a track (`player/music.rs`).
+    music_hud: std::sync::Arc<plx_appkit::hud_format::compile::Compiled>,
     /// **The live player's decision state** (Live TV PR4): the zap, the art ground and the banner, three
     /// named phases stepped by keys and the frame ([`zap::Live`]). Idle on every VOD playback, which draws and
     /// answers nothing from it.
@@ -251,6 +258,8 @@ impl PlayerScreen {
             failure_seen: None,
             clock_warm: Default::default(),
             model: HudModel::default(),
+            viewer_hud: std::sync::Arc::clone(&compiled),
+            music_hud: std::sync::Arc::clone(&compiled),
             compiled,
             live: zap::Live::default(),
         }
@@ -753,6 +762,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Machine<H> for PlayerScreen 
     /// was a field of the loop's pointer machine whose producer had become unreachable.
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         self.set_presentation(H::screen_inputs(cx).player_presentation.clone());
+        self.sync_hud(H::session(cx));
         if self.repair_alert.visible() {
             match ev {
                 ScreenEvent::FocusMoved { to, .. } => {
@@ -906,7 +916,8 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Machine<H> for PlayerScreen 
                 Handled::Yes
             }
             ScreenEvent::App(AppMsg::PlayerCompiled(compiled)) => {
-                self.compiled = std::sync::Arc::clone(compiled);
+                self.viewer_hud = std::sync::Arc::clone(compiled);
+                self.sync_hud(H::session(cx));
                 Handled::Yes
             }
             ScreenEvent::App(AppMsg::PlayerHudPolicy(policy)) => {
@@ -1675,6 +1686,12 @@ impl PlayerScreen {
                 Handled::Yes
             }
             Key::Back if edge == Edge::Down && self.hud.back_leaves_at_press => {
+                Self::ask(fx, PlayerReq::Exit);
+                Handled::Yes
+            }
+            // **A music track's BACK leaves at once** (`player/music.rs`): its transport is always up, so a
+            // hide-first BACK would hide nothing and never leave.
+            Key::Back if edge == Edge::Down && plx_media::route::is_music(ps) => {
                 Self::ask(fx, PlayerReq::Exit);
                 Handled::Yes
             }
@@ -3164,6 +3181,11 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Screen<H> for PlayerScreen {
         let live = plx_media::route::is_live(ps);
         if live {
             self.draw_live_art(ps, H::lineup(f.cx), now, f);
+        }
+        // A music track's album art is its ground, under everything (`music.rs`).
+        self.sync_hud(ps);
+        if plx_media::route::is_music(ps) {
+            self.draw_music_art(ps, f);
         }
         // The band the layout occupies, a value from its geometry this frame, not a constant.
         let band = self.caption_band();

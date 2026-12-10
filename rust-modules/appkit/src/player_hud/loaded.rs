@@ -44,7 +44,13 @@ pub struct LoadedHud {
 
 /// Parse and compile `bytes` for the language `cx` names (its labels, [`AppLabels::in_language`]) and `measure`.
 pub fn load(bytes: &[u8], app_version: &str, cx: &LocaleContext, measure: &dyn Measure) -> Result<LoadedHud, LoadError> {
-    let decoded = bundle::read(bytes, None);
+    load_for(bytes, crate::hud_format::reach::Vocabulary::Video, app_version, cx, measure)
+}
+
+/// [`load`], with the package checked for the content `vocabulary` names (`hud_format::reach::check_for`).
+fn load_for(bytes: &[u8], vocabulary: crate::hud_format::reach::Vocabulary, app_version: &str, cx: &LocaleContext,
+    measure: &dyn Measure) -> Result<LoadedHud, LoadError> {
+    let decoded = bundle::read_for(bytes, None, vocabulary);
     let Some(package) = decoded.package else {
         return Err(LoadError::Invalid(decoded.findings.len()));
     };
@@ -81,6 +87,21 @@ pub fn answers_every_frame(compiled: &Compiled) -> bool {
 /// parses and compiles them in all fourteen languages, so a failure here is a build that no test passed.
 pub fn load_classic(app_version: &str, cx: &LocaleContext, measure: &dyn Measure) -> LoadedHud {
     load(crate::hud_format::CLASSIC_PACKAGE, app_version, cx, measure).expect("the embedded builtin:classic parses")
+}
+
+/// `builtin:music`, the music mode's embedded HUD ([`crate::hud_format::MUSIC_PACKAGE`]), compiled. Like
+/// [`load_classic`] it cannot fail: `music_loads_with_no_findings_in_every_shipped_language` parses and
+/// compiles the embedded bytes in every shipped language.
+pub fn load_music(app_version: &str, cx: &LocaleContext, measure: &dyn Measure) -> LoadedHud {
+    load_for(crate::hud_format::MUSIC_PACKAGE, crate::hud_format::reach::Vocabulary::Music, app_version, cx, measure)
+        .expect("the embedded builtin:music parses")
+}
+
+/// **`builtin:music` for a test that builds a player page**, on the same English and fixture advances as
+/// [`classic_for_test`].
+#[cfg(any(test, feature = "test-support"))]
+pub fn music_for_test() -> Arc<Compiled> {
+    load_music("0.0.0-test", plx_os::i18n::english(), &plx_ui::fixture::FixtureMeasure).compiled
 }
 
 /// **`builtin:classic` for a test that builds a player page**: English on the fixture advances
@@ -247,6 +268,41 @@ mod tests {
             assert!(hud.compiled.findings().is_empty(), "{}: {:?}", language.tag(), hud.compiled.findings());
             assert!(!hud.compiled.states().is_empty(), "{}", language.tag());
             assert_eq!(hud.key.lang, hud.language.tag());
+        }
+    }
+
+    /// **The music HUD loads clean in every shipped language, admits as a package, and answers every frame a
+    /// track can be in**: with and without the Previous / Next pair, paused or playing, in every slot (a track has
+    /// no marker and no Up Next, but the page's lookup must never draw nothing), and it places no track menu, no
+    /// More and no section opener, which is what makes the music mode's "no track or subtitle menus" true.
+    #[test]
+    fn music_loads_with_no_findings_in_every_shipped_language() {
+        use crate::hud_format::admit::{admit, Admission};
+        use crate::hud_format::reach::Slot;
+        // As a viewer's package it would leave the track menus and the sections unreachable: it is no such package.
+        assert!(!matches!(admit(crate::hud_format::MUSIC_PACKAGE, "0.0.0-test"), Admission::Runs(_)),
+            "builtin:music is not a HUD for a film");
+        // Read for its own vocabulary it passes the whole lint, the text fit and the cost ceilings included, in
+        // every shipped language on the shipped fonts' advances.
+        let decoded = crate::hud_format::bundle::read_for(crate::hud_format::MUSIC_PACKAGE, None,
+            crate::hud_format::reach::Vocabulary::Music);
+        let package = decoded.package.as_ref().unwrap_or_else(|| panic!("{:?}", decoded.findings));
+        let linted = crate::hud_format::lint::lint_package(package, &ShippedMeasure, &ShippedMeasure,
+            &crate::hud_format::lint::LintLang::shipped(), &crate::hud_format::lint::LintOptions::default());
+        assert!(linted.findings.is_empty(), "{:?}", linted.findings);
+        for language in SHIPPED {
+            let cx = LocaleContext::resolve(language, None, None, None, None);
+            let hud = load_music("0.0.0-test", &cx, &ShippedMeasure);
+            assert!(hud.compiled.findings().is_empty(), "{}: {:?}", language.tag(), hud.compiled.findings());
+            assert!(answers_every_frame(&hud.compiled), "{}", language.tag());
+            for pair in [false, true] {
+                for paused in [false, true] {
+                    let state = hud.compiled.lookup(0, Slot::Discs, false, pair, paused).expect("the compact state");
+                    let commands: Vec<&str> = state.controls.iter().map(|control| control.command.as_str()).collect();
+                    let want: &[&str] = if pair { &["previous", "toggle_play", "next"] } else { &["toggle_play"] };
+                    assert_eq!(commands, want, "{} pair={pair} paused={paused}", language.tag());
+                }
+            }
         }
     }
 

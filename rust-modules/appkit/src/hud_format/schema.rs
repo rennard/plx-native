@@ -139,6 +139,10 @@ pub const V1_0: Since = (1, 0);
 /// from (compiled in), never from this string, and a store that takes files from outside refuses it.
 pub const BUILTIN_CLASSIC_ID: &str = "builtin:classic";
 
+/// The music mode's embedded HUD (`builtin:music`, [`crate::hud_format::MUSIC_PACKAGE`]): reserved exactly as
+/// [`BUILTIN_CLASSIC_ID`] is, so its own file parses and no file from outside may claim it.
+pub const BUILTIN_MUSIC_ID: &str = "builtin:music";
+
 /// A string shape a [`Ty::Pattern`] checks. Each is a closed grammar, never a regular expression.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pattern {
@@ -165,7 +169,7 @@ impl Pattern {
         match self {
             // The first alternative is [`BUILTIN_CLASSIC_ID`], the one string the parser accepts besides a
             // reverse-DNS name; a test pins the regex to the parser on it.
-            Pattern::ReverseDns => r"^(builtin:classic|[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+)$",
+            Pattern::ReverseDns => r"^(builtin:classic|builtin:music|[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+)$",
             Pattern::Semver => r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
             Pattern::FormatVersion => r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
             Pattern::SchemaUrl => r"^https://[!-~]+$",
@@ -866,7 +870,7 @@ pub static MANIFEST: Node = Node {
     fields: &[
         Field::opt("$schema", Ty::Pattern(Pattern::SchemaUrl), "The package manifest schema URL for editors."),
         Field::req("package_format", Ty::Pattern(Pattern::FormatVersion), "MAJOR.MINOR of the package container profile."),
-        Field::req("id", Ty::Pattern(Pattern::ReverseDns), "The package's reverse-DNS identity. builtin:classic is reserved for the embedded package."),
+        Field::req("id", Ty::Pattern(Pattern::ReverseDns), "The package's reverse-DNS identity. builtin:classic and builtin:music are reserved for the embedded packages."),
         Field::req("version", Ty::Pattern(Pattern::Semver), "The plugin's numeric MAJOR.MINOR.PATCH version."),
         Field::req("name", Ty::Text { max_len: 64 }, "The display name."),
         Field::req("author", Ty::Text { max_len: 64 }, "The author."),

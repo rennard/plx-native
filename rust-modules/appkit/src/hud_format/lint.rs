@@ -69,7 +69,7 @@ use super::compile::{
     compile, AppLabels, Compiled, CompileCtx, CompiledState, StateKey, OPEN_CHAPTERS, OPEN_INFO,
 };
 use super::parse::{self, Package};
-use super::reach::{check, Slot};
+use super::reach::Slot;
 use super::report::sorted_owned;
 use super::lint_cost::StateCostLine;
 use super::{lint_band, lint_cost, lint_menus, lint_safe, lint_size, lint_text, lint_travel, lint_zorder};
@@ -160,10 +160,16 @@ impl Linted {
 /// with the live text measure `measure`, sorted (see the module doc). `langs` may be empty: then only the
 /// language-free stages run.
 pub(super) fn fit_hud(package: &parse::Package, measure: &dyn Measure, langs: &[LintLang], opts: &LintOptions) -> Vec<Finding> {
+    fit_hud_for(package, super::reach::Vocabulary::Video, measure, langs, opts)
+}
+
+/// [`fit_hud`] with the reach findings taken for the content `vocabulary` names (`reach::check_for`).
+fn fit_hud_for(package: &parse::Package, vocabulary: super::reach::Vocabulary, measure: &dyn Measure, langs: &[LintLang],
+    opts: &LintOptions) -> Vec<Finding> {
     let mut findings = Vec::new();
     // No `has_error` stop here: the package parsed, so it compiles, and the geometric findings of this
     // round are reported with the reach and validate ones (see the module doc).
-    findings.extend(check(package).findings);
+    findings.extend(super::reach::check_for(package, vocabulary).findings);
     let mut per_lang = Vec::with_capacity(langs.len());
     for lang in langs {
         let compiled = compile(package, measure, CompileCtx { labels: lang.labels.clone() });
@@ -241,7 +247,7 @@ pub fn lint_package(
 }
 
 pub fn fit_package(package: &super::bundle::VerifiedPackage, measure: &dyn Measure, langs: &[LintLang], opts: &LintOptions) -> Vec<Finding> {
-    let mut findings = fit_hud(package.hud(), measure, langs, opts);
+    let mut findings = fit_hud_for(package.hud(), package.vocabulary(), measure, langs, opts);
     for finding in &mut findings { finding.file = Some(package.manifest().entry.clone()); }
     findings
 }
@@ -305,7 +311,7 @@ pub(super) fn single_pipeline(text: &str, measure: &dyn Measure, langs: &[LintLa
     let Some(package) = package else {
         return Linted { findings: sorted_owned(&findings), costs: Vec::new() };
     };
-    findings.extend(check(&package).findings);
+    findings.extend(super::reach::check(&package).findings);
     let mut per_lang = Vec::with_capacity(langs.len());
     let mut per_lang_costs = Vec::with_capacity(langs.len());
     for lang in langs {
