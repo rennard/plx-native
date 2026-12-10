@@ -357,19 +357,19 @@ the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album
 
 ### What is left of stage 2
 
-1. **One constant in a safety hook.** `.claude/hooks/outbound-guard.py` holds the replay producer's
-   fingerprint (`CURRENT_FP`), which moved with the pin (1138700787614915019 to
-   8028176673280089850). Six `tests/test_harness.py` cases (`ReplayFixtures`) fail until it
-   follows. An agent session does not edit its own guard without the owner's word, so it waits
-   for that.
-2. **The two device scenes are unmeasured.** `artist-idle` and `album-idle` carry the newest
+1. **The two device scenes are unmeasured.** `artist-idle` and `album-idle` carry the newest
    settled pages' floor and ceiling, and their comments say so. They need one run on the set.
-3. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
+2. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
    `.unavailable`, `.disc`), in all fourteen catalogs.
-4. **Two surfaces still draw a music row as a portrait poster:** the music library's Recommended
+3. **Two surfaces still draw a music row as a portrait poster:** the music library's Recommended
    page (`library/recommended.rs` draws every hub row that is not landscape as a poster) and a
    music hub Home receives under an identifier other than `home.music.recent`. Not in this stage's
    list when it was written; found by the doc audit of 2026-12-09. Each crops a cover to 2:3.
+
+The outbound guard's copy of the replay producer's fingerprint (`CURRENT_FP` in
+`.claude/hooks/outbound-guard.py`) followed the pin on 2026-12-10, on the owner's word: an agent
+session does not edit its own guard without it. Until then six `ReplayFixtures` cases of
+`tests/test_harness.py` failed.
 
 *Exit:* simulator captures of both pages in English and the longest shipped language; conformance and
 fit tests green; focus travel checked in the simulator. **Met in the macOS simulator on 2026-12-09**
