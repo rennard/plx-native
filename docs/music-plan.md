@@ -366,7 +366,11 @@ the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album
    row's shape from its identifier so that the row holds it while it has no cards (a row the ring
    released is a descriptor), and the Home store publishes nothing else about a card-less row that
    says it is music. Which other identifiers a real server uses for music on Home has not been
-   read (`docs/pms-api.md` §11). Found by the doc audit of 2026-12-09, with the Recommended
+   read (`docs/pms-api.md` §11). **Owner's decision, 2026-12-10: Home waits for that read.** If
+   it shows such hubs, the Home store marks a music row when it projects it and records the mark
+   with the row, as it records the row's library; that moves the replay pin, so the anchors are
+   re-recorded with it. Deciding it in the screen from the cards was set aside: a row first seen
+   with no cards would change height when they land. Found by the doc audit of 2026-12-09, with the Recommended
    page, which was fixed on 2026-12-10: the section-hubs store marks a row whose items are all
    music (`Shelf::covers`, kept with the row like `landscape`) and the page draws it as Home
    draws its music shelf (`music-recommended` in `tests/screenshots/music-scenes.json`).
