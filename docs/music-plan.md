@@ -151,9 +151,9 @@ A music row is no longer a movie to anything that asks. In the order a viewer wo
   then does for an artist, an album or a track has not been traced or pressed on a set; stage 3
   replaces this path when a play request names its kind.
 
-Since stage 2 a music row is a square cover in the Library's grid and on Home's
-`home.music.recent` shelf (`tile_facts::cover`). It is still a portrait poster on the Library's
-Recommended page and on a Home hub under any other identifier.
+Since stage 2 a music row is a square cover in the Library's grid, on a row of music on the
+Library's Recommended page and on Home's `home.music.recent` shelf (`tile_facts::cover`). It is
+still a portrait poster on a Home hub under any other identifier.
 
 ### What the first captures showed (2026-12-02)
 
@@ -257,7 +257,7 @@ is left of stage 2".
 | Part | State |
 |---|---|
 | **Music scenes for the capture job.** Done first, so every later part can be looked at: `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and the capture job renders all of them on every push, beside the three existing screens. The triggers that reach them: `plxnative-library=2` opens the music library, `plxnative-libtype` takes `artists`, `albums` and `tracks`, and `plxnative-artist=<rk>` / `plxnative-album=<rk>` mount the two pages (the album's over the artist's when both are set). The seeded mock's art is flat tiles, so these captures show layout, focus and wording, not artwork. | Written. |
-| **Square tiles** as a shared style: `RowStyle::SQUARE` (`ui/src/card_row.rs`, re-exported from `plx_ui::cards`), HOME's motion at 250 x 250. | Written, and used by the artist page's shelves, the Library's grid for a music library (`library::Tiles::Covers`, the layout's third tile shape) and Home's `home.music.recent` shelf. A cover is titled under every Under posters setting (`captions::cover_label`). A music hub Home receives under any other identifier is still a poster shelf. |
+| **Square tiles** as a shared style: `RowStyle::SQUARE` (`ui/src/card_row.rs`, re-exported from `plx_ui::cards`), HOME's motion at 250 x 250. | Written, and used by the artist page's shelves, the Library's grid for a music library (`library::Tiles::Covers`, the layout's third tile shape) Home's `home.music.recent` shelf and a row of music on the Recommended page (`section_hubs::Shelf::covers`, decided from the row's items as `landscape` is). A cover is titled under every Under posters setting (`captions::cover_label`). A music hub Home receives under any other identifier is still a poster shelf. |
 | **Artist page** (`screens/src/music/artist.rs`, `ContentArg::Artist`, route word `artist`, page id 36): a `cards::Stack` page. The artist's picture, name and a facts line (how many albums, two genres), then one shelf of square covers per kind of album the artist has, in `AlbumKind`'s order, newest first. A cover is captioned with its title over its year whatever the Under posters setting says, because a cover does not carry its title the way a poster does (`captions::still_block`, the block every tile that is not a poster wears). OK on a cover opens that album's page. | Written. |
 | **Album page** (`screens/src/music/album.rs`, `ContentArg::Album`, route word `album`, page id 37): a `cards::Stack` page. The cover, the title, the artist, a facts line (year, track count, running time), Play, then the tracks in playing order: number, title, length (`3:07`), under a heading per disc when there is more than one. A track with no file is listed in the quiet ink and asks for nothing. | Written, with two departures: see "Where the album page departs from this plan". |
 | **A press opens these, never the Detail page.** `app::input::activate_card` sends an artist card to the artist's page, an album card to the album's, and a track card to the page of the album that lists it (a track's row carries its album's key in `show_rk`). A track whose row names no album still opens the Detail page. | Written. |
@@ -361,10 +361,15 @@ the artist's page reads "5 álbumes", "Álbumes", "Sencillos y EP" and the album
    settled pages' floor and ceiling, and their comments say so. They need one run on the set.
 2. A native reader for the five new strings (`browse.music.singles_eps`, `.live`, `.compilations`,
    `.unavailable`, `.disc`), in all fourteen catalogs.
-3. **Two surfaces still draw a music row as a portrait poster:** the music library's Recommended
-   page (`library/recommended.rs` draws every hub row that is not landscape as a poster) and a
-   music hub Home receives under an identifier other than `home.music.recent`. Not in this stage's
-   list when it was written; found by the doc audit of 2026-12-09. Each crops a cover to 2:3.
+3. **One surface still draws a music row as a portrait poster:** a music hub Home receives under
+   an identifier other than `home.music.recent`, which crops each cover to 2:3. Home decides a
+   row's shape from its identifier so that the row holds it while it has no cards (a row the ring
+   released is a descriptor), and the Home store publishes nothing else about a card-less row that
+   says it is music. Which other identifiers a real server uses for music on Home has not been
+   read (`docs/pms-api.md` §11). Found by the doc audit of 2026-12-09, with the Recommended
+   page, which was fixed on 2026-12-10: the section-hubs store marks a row whose items are all
+   music (`Shelf::covers`, kept with the row like `landscape`) and the page draws it as Home
+   draws its music shelf (`music-recommended` in `tests/screenshots/music-scenes.json`).
 
 The outbound guard's copy of the replay producer's fingerprint (`CURRENT_FP` in
 `.claude/hooks/outbound-guard.py`) followed the pin on 2026-12-10, on the owner's word: an agent

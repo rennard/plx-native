@@ -95,6 +95,11 @@ pub(super) struct Row {
     /// on the tile, nothing under the stills: `registry::captions::NOTHING_UNDER_STILLS`), so its
     /// band is 0. Derived from the publication; not canon.
     still_deck: bool,
+    /// **A row of music: square covers** ([`RowStyle::SQUARE`]) with the cover's own block under
+    /// every Under posters setting (`registry::captions::cover_policy`), as Home's music shelf is.
+    /// The store decides it from the row's items and keeps it (`HubShelf::covers`). Derived from
+    /// the publication; not canon.
+    covers: bool,
     pub(super) cards: ui_cards::Shelf,
     /// What the row's keys were registered from, to tell a publication that changed the row from
     /// one that did not ([`Basis`]). Derived; not canon.
@@ -109,7 +114,9 @@ impl Row {
     }
 
     /// Is this the row `shelf` publishes: the same hub, drawn the same way?
-    fn is(&self, shelf: &HubShelf) -> bool { self.id == shelf.id && self.landscape == shelf.landscape }
+    fn is(&self, shelf: &HubShelf) -> bool {
+        self.id == shelf.id && self.landscape == shelf.landscape && self.covers == shelf.covers
+    }
 }
 
 /// **What a row's keys were registered from**, kept so a publication can be told from the last by
@@ -127,6 +134,7 @@ impl Row {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Basis {
     landscape: bool,
+    covers: bool,
     linked: bool,
     slots: usize,
     /// Any col keyed as a placeholder: the keys then carry `query`.
@@ -146,7 +154,7 @@ pub(super) struct Basis {
 impl Basis {
     fn of(shelf: &HubShelf, query: u32) -> Self {
         Self {
-            landscape: shelf.landscape, linked: shelf.link.is_some(), slots: shelf.slots(),
+            landscape: shelf.landscape, covers: shelf.covers, linked: shelf.link.is_some(), slots: shelf.slots(),
             slot_form: shelf.items.is_empty() || shelf.items.iter().any(|item| item.rk.is_empty()),
             query,
             items: shelf.items.iter().map(|item| (item.sid, item.rk.clone())).collect(),
@@ -155,7 +163,8 @@ impl Basis {
     }
 
     fn matches(&self, shelf: &HubShelf, query: u32) -> bool {
-        self.landscape == shelf.landscape && self.linked == shelf.link.is_some() && self.slots == shelf.slots()
+        self.landscape == shelf.landscape && self.covers == shelf.covers
+            && self.linked == shelf.link.is_some() && self.slots == shelf.slots()
             && (!self.slot_form || self.query == query)
             && self.items.len() == shelf.items.len()
             && self.items.iter().zip(&shelf.items).all(|((sid, rk), item)| item.sid == *sid && item.rk == *rk)
@@ -331,25 +340,59 @@ pub(super) fn shelf_pitch(style: &RowStyle, band_h: f32, expanded: f32) -> f32 {
     style.pitch_fixed() + ui_cards::under_band_for(band_h, expanded)
 }
 
-/// The style a hub's row is drawn in: poster cards ([`RowStyle::HOME`]), the Continue Watching still
-/// deck Home's stills ([`RowStyle::STILL`]), any other landscape (episode) row the episode strip's.
-fn hub_style(landscape: bool, still_deck: bool) -> &'static RowStyle {
-    match (landscape, still_deck) {
-        (false, _) => &RowStyle::HOME,
-        (true, true) => &RowStyle::STILL,
-        (true, false) => &RowStyle::EPISODE,
+/// How a hub's row is drawn, decided once from what the store publishes about it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// Portrait posters ([`RowStyle::HOME`]).
+    Poster,
+    /// A row of music: square covers ([`RowStyle::SQUARE`]).
+    Cover,
+    /// A landscape (episode) row that is not the deck: the episode strip's stills.
+    Episode,
+    /// The landscape Continue Watching deck: Home's stills ([`RowStyle::STILL`]).
+    StillDeck,
+}
+
+impl Look {
+    /// A row of episodes is landscape and a row of music is covers; a row is never both (the
+    /// store decides each from ALL of the row's items), and landscape is asked first.
+    fn of(shelf: &HubShelf) -> Self {
+        match (shelf.landscape, shelf.is_continue, shelf.covers) {
+            (true, true, _) => Self::StillDeck,
+            (true, false, _) => Self::Episode,
+            (false, _, true) => Self::Cover,
+            (false, _, false) => Self::Poster,
+        }
+    }
+
+    fn of_row(row: &Row) -> Self {
+        match (row.landscape, row.still_deck, row.covers) {
+            (true, true, _) => Self::StillDeck,
+            (true, false, _) => Self::Episode,
+            (false, _, true) => Self::Cover,
+            (false, _, false) => Self::Poster,
+        }
+    }
+
+    fn style(self) -> &'static RowStyle {
+        match self {
+            Self::Poster => &RowStyle::HOME,
+            Self::Cover => &RowStyle::SQUARE,
+            Self::Episode => &RowStyle::EPISODE,
+            Self::StillDeck => &RowStyle::STILL,
+        }
     }
 }
 
-fn row_style(row: &Row) -> &'static RowStyle { hub_style(row.landscape, row.still_deck) }
+fn row_style(row: &Row) -> &'static RowStyle { Look::of_row(row).style() }
 
 /// Is `shelf` the landscape Continue Watching deck: the one object Home also draws.
 fn is_still_deck(shelf: &HubShelf) -> bool { shelf.is_continue && shelf.landscape }
 
 /// A hub row's card section. Cards a screen's width off to either side still paint: a popped
 /// card's shadow reaches onto the screen from beyond its edge.
-fn hub_cards(entry: EntryId, landscape: bool, still_deck: bool) -> ui_cards::Shelf {
-    ui_cards::Shelf::new(entry, *hub_style(landscape, still_deck)).cull_margin(32.0)
+fn hub_cards(entry: EntryId, look: Look) -> ui_cards::Shelf {
+    ui_cards::Shelf::new(entry, *look.style()).cull_margin(32.0)
 }
 
 /// The panel the rows' cards are placed and hit-tested in: everything under the top bar.
@@ -589,15 +632,16 @@ impl RecommendedScreen {
             self.keys.register(identity, group, col)
         }).collect();
         let cards = cards.unwrap_or_else(|| {
-            let mut cards = hub_cards(self.entry, shelf.landscape, is_still_deck(shelf));
+            let mut cards = hub_cards(self.entry, Look::of(shelf));
             let saved = self.viewports.iter().find(|view| Some(view.epoch) == epoch && view.section == *section)
                 .and_then(|view| view.shelves.iter().find(|(id, _)| *id == shelf.id));
             if let Some((_, x)) = saved { cards.restore_scroll(*x, shelf.slots()); }
             cards
         });
         let heading = self.seat_heading(section, shelf, index);
-        Row { id: shelf.id.clone(), group, heading, elems, landscape: shelf.landscape, deck: shelf.is_continue && !shelf.landscape,
-            still_deck: is_still_deck(shelf), cards, basis: Basis::of(shelf, query) }
+        Row { id: shelf.id.clone(), group, heading, elems, landscape: shelf.landscape,
+            deck: shelf.is_continue && !shelf.landscape && !shelf.covers,
+            still_deck: is_still_deck(shelf), covers: shelf.covers && !shelf.landscape, cards, basis: Basis::of(shelf, query) }
     }
 
     /// A kept row that stands at another index now: its group and heading keys remember the index
@@ -626,11 +670,17 @@ impl RecommendedScreen {
     fn relayout(&mut self, focus: Option<FocusKey<u32>>) {
         // The poster rows follow the Under posters setting; a landscape episode row is not a poster
         // and keeps its own two-line block and band; the landscape Continue Watching deck is Home's
-        // still deck, which hangs nothing under its stills.
+        // still deck, which hangs nothing under its stills; a row of covers keeps the two-line band
+        // its block needs under every setting, as Home's music shelf does.
         let policy = self.caption_policy;
         for row in &mut self.shelves {
             let policy = if row.deck { crate::registry::captions::deck_policy(&policy) } else { policy };
-            let policy = if row.still_deck { Some(crate::registry::captions::NOTHING_UNDER_STILLS) } else { Some(policy).filter(|_| !row.landscape) };
+            let policy = match Look::of_row(row) {
+                Look::StillDeck => Some(crate::registry::captions::NOTHING_UNDER_STILLS),
+                Look::Cover => Some(crate::registry::captions::cover_policy()),
+                Look::Episode => None,
+                Look::Poster => Some(policy),
+            };
             row.cards.set_caption_policy(policy);
         }
         self.run.set(self.shelves.iter().map(|row| shelf_pitch(row_style(row), row.cards.band_h(), row.cards.band_expand())));
@@ -1502,7 +1552,7 @@ impl LogicalState for RecommendedScreen {
         c.seq(self.shelves.len());
         for row in &self.shelves {
             // `basis` is what the keys were registered from: derived from the publication, not canon.
-            let Row { id, group, heading, elems, landscape, deck: _, still_deck: _, cards, basis: _ } = row;
+            let Row { id, group, heading, elems, landscape, deck: _, still_deck: _, covers: _, cards, basis: _ } = row;
             c.str(id).u32(group.0);
             c.option(*heading, |c, (group, elem)| { c.u32(group.0).u32(elem); });
             c.bool(*landscape).seq(elems.len());
@@ -1577,6 +1627,7 @@ impl<H: plx_machine::machine::Host<Elem = u32>> CardSource<H> for HubSrc<'_> {
     fn art(&self, i: usize) -> Art<'_> {
         match (self.item(i), self.shelf) {
             (Some(_), Some(shelf)) if shelf.landscape => Art::Still(self.facts(i)),
+            (Some(item), Some(shelf)) if shelf.covers => tile_facts::cover(item),
             (Some(item), _) => Art::Poster(Some(tile_facts::of(item))),
             _ => Art::Poster(None),
         }
@@ -1585,7 +1636,7 @@ impl<H: plx_machine::machine::Host<Elem = u32>> CardSource<H> for HubSrc<'_> {
         self.shelf.map_or_else(ui_cards::TileLabel::default, |shelf| shelf_label_with_policy(shelf, i, &self.policy))
     }
     fn progress(&self, i: usize) -> Option<f32> {
-        self.shelf.filter(|shelf| !shelf.landscape).and_then(|_| self.item(i)).and_then(|item| item.resume_frac())
+        self.shelf.filter(|shelf| !shelf.landscape && !shelf.covers).and_then(|_| self.item(i)).and_then(|item| item.resume_frac())
     }
     /// A landscape row's episode still carries its show line (`StillFooter::Shelf`) and keeps the
     /// caption under the focused still (`shelf_label`: its title and one fact). The Continue Watching
@@ -1611,6 +1662,7 @@ fn shelf_label_with_policy(shelf: &plx_data::browse::section_hubs::Shelf, col: u
     // The still deck's footer is on the tile (`HubSrc::overlay`): nothing hangs under it.
     if is_still_deck(shelf) { return ui_cards::TileLabel::default(); }
     if shelf.landscape { return crate::registry::captions::still_label(item, ""); }
+    if shelf.covers { return crate::registry::captions::cover_label(item); }
     crate::registry::captions::shelf_label(policy, item, shelf.is_continue)
 }
 

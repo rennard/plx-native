@@ -218,6 +218,25 @@
           "size": "1920x1080"
         }
       ]
+    },
+    {
+      "name": "music-recommended",
+      "mock": "music",
+      "state": "The music library's Recommended page with focus on the second cover of its Recently Added shelf: a shelf of square covers, the focused one titled over its artist and year.",
+      "triggers": {
+        "library": "2",
+        "libtype": "recommended",
+        "libshelf": "0,1"
+      },
+      "expect": [
+        "libshelf: focus seated on shelf 0 col 1"
+      ],
+      "outputs": [
+        {
+          "file": "music-recommended.jpg",
+          "size": "1920x1080"
+        }
+      ]
     }
   ]
 }

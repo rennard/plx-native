@@ -664,6 +664,11 @@ impl BrowseStore {
     }
 
     #[cfg(any(test, feature = "test-support"))]
+    pub fn seed_covers_for_test(&mut self, section: usize, artist: &str) {
+        crate::browse::section_hubs::seed_covers_for_owner_test(&mut self.state, section, artist);
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
     pub fn seed_landscape_for_test(&mut self, section: usize, show: &str) {
         crate::browse::section_hubs::seed_landscape_for_owner_test(
             &mut self.state,

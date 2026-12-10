@@ -274,6 +274,48 @@ fn a_landscape_deck_is_homes_deck_and_other_episode_rows_keep_the_legacy_band() 
     assert!(label(1, 0).title.is_some(), "an episode row's still keeps its block");
 }
 
+/// **A hub row of music is a shelf of square covers** (`docs/music-plan.md`, stage 2): the row is
+/// the square tile's shape with the two-line band a cover's block needs under every Under posters
+/// setting, each card asks for its own `thumb` at the cover's size (a poster's request is 2:3 and
+/// crops it), is worded with the one cover block and wears no resume bar. A poster row beside it
+/// in another library is unchanged.
+#[test]
+fn a_row_of_music_is_a_shelf_of_square_covers() {
+    let _guard = plx_base::testlock::serial();
+    let mut fixture = Fixture::shelves(&["music.recent.added.1", "music.mostplayed.1"], 4);
+    fixture.stores.as_ref().expect("stores").browse.borrow_mut().seed_covers_for_test(0, "The Artist");
+    fixture.republish();
+    assert!(fixture.hubs.view().shelves().iter().all(|shelf| shelf.covers && !shelf.landscape), "premise: rows of albums");
+    let mut page = fixture.screen();
+    let square = RowStyle::SQUARE;
+    for policy in [plx_ui::caption_policy::CaptionPolicy::default(),
+        plx_ui::caption_policy::CaptionPolicy::same(false, plx_base::detail_parts::DetailParts::NONE)] {
+        page.caption_policy = policy;
+        page.relayout(None);
+        for row in &page.shelves {
+            let style = row_style(row);
+            assert_eq!((style.w, style.h, style.gap), (square.w, square.h, square.gap), "the square tile");
+            assert_eq!(row.cards.band_h(), plx_ui::caption_policy::BAND_TWO_LINES,
+                "a cover keeps the room for its title over who it is by, with nothing ticked too");
+        }
+        assert_eq!(page.run.pitch(0), shelf_pitch(&square, plx_ui::caption_policy::BAND_TWO_LINES, 0.0),
+            "the row below follows by the covers' own pitch, not a poster row's");
+    }
+    let hubs = fixture.hubs.view();
+    let shelf = &hubs.shelves()[0];
+    let src = HubSrc { policy: crate::registry::captions::policy(), elems: &[1, 2, 3, 4], shelf: Some(shelf), paging: false, deck: None,
+        deck_press: plx_plex::plex::session::DeckPress::Details };
+    let item = &shelf.items[0];
+    assert!(matches!(CardSource::<HostFixture>::art(&src, 0), Art::Thumb { key, res: (250, 250), .. } if key == item.thumb),
+        "the card's own square thumb, not a poster");
+    let (label, block) = (CardSource::<HostFixture>::label(&src, 0), crate::registry::captions::cover_label(item));
+    assert_eq!((label.title, label.caption), (block.title, block.caption), "the one cover block");
+    assert_eq!(CardSource::<HostFixture>::progress(&src, 0), None, "a cover wears no resume bar");
+
+    let films = Fixture::shelves(&["movie.recentlyadded.1"], 4).screen();
+    assert_eq!(row_style(&films.shelves[0]).h, RowStyle::HOME.h, "a row of films is still a poster row");
+}
+
 /// **A deck still's overlay is Home's footer**: the one-line `StillFooter::Continue` with the cue
 /// the Playback setting picks, not the shelf footer that names the show above its address.
 #[test]

@@ -123,6 +123,10 @@ pub struct Shelf {
     /// **This row is EPISODES, so it is drawn as landscape stills** rather than portrait posters —
     /// see [`is_episode_shelf`] for why that is decided from the items and not from the hub.
     pub landscape: bool,
+    /// **This row is MUSIC, so it is drawn as square covers** and not as portrait posters, which
+    /// crop a cover to 2:3. Decided from the items when the row is parsed ([`is_cover_shelf`]) and
+    /// kept with the row like `landscape`, so a row the ring has given up keeps its shape.
+    pub covers: bool,
     /// The window of the hub's listing the row holds: at most [`MAX_SHELF_ITEMS`] cards. Empty for a
     /// row the ring has given up (`shown > 0`), which the page draws as that many placeholders.
     pub items: Vec<PmsMovie>,
@@ -932,13 +936,13 @@ fn carry_windows(old: &[Shelf], new: &mut [Shelf]) {
             .filter(|was| was.released() || was.offset > 0 || was.end > HUB_FETCH_COUNT as usize
                 || was.row != RowState::default() && !matches!(was.row.mode, RowMode::Unprobed)) else { continue };
         let total = shelf.total;
-        let (title, link, landscape) = (shelf.title.clone(), shelf.link.clone(), shelf.landscape);
+        let (title, link, landscape, covers) = (shelf.title.clone(), shelf.link.clone(), shelf.landscape, shelf.covers);
         if was.released() && !plx_plex::plex::is_pageable_hub_key(&shelf.key) {
             // nothing but the refresh's own preview says what the row shows now; the ring gives it up again
             continue;
         }
         *shelf = was.clone();
-        (shelf.title, shelf.link, shelf.landscape, shelf.total) = (title, link, landscape, total);
+        (shelf.title, shelf.link, shelf.landscape, shelf.covers, shelf.total) = (title, link, landscape, covers, total);
     }
 }
 
@@ -1109,6 +1113,7 @@ pub fn land_row_for_owner_test(state: &mut super::BrowseState, sec: usize, row: 
     let epoch = current.epoch;
     let next = Shelf {
         id: current.id.clone(), key: current.key.clone(), title: current.title.clone(), landscape: current.landscape,
+        covers: current.covers,
         items: (0..count).map(|index| PmsMovie { rk: format!("{}-e{epoch}-{index}", current.id), ..Default::default() }).collect(),
         positions: (0..count).collect(), end: count, total: count,
         ..Default::default()
@@ -1171,6 +1176,25 @@ pub fn stage_shelves_for_owner_test(state: &mut super::BrowseState, sec: usize) 
 /// Turn a seeded section's shelves into EPISODE shelves — landscape rows of `kind == 3` items with
 /// a show behind them. The half [`seed_shelves_for_test`] deliberately does not do, because a
 /// geometry test wants the poster shape it can name; a test about the episode TILE wants this.
+/// Turn a seeded section's shelves into MUSIC shelves: rows of albums by `artist`, each with a
+/// cover path, decided by the rule a parsed row is ([`is_cover_shelf`]).
+#[cfg(any(test, feature = "test-support"))]
+pub fn seed_covers_for_owner_test(state: &mut super::BrowseState, sec: usize, artist: &str) {
+    let Some(st) = state.state_mut(sec) else {
+        return;
+    };
+    for shelf in Arc::make_mut(&mut st.hubs.committed).iter_mut() {
+        for item in &mut shelf.items {
+            item.kind = crate::pms::KIND_ALBUM;
+            item.byline = Some(artist.into());
+            item.year = 2004;
+            item.thumb = format!("/library/metadata/{}/thumb/1", item.rk);
+        }
+        shelf.covers = is_cover_shelf(&shelf.items);
+    }
+    st.hubs.revised();
+}
+
 #[cfg(any(test, feature = "test-support"))]
 pub fn seed_landscape_for_owner_test(
     state: &mut super::BrowseState,
@@ -1519,6 +1543,7 @@ fn parse_window(out: &mut Vec<Shelf>, hubs: &[plx_plex::plex::Hub], sid: ServerI
         out.push(Shelf { epoch: 0,
             is_continue: shelf_is_continue(&hub.hub_identifier, &hub.key),
             landscape: is_episode_shelf(&items),
+            covers: is_cover_shelf(&items),
             id: hub.hub_identifier.clone(),
             key: hub.key.clone(),
             link: plx_plex::plex::collections::promoted_collection_link(
@@ -1603,6 +1628,14 @@ impl std::fmt::Debug for Shelf {
 /// changes shape when a single item lands is worse than one that is consistently portrait.
 fn is_episode_shelf(items: &[PmsMovie]) -> bool {
     !items.is_empty() && items.iter().all(|m| m.kind == 3)
+}
+
+/// **A hub row of MUSIC is drawn as square covers** (`RowStyle::SQUARE`): an album's cover, a
+/// track's album's or an artist's picture is square, and a poster slot crops it to 2:3. From the
+/// items, for [`is_episode_shelf`]'s reason, and ALL of them: a film in the row is a poster, and a
+/// row that changes shape when one item lands is worse than one that stays portrait.
+fn is_cover_shelf(items: &[PmsMovie]) -> bool {
+    !items.is_empty() && items.iter().all(|m| crate::pms::is_music_kind(m.kind))
 }
 
 /// Is this the section's own Continue Watching row?
@@ -2010,6 +2043,20 @@ mod tests {
         assert!(!is_episode_shelf(&[film.clone()]));
         // …and an empty row is not a landscape row, it is a row that gets dropped
         assert!(!is_episode_shelf(&[]));
+    }
+
+    /// **A row of music is a row of COVERS, decided from the items**: albums, artists and tracks
+    /// are square pictures, and a poster slot crops them. All of them, as for an episode row.
+    #[test]
+    fn a_row_of_music_is_drawn_as_covers_and_a_mixed_row_is_not() {
+        use crate::pms::{KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+        let of = |kind| PmsMovie { kind, ..Default::default() };
+        assert!(is_cover_shelf(&[of(KIND_ALBUM), of(KIND_ALBUM)]));
+        assert!(is_cover_shelf(&[of(KIND_ARTIST), of(KIND_ALBUM), of(KIND_TRACK)]), "any music kinds together");
+        assert!(!is_cover_shelf(&[of(KIND_ALBUM), of(0)]), "one film keeps the row a poster row");
+        assert!(!is_cover_shelf(&[of(0)]) && !is_cover_shelf(&[of(3)]));
+        assert!(!is_cover_shelf(&[]), "an empty row is dropped, not shaped");
+        assert!(!is_episode_shelf(&[of(KIND_ALBUM)]), "and a row of music is never a landscape row");
     }
 
     // ---- the publication machine, on the pure struct -----------------------------------------
