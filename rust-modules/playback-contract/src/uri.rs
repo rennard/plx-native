@@ -70,10 +70,25 @@ pub enum NativeTrackCheck {
 }
 
 /// The authorized URL stays opaque; callers provide the exact native track map with it, and may state for a track
-/// the [`NativeTrackCheck`] a driver that does not trust the map uses.
-pub struct UriSource { url: String, tracks: Vec<NativeTrackIndex>, checks: Vec<(TrackSelection, NativeTrackCheck)> }
+/// the [`NativeTrackCheck`] a driver that does not trust the map uses. A source has a picture unless its maker says
+/// otherwise ([`Self::without_picture`]).
+pub struct UriSource { url: String, tracks: Vec<NativeTrackIndex>, checks: Vec<(TrackSelection, NativeTrackCheck)>,
+    picture: bool }
 impl UriSource {
-    pub fn new(url: String, tracks: Vec<NativeTrackIndex>) -> Self { Self { url, tracks, checks: Vec::new() } }
+    pub fn new(url: String, tracks: Vec<NativeTrackIndex>) -> Self {
+        Self { url, tracks, checks: Vec::new(), picture: true }
+    }
+
+    /// This source as one with no picture: a music track. A driver binds no display path for it (no window, no
+    /// plane), so it never reports [`Observation::Presented`](crate::Observation::Presented), and its display
+    /// path's readiness says nothing about whether it can play.
+    pub fn without_picture(mut self) -> Self {
+        self.picture = false;
+        self
+    }
+
+    /// Whether the source has a picture for a driver to bind its display path to.
+    pub fn has_picture(&self) -> bool { self.picture }
 
     /// This source with `check` stated for `selection`, replacing any check stated for it before.
     pub fn with_check(mut self, selection: TrackSelection, check: NativeTrackCheck) -> Self {
@@ -202,6 +217,17 @@ mod tests {
 
     /// Off names no track, so a URL source supplies it with an empty map; whether it is carried is the driver's
     /// capability, which refuses it where the pipeline cannot hold a track off.
+    /// A source has a picture unless it is made without one, and the mark changes nothing else about it.
+    #[test]
+    fn a_source_has_a_picture_unless_it_is_made_without_one() {
+        let film = UriSource::new("http://pms/file".into(), vec![]);
+        assert!(film.has_picture());
+        let track = UriSource::new("http://pms/file".into(), vec![]).without_picture();
+        assert!(!track.has_picture());
+        assert!(track.has_url() && track.valid_track_map());
+        assert!(track.can_supply(wants(TrackChoice::Unspecified, TrackChoice::Unspecified)));
+    }
+
     #[test]
     fn off_needs_no_native_track_and_is_the_drivers_to_refuse() {
         let source = UriSource::new("http://pms/file".into(), vec![]);

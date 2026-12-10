@@ -29,7 +29,10 @@ pub trait MonotonicClock { fn now_ms(&self) -> u64; }
 /// plane: the paced bind sequence of `acb_bind` through the one plane owner, released by `UNLOADED`
 /// and its completion fence. The executor refuses to start on it unless the display is in ACB mode
 /// and the gate (`acb_bind::gate`) passes, and it forwards only a descriptor the service itself
-/// reported. `Exported` is the exported window at a canvas size; `Unbound` is no certified path.
+/// reported. `Exported` is the exported window at a canvas size; `Unbound` is no certified path
+/// for a picture. It is also what every attempt whose source has no picture runs on, whatever the
+/// executor was composed with (the audio binding, [`UriBackend::bound`]): a music track is loaded
+/// with no window, binds no plane and never presents.
 /// Routed in production only for a viewer who turned on Settings > Playback engine > Experimental:
 /// nothing else is offered to it. A `devtriggers` build can compose a dev qualifier and certified
 /// capabilities for it (the app's `dev::uri_product`); its attempt then also writes the
@@ -263,6 +266,13 @@ pub struct UriBackend {
     /// `playing`, the plane owner's `Shown`, then a clock advance. Only an ACB attempt is ever
     /// told the plane's verdict, so any other binding never presents.
     picture: PictureGate,
+    /// The display path the current attempt runs on: the composed one ([`Config::binding`]) for a
+    /// source with a picture, and [`Binding::Unbound`] for one without (a music track), chosen at
+    /// its Start from the staged source. Everything an attempt does with a window or the plane
+    /// reads this, never the composition, so a track on an ACB or exported-window set opens
+    /// neither. What the driver reports of its display path, and the handle it makes ahead of a
+    /// Start, stay the composition's: they are asked before there is an attempt.
+    bound: Binding,
     /// The attempt's `uri-trace:` stream (devtriggers only; see `uri_trace`).
     #[cfg(feature = "devtriggers")]
     trace: crate::uri_trace::Trace,
@@ -273,6 +283,7 @@ impl UriBackend {
         assert!(!config.capabilities.packet_feed, "URI transport cannot accept packet feeds");
         assert!(!config.capabilities.audio_off && !config.capabilities.subtitle_off,
             "URI transport has no confirmed track-disable operation");
+        let bound = config.binding;
         Self { config, lifecycle: Lifecycle::new(), staged: None, active: None,
             last_started: None, url: None, tracks: Vec::new(), audio_current: None,
             window: false, window_id: None, window_coded: None,
@@ -283,6 +294,7 @@ impl UriBackend {
             ladder: Vec::new(), reopen: None,
             acb: AcbBind::new(false), acb_source: None, foreground_sent: false, acb_refusal: None,
             transport_paused: false, plane_paused: false, picture: PictureGate::new(),
+            bound,
             #[cfg(feature = "devtriggers")]
             trace: crate::uri_trace::Trace::new(0) }
     }
@@ -323,7 +335,7 @@ impl UriBackend {
     /// fence. This is an ownership fact, not proof that a picture reached the panel.
     pub fn plane_owned(&self) -> bool {
         (self.window && self.played_once)
-            || (self.config.binding == Binding::Acb && self.active.is_some() && self.lifecycle.plane_open())
+            || (self.bound == Binding::Acb && self.active.is_some() && self.lifecycle.plane_open())
     }
 
     /// Whether the active source has an exact native index for this selected source track.
@@ -376,16 +388,23 @@ impl UriBackend {
         if !staged.source.can_supply(requirements) {
             return self.refuse_before_open(attempt, Failure::Unsupported);
         }
-        if matches!(self.config.binding, Binding::Exported { .. }) && self.config.display.window_mode() != VP_EXPORTED {
+        // The audio binding: a source with no picture has nothing to show, so no display gate
+        // is asked of it, no window is made for it and the plane is left alone.
+        let binding = if staged.source.has_picture() { self.config.binding } else { Binding::Unbound };
+        if matches!(binding, Binding::Exported { .. }) && self.config.display.window_mode() != VP_EXPORTED {
             return self.refuse_before_open(attempt, Failure::Unsupported);
         }
-        if self.config.binding == Binding::Acb
+        if binding == Binding::Acb
             && (self.config.display.window_mode() != VP_ACB || !self.acb_gate(mt)) {
             plx_base::eventlog::log(
                 "uri-acb: the ACB gate refused this start (see the `acb gate` and `acb handle=uri` lines); nothing was opened and the Start is refused");
             return self.refuse_before_open(attempt, Failure::Unsupported);
         }
-        let window_id = match self.config.binding {
+        if binding != Binding::Acb {
+            // No sequence of an earlier attempt steps under this one.
+            self.acb = AcbBind::new(false);
+        }
+        let window_id = match binding {
             Binding::Exported { canvas } => {
                 let Some(id) = session_io::create_exported_window(self.config.display, mt) else {
                     return self.refuse_before_open(attempt, Failure::Backend);
@@ -401,6 +420,7 @@ impl UriBackend {
         };
         self.last_started = Some(attempt);
         self.active = Some(attempt);
+        self.bound = binding;
         let (url, tracks) = staged.source.into_parts();
         self.url = Some(url);
         self.tracks = tracks;
@@ -485,7 +505,7 @@ impl UriBackend {
     /// same size is not placed twice. A closing or quarantined attempt is never delivered a reply, so
     /// no placement follows a release request, and none follows the destroy.
     fn replace_window(&mut self, dims: Option<(u32, u32)>, mt: &MainThread) {
-        let (Binding::Exported { canvas }, true, Some(coded)) = (self.config.binding, self.window, dims)
+        let (Binding::Exported { canvas }, true, Some(coded)) = (self.bound, self.window, dims)
             else { return };
         if self.window_coded == Some(coded) { return; }
         let (Ok(width), Ok(height)) = (c_int::try_from(coded.0), c_int::try_from(coded.1)) else { return };
@@ -521,7 +541,7 @@ impl UriBackend {
     /// until it has answered. Only an ACB attempt whose sequence has dispatched them has anything
     /// to ask about; every other binding never feeds the picture rule a plane verdict.
     fn watch_plane_show(&mut self, mt: &MainThread) {
-        if self.config.binding != Binding::Acb || !self.acb.bound() || !self.picture.wants_plane() {
+        if self.bound != Binding::Acb || !self.acb.bound() || !self.picture.wants_plane() {
             return;
         }
         match self.config.plane.shown(self.config.display, mt) {
@@ -545,7 +565,7 @@ impl UriBackend {
             self.subscribed = true;
             // The measured ACB sequence announces the media as the foreground connection before
             // it subscribes; a service that refuses it ends the start (see `delivered`).
-            if self.config.binding == Binding::Acb && !self.foreground_sent {
+            if self.bound == Binding::Acb && !self.foreground_sent {
                 self.foreground_sent = true;
                 self.feed(LifeEvent::Call(UriCall::NotifyForeground { media_id: media_id.clone() }), mt, now_ms);
             }
@@ -666,7 +686,7 @@ impl UriBackend {
             if self.identity_refused(method) && self.climb_ladder(mt, now_ms) { return; }
             self.observe(Observation::Failed(Failure::Refused));
             if matches!(method, Method::Register | Method::Load | Method::Subscribe)
-                || (method == Method::NotifyForeground && self.config.binding == Binding::Acb) {
+                || (method == Method::NotifyForeground && self.bound == Binding::Acb) {
                 self.begin_close(mt, now_ms);
             }
             return;
@@ -681,7 +701,7 @@ impl UriBackend {
         }
         // The envelope can arrive in the same message as `loadCompleted`: take it first, so the
         // sequence that `loadCompleted` starts already has the facts it waits for.
-        if self.config.binding == Binding::Acb {
+        if self.bound == Binding::Acb {
             if let Some(source) = message.acb_source.as_ref() {
                 self.take_source(source.clone(), mt, now_ms);
             } else if let Some(info) = message.ls2_video.as_ref() {
@@ -700,7 +720,7 @@ impl UriBackend {
                 Ev::LoadCompleted => {
                     self.loaded = true;
                     self.start_deadline_ms = None;
-                    if self.config.binding == Binding::Acb {
+                    if self.bound == Binding::Acb {
                         if let Some(media_id) = self.lifecycle.media_id().cloned() {
                             self.acb_step(AcbEvent::Loaded { media_id }, mt, now_ms);
                         }
@@ -888,7 +908,7 @@ impl UriBackend {
     }
 
     fn mirror_pause(&mut self, mt: &MainThread) {
-        if self.config.binding == Binding::Acb && self.acb.bound() && !self.plane_paused {
+        if self.bound == Binding::Acb && self.acb.bound() && !self.plane_paused {
             self.plane_paused = true;
             // SAFETY: main thread, witnessed by `mt`; the bind completed.
             unsafe { self.config.display.plane_pause(mt) };
@@ -1384,9 +1404,17 @@ mod tests {
         }
         /// Start `attempt` on a source carrying `tracks`.
         fn start_with(&mut self, attempt: AttemptId, tracks: Vec<NativeTrackIndex>) -> DispatchResult {
-            self.driver.stage_source(attempt, KEY, UriSource::new(URL.into(), tracks)).unwrap();
+            self.start_source(attempt, UriSource::new(URL.into(), tracks))
+        }
+        /// Start `attempt` on `source` as staged.
+        fn start_source(&mut self, attempt: AttemptId, source: UriSource) -> DispatchResult {
+            self.driver.stage_source(attempt, KEY, source).unwrap();
             self.driver.dispatch(&self.mt, attempt, self.command,
                 Operation::Start { source: KEY, requirements: REQ })
+        }
+        /// Start `attempt` on a music track: a source with no picture.
+        fn start_track(&mut self, attempt: AttemptId) -> DispatchResult {
+            self.start_source(attempt, UriSource::new(URL.into(), Vec::new()).without_picture())
         }
         fn opened(&mut self) {
             assert_eq!(self.start(A), DispatchResult::Queued);
@@ -2997,5 +3025,103 @@ mod tests {
         rig.opened();
         rig.subscription_says(CAPTURED_VIDEO_INFO);
         assert!(sink.calls().is_empty(), "{:?}", sink.calls());
+    }
+
+
+    // ---- the audio binding: a source with no picture binds no display path ----
+
+    /// The Load of the attempt in flight, as the bus received it.
+    fn sent_load(rig: &Rig) -> String {
+        rig.bus.0.lock().unwrap().calls.iter().find(|(method, _, _)| *method == "load")
+            .map(|(_, _, payload)| payload.clone()).expect("the load was sent")
+    }
+
+    /// The service registers and loads a track, then the first Play is accepted: the attempt plays.
+    fn play_track(rig: &mut Rig) -> Vec<DriverEvent> {
+        rig.bus.say("register", "");
+        rig.driver.poll(&rig.mt);
+        rig.bus.say("load", r#"{"returnValue":true,"mediaId":"m1","loadCompleted":true}"#);
+        let mut events = rig.driver.poll(&rig.mt);
+        assert_eq!(rig.driver.dispatch(&rig.mt, A, rig.command, Operation::Play), DispatchResult::Queued);
+        rig.bus.say("play", r#"{"returnValue":true,"mediaId":"m1","playing":true,"currentTime":0}"#);
+        events.extend(rig.driver.poll(&rig.mt));
+        rig.bus.say("subscribe", r#"{"mediaId":"m1","currentTime":1000}"#);
+        events.extend(rig.driver.poll(&rig.mt));
+        events
+    }
+
+    /// On an ACB set a track asks nothing of the plane: no gate, no handle, no envelope, no
+    /// foreground notice. The Load carries no window at all, not the ACB sequence's dummy one, and
+    /// the track plays, pauses and is released like any attempt, without ever presenting.
+    #[test]
+    fn a_track_on_an_acb_set_loads_with_no_window_and_never_touches_the_plane() {
+        let (sink, plane) = boot_without_the_uri_handle(&[22]);
+        let mut rig = Rig::with(Binding::Acb, sink, plane);
+        assert_eq!(rig.start_track(A), DispatchResult::Queued);
+        let events = play_track(&mut rig);
+        assert!(!sent_load(&rig).contains("windowId"), "{}", sent_load(&rig));
+        assert_eq!(rig.bus_methods(), ["load", "subscribe", "play"]);
+        assert!(events.contains(&DriverEvent::Observation { attempt: A,
+            observation: Observation::Playback(Observed { value: Playback::Playing,
+                from: EvidenceSource::BackendReport }) }));
+        assert!(!events.iter().any(|event| matches!(event,
+            DriverEvent::Observation { observation: Observation::Presented, .. })), "a track has no picture");
+        assert!(!rig.driver.plane_owned());
+        assert_eq!(rig.driver.dispatch(&rig.mt, A, rig.command, Operation::Pause), DispatchResult::Queued);
+        rig.bus.say("pause", r#"{"returnValue":true,"mediaId":"m1","paused":true}"#);
+        rig.driver.poll(&rig.mt);
+        assert_eq!(rig.driver.dispatch(&rig.mt, A, rig.command, Operation::Stop(StopReason::Stop)),
+            DispatchResult::Queued);
+        assert!(rig.driver.poll(&rig.mt).contains(&DriverEvent::Release { attempt: A,
+            status: ReleaseStatus::Released }));
+        assert!(sink.calls().is_empty(), "the plane was asked {:?}", sink.calls());
+        assert!(sink.created_player_types().is_empty());
+    }
+
+    /// On an exported-window set a track makes no window, so none is placed or destroyed.
+    #[test]
+    fn a_track_on_an_exported_set_makes_no_window() {
+        let (mut rig, sink) = Rig::exported();
+        assert_eq!(rig.start_track(A), DispatchResult::Queued);
+        play_track(&mut rig);
+        rig.subscription_says(CAPTURED_VIDEO_INFO);
+        assert!(!sent_load(&rig).contains("windowId"), "{}", sent_load(&rig));
+        assert_eq!(rig.driver.dispatch(&rig.mt, A, rig.command, Operation::Stop(StopReason::Stop)),
+            DispatchResult::Queued);
+        rig.driver.poll(&rig.mt);
+        assert!(sink.calls().is_empty(), "{:?}", sink.calls());
+    }
+
+    /// A track whose display gate would refuse a film still starts: on a display that is not in
+    /// the mode its binding needs, the film is refused before anything is opened and the track
+    /// is not.
+    #[test]
+    fn a_display_that_would_refuse_a_film_does_not_refuse_a_track() {
+        let plane = Box::leak(Box::new(plx_os::tv::plane::PlaneOwner::new()));
+        let mut acb = Rig::with(Binding::Acb, Box::leak(Box::new(NoSink)), plane);
+        assert_eq!(acb.start(A), DispatchResult::Refused(Failure::Unsupported));
+        let mut acb = Rig::with(Binding::Acb, Box::leak(Box::new(NoSink)), plane);
+        assert_eq!(acb.start_track(A), DispatchResult::Queued);
+        let mut exported = Rig::with(Binding::Exported { canvas: FULL }, Box::leak(Box::new(NoSink)), plane);
+        assert_eq!(exported.start(A), DispatchResult::Refused(Failure::Unsupported));
+        let mut exported = Rig::with(Binding::Exported { canvas: FULL }, Box::leak(Box::new(NoSink)), plane);
+        assert_eq!(exported.start_track(A), DispatchResult::Queued);
+    }
+
+    /// The binding is the attempt's: a film after a track on an ACB set runs the ACB sequence
+    /// again, with the dummy window and the foreground notice, and a track after it does not.
+    #[test]
+    fn the_binding_is_chosen_again_at_every_start() {
+        let (mut rig, _, _) = Rig::acb();
+        assert_eq!(rig.start_track(A), DispatchResult::Queued);
+        play_track(&mut rig);
+        assert_eq!(rig.driver.dispatch(&rig.mt, A, rig.command, Operation::Stop(StopReason::Stop)),
+            DispatchResult::Queued);
+        assert!(rig.driver.poll(&rig.mt).contains(&DriverEvent::Release { attempt: A,
+            status: ReleaseStatus::Released }));
+        rig.bus.0.lock().unwrap().calls.clear();
+        rig.acb_loading_as(B);
+        assert_eq!(rig.bus_methods(), ["load", "notifyForeground", "subscribe"]);
+        assert!(sent_load(&rig).contains(r#""windowId":"window_id_dummy""#));
     }
 }
