@@ -25,7 +25,7 @@ fn artist() -> MusicRef { MusicRef::new(plx_plex::plex::ServerId::UNSET, "930001
 /// order is the order they are made in.
 fn row(prefix: &str, i: usize, kind: AlbumKind) -> AlbumRow {
     let rk = format!("{prefix}{i}");
-    AlbumRow { title: format!("Album {rk}"), year: 2020 - i as i32, thumb: format!("/library/metadata/{rk}/thumb/1"),
+    AlbumRow { title: rk.clone(), year: 2020 - i as i32, thumb: format!("/library/metadata/{rk}/thumb/1"),
         rk, artist_rk: "930001".into(), artist: "The Artist".into(), kind, tracks: 10, played: 0, added_at: 0 }
 }
 
