@@ -17,7 +17,7 @@ use plx_ui::containers::transition::{PageDip, PagePaint};
 use plx_ui::screen::At;
 
 /// The pop is a multiple of the card's resting size: the Recommended page's shelves are `HOME`
-/// shelves (`hub_style`), so the style's own focus scale is the card whole in its lift.
+/// shelves (`Look::style`), so the style's own focus scale is the card whole in its lift.
 const FULL_LIFT: f32 = plx_ui::cards::RowStyle::HOME.focus_scale;
 
 /// One frame of an entry: the dip's phase, what the image decision made of the page, what the

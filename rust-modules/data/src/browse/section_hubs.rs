@@ -1173,9 +1173,6 @@ pub fn stage_shelves_for_owner_test(state: &mut super::BrowseState, sec: usize) 
     }
 }
 
-/// Turn a seeded section's shelves into EPISODE shelves — landscape rows of `kind == 3` items with
-/// a show behind them. The half [`seed_shelves_for_test`] deliberately does not do, because a
-/// geometry test wants the poster shape it can name; a test about the episode TILE wants this.
 /// Turn a seeded section's shelves into MUSIC shelves: rows of albums by `artist`, each with a
 /// cover path, decided by the rule a parsed row is ([`is_cover_shelf`]).
 #[cfg(any(test, feature = "test-support"))]
@@ -1195,6 +1192,9 @@ pub fn seed_covers_for_owner_test(state: &mut super::BrowseState, sec: usize, ar
     st.hubs.revised();
 }
 
+/// Turn a seeded section's shelves into EPISODE shelves — landscape rows of `kind == 3` items with
+/// a show behind them. The half [`seed_shelves_for_test`] deliberately does not do, because a
+/// geometry test wants the poster shape it can name; a test about the episode TILE wants this.
 #[cfg(any(test, feature = "test-support"))]
 pub fn seed_landscape_for_owner_test(
     state: &mut super::BrowseState,

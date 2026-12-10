@@ -115,7 +115,7 @@ impl Row {
 
     /// Is this the row `shelf` publishes: the same hub, drawn the same way?
     fn is(&self, shelf: &HubShelf) -> bool {
-        self.id == shelf.id && self.landscape == shelf.landscape && self.covers == shelf.covers
+        self.id == shelf.id && self.landscape == shelf.landscape && self.covers == (shelf.covers && !shelf.landscape)
     }
 }
 
@@ -553,7 +553,9 @@ impl RecommendedScreen {
         let incremental = !std::mem::take(&mut self.rows_stale) && ids_distinct(shelves);
         let before = self.cards_held();
         let before_rows = self.shelves.len();
-        let mut seats: RowSeats<Row, (String, bool)> = RowSeats::new(std::mem::take(&mut self.shelves), shelves.len());
+        // A row is found by its look as well as its id: a shelf's style is fixed when it is made,
+        // so a row whose hub turned landscape, or into music, takes a new one.
+        let mut seats: RowSeats<Row, (String, bool, bool)> = RowSeats::new(std::mem::take(&mut self.shelves), shelves.len());
         // What changed rows gave up: the previous publication's keys that this one may not hold.
         let mut departed: Vec<u32> = Vec::new();
         let mut departed_controls = Vec::new();
@@ -561,8 +563,8 @@ impl RecommendedScreen {
         if let Some(section) = identity {
             for (index, shelf) in shelves.iter().enumerate() {
                 let same_place = seats.at(index).is_some_and(|old| old.is(shelf));
-                let looked = (!same_place).then(|| (shelf.id.clone(), shelf.landscape));
-                let from = seats.locate(index, same_place, looked.as_ref(), |old| (old.id.clone(), old.landscape));
+                let looked = (!same_place).then(|| (shelf.id.clone(), shelf.landscape, shelf.covers && !shelf.landscape));
+                let from = seats.locate(index, same_place, looked.as_ref(), |old| (old.id.clone(), old.landscape, old.covers));
                 if let Some(at) = from.filter(|&at| incremental && seats.at(at).is_some_and(|old| old.basis.matches(shelf, query))) {
                     let mut row = seats.keep(at);
                     if at != index { self.reseat_row(&mut row, section, shelf, index); }

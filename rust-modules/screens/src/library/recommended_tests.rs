@@ -316,6 +316,24 @@ fn a_row_of_music_is_a_shelf_of_square_covers() {
     assert_eq!(row_style(&films.shelves[0]).h, RowStyle::HOME.h, "a row of films is still a poster row");
 }
 
+/// **A row that changes look under the same hub id gets a shelf of the new look.** A shelf's
+/// style is fixed when it is made, so a row kept by its id alone would be pitched and hit-tested as
+/// covers while its cards still drew posters. The row is found by its look as well as its id.
+#[test]
+fn a_row_that_turns_into_music_under_the_same_id_is_given_a_cover_shelf() {
+    let _guard = plx_base::testlock::serial();
+    let mut fixture = Fixture::shelves(&["hub.recent.1", "hub.other.1"], 4);
+    let mut page = fixture.screen();
+    assert_eq!(page.shelves[0].cards.style().h, RowStyle::HOME.h, "premise: a poster row");
+    fixture.stores.as_ref().expect("stores").browse.borrow_mut().seed_covers_for_test(0, "The Artist");
+    fixture.republish();
+    page.sync(&fixture.cx(None));
+    for row in &page.shelves {
+        assert_eq!(row_style(row).h, RowStyle::SQUARE.h, "the row is laid out as covers");
+        assert_eq!(row.cards.style().h, RowStyle::SQUARE.h, "and its shelf draws covers, not the poster shelf it had");
+    }
+}
+
 /// **A deck still's overlay is Home's footer**: the one-line `StillFooter::Continue` with the cue
 /// the Playback setting picks, not the shelf footer that names the show above its address.
 #[test]
