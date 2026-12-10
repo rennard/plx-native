@@ -143,6 +143,10 @@ pub enum HudCommand {
     GoToDetail,
     /// Show or hide Stats for nerds.
     ToggleStats,
+    /// Shuffle the playing music queue, or put it back in order (format 1.3; a track only).
+    ToggleShuffle,
+    /// Step the playing music queue's repeat: off, all, one (format 1.3; a track only).
+    CycleRepeat,
 }
 
 impl HudCommand {
@@ -170,6 +174,8 @@ impl HudCommand {
             HudCommand::FromBeginning => "from_beginning",
             HudCommand::GoToDetail => "go_to_detail",
             HudCommand::ToggleStats => "stats",
+            HudCommand::ToggleShuffle => "shuffle",
+            HudCommand::CycleRepeat => "repeat",
         }
     }
 
@@ -193,7 +199,9 @@ impl HudCommand {
             | HudCommand::OpenMore(_)
             | HudCommand::ToggleSection(_)
             | HudCommand::GoToDetail
-            | HudCommand::ToggleStats => return None,
+            | HudCommand::ToggleStats
+            | HudCommand::ToggleShuffle
+            | HudCommand::CycleRepeat => return None,
         };
         (!rk.is_empty()).then_some(rk)
     }
@@ -209,6 +217,8 @@ impl HudCommand {
             HudCommand::Next => model.controls.next,
             HudCommand::ToggleSection(Section::Chapters) => model.chapters,
             HudCommand::GoToDetail => model.detail,
+            // the modes are a music queue's; a film or an episode has none to change
+            HudCommand::ToggleShuffle | HudCommand::CycleRepeat => model.music.is_some(),
             HudCommand::TogglePlay
             | HudCommand::OpenTracks(_)
             | HudCommand::OpenMore(_)
@@ -219,7 +229,10 @@ impl HudCommand {
     }
 
     pub fn shown_live(self) -> bool {
-        matches!(self, Self::TogglePlay | Self::ToggleSection(Section::Info) | Self::ToggleStats)
+        matches!(
+            self,
+            Self::TogglePlay | Self::ToggleSection(Section::Info) | Self::ToggleStats | Self::ToggleShuffle | Self::CycleRepeat
+        )
     }
 }
 
@@ -278,6 +291,8 @@ impl HudCommand {
             "from_beginning" => HudCommand::FromBeginning,
             "go_to_detail" => HudCommand::GoToDetail,
             "toggle_stats" => HudCommand::ToggleStats,
+            "toggle_shuffle" => HudCommand::ToggleShuffle,
+            "cycle_repeat" => HudCommand::CycleRepeat,
             _ => return None,
         })
     }

@@ -800,6 +800,13 @@ fn face_state(act: HudCommand, m: &HudModel) -> &'static str {
         HudCommand::TogglePlay => "playing",
         HudCommand::ToggleStats if m.stats => "on",
         HudCommand::ToggleStats => "off",
+        HudCommand::ToggleShuffle if m.music.is_some_and(|q| q.shuffle) => "on",
+        HudCommand::ToggleShuffle => "off",
+        HudCommand::CycleRepeat => match m.music.map(|q| q.repeat).unwrap_or_default() {
+            plx_media::route::Repeat::Off => "off",
+            plx_media::route::Repeat::All => "all",
+            plx_media::route::Repeat::One => "one",
+        },
         _ => "default",
     }
 }
@@ -821,6 +828,13 @@ fn classic_glyph(act: Option<HudCommand>, m: &HudModel) -> Icon {
             SeekBy::Setting(super::command::SeekDir::Forward) => Icon::FastForward,
         },
         Some(HudCommand::FromBeginning) => Icon::Restart,
+        Some(HudCommand::ToggleShuffle) if m.music.is_some_and(|q| q.shuffle) => Icon::ShuffleOn,
+        Some(HudCommand::ToggleShuffle) => Icon::Shuffle,
+        Some(HudCommand::CycleRepeat) => match m.music.map(|q| q.repeat).unwrap_or_default() {
+            plx_media::route::Repeat::Off => Icon::Repeat,
+            plx_media::route::Repeat::All => Icon::RepeatOn,
+            plx_media::route::Repeat::One => Icon::RepeatOne,
+        },
         Some(HudCommand::GoToDetail | HudCommand::ToggleStats | HudCommand::ToggleSection(_)) => Icon::Info,
         Some(HudCommand::OpenTracks(TrackTab::Subtitles)) | None => Icon::Cc,
     }

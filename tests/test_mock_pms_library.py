@@ -488,6 +488,96 @@ class MusicFixture(unittest.TestCase):
         self.assertEqual(len(hub), 1)
         self.assertEqual((hub[0]["type"], hub[0]["Metadata"][0]["ratingKey"]), ("album", recent[0]["ratingKey"]))
 
+    def audio_queue(self, pms, container, key=None, shuffle=False):
+        uri = urllib.parse.quote(f"server://machine/com.plexapp.plugins.library/library/metadata/{container}")
+        query = f"/playQueues?type=audio&uri={uri}&shuffle={int(shuffle)}&repeat=0"
+        if key is not None:
+            query += "&key=" + urllib.parse.quote(f"/library/metadata/{key}")
+        status, _, data = pms.handle("POST", query)
+        self.assertEqual(status, 200)
+        return json.loads(data)["MediaContainer"]
+
+    @staticmethod
+    def keys(container):
+        return [row["ratingKey"] for row in container["Metadata"]]
+
+    def selected(self, container):
+        return next(row["ratingKey"] for row in container["Metadata"]
+                    if row["playQueueItemID"] == container["playQueueSelectedItemID"])
+
+    def test_an_albums_audio_queue_is_its_tracks_with_the_keyed_one_selected(self):
+        pms = self.pms()
+        album = get(pms, f"/library/metadata/{MUSIC_ARTIST_RK_BASE + 1}/children")["Metadata"][0]
+        tracks = [t["ratingKey"] for t in get(pms, f"/library/metadata/{album['ratingKey']}/children")["Metadata"]]
+        queue = self.audio_queue(pms, album["ratingKey"], key=tracks[3])
+        self.assertEqual(self.keys(queue), tracks)
+        self.assertEqual(self.selected(queue), tracks[3])
+        self.assertEqual(queue["playQueueSelectedItemOffset"], 3)
+        self.assertEqual(self.selected(self.audio_queue(pms, album["ratingKey"])), tracks[0], "no key: the first")
+
+    def test_an_artists_audio_queue_is_every_track_album_by_album(self):
+        pms = self.pms()
+        leaves = [t["ratingKey"] for t in
+                  get(pms, f"/library/metadata/{MUSIC_ARTIST_RK_BASE + 1}/allLeaves")["Metadata"]]
+        queue = self.audio_queue(pms, MUSIC_ARTIST_RK_BASE + 1)
+        self.assertEqual(self.keys(queue), leaves)
+        self.assertEqual(self.selected(queue), leaves[0])
+
+    def test_a_shuffled_queue_leads_with_the_keyed_track_and_is_the_same_every_time(self):
+        pms = self.pms()
+        artist = MUSIC_ARTIST_RK_BASE + 1
+        plain = self.keys(self.audio_queue(pms, artist))
+        shuffled = self.audio_queue(pms, artist, key=plain[5], shuffle=True)
+        self.assertEqual(self.keys(shuffled)[0], plain[5])
+        self.assertEqual(self.selected(shuffled), plain[5])
+        self.assertEqual(sorted(self.keys(shuffled)), sorted(plain))
+        self.assertNotEqual(self.keys(shuffled), plain)
+        self.assertEqual(self.keys(self.audio_queue(pms, artist, key=plain[5], shuffle=True)), self.keys(shuffled))
+
+    def test_a_reorder_keeps_the_playing_row_first_and_unshuffle_restores_the_order(self):
+        pms = self.pms()
+        artist = MUSIC_ARTIST_RK_BASE + 1
+        plain = self.keys(self.audio_queue(pms, artist, key=MUSIC_ARTIST_RK_BASE))  # unknown key: the first
+        self.audio_queue(pms, artist, key=plain[2])
+        status, _, data = pms.handle("PUT", "/playQueues/1/shuffle")
+        self.assertEqual(status, 200)
+        shuffled = json.loads(data)["MediaContainer"]
+        self.assertEqual(self.keys(shuffled)[0], plain[2])
+        self.assertEqual(self.selected(shuffled), plain[2])
+        self.assertEqual(sorted(self.keys(shuffled)), sorted(plain))
+        self.assertEqual(shuffled["playQueueVersion"], 2)
+        window = get(pms, "/playQueues/1?own=0&window=50&includeBefore=1&includeAfter=1")
+        self.assertEqual(self.keys(window), self.keys(shuffled))
+        self.assertEqual(window["playQueueSelectedItemOffset"], 0)
+        status, _, data = pms.handle("PUT", "/playQueues/1/unshuffle")
+        unshuffled = json.loads(data)["MediaContainer"]
+        self.assertEqual(self.keys(unshuffled), [plain[2]] + [k for k in plain if k != plain[2]])
+        self.assertEqual(pms.handle("PUT", "/playQueues/9/shuffle")[0], 404)
+
+    def test_a_track_stopped_past_the_threshold_counts_as_a_play(self):
+        # docs/music-plan.md, stage 5: the timeline sequence a track's play posts, and its count.
+        pms = self.pms()
+        album = get(pms, f"/library/metadata/{MUSIC_ARTIST_RK_BASE + 1}/children")["Metadata"][0]
+        track = get(pms, f"/library/metadata/{album['ratingKey']}/children")["Metadata"][0]
+        rk, before = track["ratingKey"], track.get("viewCount", 0)
+
+        def report(state, time_ms):
+            key = urllib.parse.quote(f"/library/metadata/{rk}")
+            status, _, _ = pms.handle("POST", f"/:/timeline?ratingKey={rk}&key={key}&state={state}"
+                                              f"&time={time_ms}&duration=200000")
+            self.assertEqual(status, 200)
+
+        def count():
+            return get(pms, f"/library/metadata/{rk}")["Metadata"][0].get("viewCount", 0)
+
+        report("playing", 10000)
+        report("stopped", 60000)
+        self.assertEqual(count(), before, "a stop short of the threshold is a resume point, not a play")
+        report("playing", 150000)
+        report("stopped", 200000)
+        self.assertEqual(count(), before + 1, "played to its end: one more play")
+        self.assertNotIn("viewOffset", get(pms, f"/library/metadata/{rk}")["Metadata"][0])
+
     def test_every_title_is_in_the_closed_alphabet(self):
         lib = Library(music=True)
         for it in lib.items.values():

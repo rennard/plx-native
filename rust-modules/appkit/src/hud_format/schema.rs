@@ -418,10 +418,10 @@ pub fn is_card_scoped(name: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Commands (complete for 1.0)
+// Commands (1.0's ten, and 1.3's two music modes)
 // ---------------------------------------------------------------------------------------------------
 
-/// The ten commands of 1.0. Up Next's `watch_credits` and `play_next` are fixed buttons of
+/// The ten commands of 1.0, then `toggle_shuffle` and `cycle_repeat` (1.3), which only a music track enables. Up Next's `watch_credits` and `play_next` are fixed buttons of
 /// `layout.up_next`, not part of this vocabulary.
 pub static COMMANDS: &[Cmd] = &[
     Cmd {
@@ -543,6 +543,29 @@ pub static COMMANDS: &[Cmd] = &[
             FaceState { key: "off", required: true, ladder: false },
         ],
         doc: "Stats for nerds, on or off for this session.",
+    },
+    Cmd {
+        name: "toggle_shuffle",
+        since: (1, 3),
+        params: &[],
+        rules: &[],
+        face_states: &[
+            FaceState { key: "on", required: true, ladder: false },
+            FaceState { key: "off", required: true, ladder: false },
+        ],
+        doc: "Shuffle the playing music queue, or put it back in order. Music only: disabled for a film or an episode.",
+    },
+    Cmd {
+        name: "cycle_repeat",
+        since: (1, 3),
+        params: &[],
+        rules: &[],
+        face_states: &[
+            FaceState { key: "off", required: true, ladder: false },
+            FaceState { key: "all", required: true, ladder: false },
+            FaceState { key: "one", required: true, ladder: false },
+        ],
+        doc: "Step the playing music queue's repeat: off, then the whole queue, then the playing track. Music only: disabled for a film or an episode.",
     },
 ];
 
@@ -1696,7 +1719,7 @@ mod freeze_tests {
     use std::collections::HashSet;
 
     #[test]
-    fn the_vocabulary_is_the_ten_commands_and_eleven_conditions_of_1_0() {
+    fn the_vocabulary_is_the_twelve_commands_and_eleven_conditions_of_1_3() {
         let names: Vec<_> = COMMANDS.iter().map(|c| c.name).collect();
         assert_eq!(
             names,
@@ -1710,13 +1733,14 @@ mod freeze_tests {
                 "toggle_section",
                 "from_beginning",
                 "go_to_detail",
-                "toggle_stats"
+                "toggle_stats",
+                "toggle_shuffle",
+                "cycle_repeat"
             ]
         );
         assert_eq!(CONDITIONS.len(), 11);
-        assert!(COMMANDS
-            .iter()
-            .all(|c| c.since == V1_0 && !c.doc.is_empty()));
+        assert!(COMMANDS.iter().all(|c| !c.doc.is_empty()
+            && c.since == if matches!(c.name, "toggle_shuffle" | "cycle_repeat") { (1, 3) } else { V1_0 }));
         assert!(CONDITIONS
             .iter()
             .all(|c| c.since == V1_0 && !c.doc.is_empty()));
@@ -1732,7 +1756,7 @@ mod freeze_tests {
         let unique_conditions: HashSet<_> = CONDITIONS.iter().map(|c| c.name).collect();
         assert_eq!(
             (unique_commands.len(), unique_conditions.len()),
-            (10, 11),
+            (12, 11),
             "names are unique"
         );
     }
@@ -2233,6 +2257,8 @@ mod tests {
             states("seek"),
             [("default", true, false), ("by_interval", false, true)]
         );
+        assert_eq!(states("toggle_shuffle"), [("on", true, false), ("off", true, false)]);
+        assert_eq!(states("cycle_repeat"), [("off", true, false), ("all", true, false), ("one", true, false)]);
         for single in [
             "next",
             "open_tracks",
@@ -2265,6 +2291,8 @@ mod tests {
             "from_beginning",
             "go_to_detail",
             "toggle_stats",
+            "toggle_shuffle",
+            "cycle_repeat",
         ] {
             assert!(
                 command(none).unwrap().params.is_empty(),

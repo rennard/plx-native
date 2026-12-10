@@ -364,5 +364,6 @@
   "browse.music.live": "Канцэртныя альбомы",
   "browse.music.compilations": "Зборнікі",
   "browse.music.unavailable": "Гэтая музыка недаступная на вашым серверы",
-  "browse.music.disc": "Дыск {number}"
+  "browse.music.disc": "Дыск {number}",
+  "browse.music.shuffle": "Перамяшаць"
 }

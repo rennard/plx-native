@@ -364,5 +364,6 @@
   "browse.music.live": "Albumy koncertowe",
   "browse.music.compilations": "Składanki",
   "browse.music.unavailable": "Ta muzyka nie jest dostępna na Twoim serwerze",
-  "browse.music.disc": "Płyta {number}"
+  "browse.music.disc": "Płyta {number}",
+  "browse.music.shuffle": "Losowo"
 }

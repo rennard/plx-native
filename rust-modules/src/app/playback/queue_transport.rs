@@ -22,6 +22,36 @@ pub(super) fn step(
     play(ps, pa, row, HUD_LINGER_MS, pages, bridge);
 }
 
+/// A music queue past its last row under repeat all: its container's queue asked afresh, through the same stop →
+/// resolve → start ritual as a row (`route::request_track_again`). The server chooses the first track, so there is
+/// no row to name ahead of the landing and no resume point.
+pub(super) fn play_again(
+    ps: &mut plx_media::route::PlaybackSession,
+    pa: &mut plx_media::player::adapter::PlayerAdapter,
+    queue: plx_media::route::TrackQueue,
+    pages: &mut plx_ui::dispatch::Dispatcher<super::super::bridge::AppHost>,
+    bridge: &mut super::super::bridge::Bridge,
+) -> bool {
+    let sid = plx_media::route::item_sid(plx_media::route::cur_sid(ps));
+    close_player_overlays(pages);
+    let prior = snapshot_session_sids(ps);
+    if !plx_media::player::stop_for_replacement(ps, pa) {
+        retire_outgoing_ephemerals(prior, None);
+        return false;
+    }
+    retire_outgoing_ephemerals(prior, Some(sid));
+    let requested = plx_media::route::request_track_again(ps, bridge.metadata_mut(), start_caps(), queue);
+    bridge.start_store_jobs();
+    if !requested {
+        retire_session_ephemerals(ps, None);
+        retire_ephemeral_if_live(sid);
+        return false;
+    }
+    bridge.metadata_run(plx_data::stores::metadata::MetadataCmd::RetirePlaying);
+    start_playback(ps, pa, 0, Origin::Unchanged, 0, None, pages, bridge);
+    true
+}
+
 pub(super) fn play(
     ps: &mut plx_media::route::PlaybackSession,
     pa: &mut plx_media::player::adapter::PlayerAdapter,

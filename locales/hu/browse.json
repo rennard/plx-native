@@ -332,5 +332,6 @@
   "browse.music.live": "Koncertalbumok",
   "browse.music.compilations": "Válogatások",
   "browse.music.unavailable": "Ez a zene nem érhető el a szervereden",
-  "browse.music.disc": "{number}. lemez"
+  "browse.music.disc": "{number}. lemez",
+  "browse.music.shuffle": "Keverés"
 }

@@ -416,9 +416,9 @@ of stage 2"); they are closed alongside this stage, not before it.
 | Part | State |
 |---|---|
 | **The request names its kind.** | Written. A track's own Detail page (a track whose row names no album) asks the same way, with one track (`Detail::track_row`), so no track reaches the video route. `PlayIntent::Tracks` builds a `TrackQueue` from the album's rows (`TrackRow::queue_row`) and calls `plx_media::route::request_track`. The request carries the queue (`PlaybackRequest.track`), so a retry, Previous and Next carry the same rows, and `route::is_music` answers from the press on. |
-| **The route.** | Written, without the transcode fallback. The music branch of `build_stream` (`route::music::plan`) asks the composition's qualifier for the track's own file (`qualify_track`); the product answers a FLAC, MP3 or AAC track as a URL carrier with no picture and refuses any other codec (`UriDecline::TrackCodec`), which the player shows as a failure. The server's music transcode (`docs/pms-api.md` §11) waits on the read of a real server. A track writes no viewing record yet (`writes_viewing_record`: no timeline, no scrobble; stage 5). |
+| **The route.** | Written, without the transcode fallback. The music branch of `build_stream` (`route::music::plan`) asks the composition's qualifier for the track's own file (`qualify_track`); the product answers a FLAC, MP3 or AAC track as a URL carrier with no picture and refuses any other codec (`UriDecline::TrackCodec`), which the player shows as a failure. The server's music transcode (`docs/pms-api.md` §11) waits on the read of a real server. Since stage 5 a track reports its timeline and stop like a video (`writes_viewing_record`). |
 | **The engine work.** | Written. A source with no picture runs on no display path: `UriSource::without_picture`, and `UriBackend` binds nothing for it (`Unbound`), so no ACB or exported window is made and the offer asks no `ready_to_start`. `fw-compat-reviewer` (2026-12-10, from source: no FFI, linkage or build input changed; CI grades the ELF): no findings. No Cargo input changed. |
-| **Music mode of the player page.** | Written. `screens/src/player/music.rs`: a track is drawn with the embedded HUD package `builtin:music` (`appkit/src/hud_format/fixtures/music/`), whatever HUD the viewer chose, over the album art as the ground (`plx_ui::art_ground`). The package places the artist and album (the request's context line) over the title, the shared playbar with time played and time left (`clocks: "ends"`), and Previous, play/pause and Next. It places no track or subtitle menu, no More and no section; it is read for the music vocabulary (`hud_format::reach::Vocabulary::Music`), which asks for no More disc because nothing folds into one, and every other package is still checked for video. The transport stays up for a track, and BACK leaves in one press. The id `builtin:music` is reserved like `builtin:classic`. It is compiled at boot beside the viewer's HUD (`run::adopt_hud`); what that costs on the set is unmeasured and is read from the boot at the television check. Previous and Next step through the album (`Controls::now`). A track that ends leaves the player: following it with the next is stage 4's. |
+| **Music mode of the player page.** | Written. `screens/src/player/music.rs`: a track is drawn with the embedded HUD package `builtin:music` (`appkit/src/hud_format/fixtures/music/`), whatever HUD the viewer chose, over the album art as the ground (`plx_ui::art_ground`). The package places the artist and album (the request's context line) over the title, the shared playbar with time played and time left (`clocks: "ends"`), and Previous, play/pause and Next. It places no track or subtitle menu, no More and no section; it is read for the music vocabulary (`hud_format::reach::Vocabulary::Music`), which asks for no More disc because nothing folds into one, and every other package is still checked for video. The transport stays up for a track, and BACK leaves in one press. The id `builtin:music` is reserved like `builtin:classic`. It is compiled at boot beside the viewer's HUD (`run::adopt_hud`); what that costs on the set is unmeasured and is read from the boot at the television check. Previous and Next step through the queue (`Controls::now`); since stage 4 a track that ends is followed by the next, and the package places Shuffle and Repeat. |
 | **Remove everything under "What gets removed".** | Done, all five. |
 
 *Exit, on the television:* a FLAC, an MP3 and an AAC track each play, seek, pause and stop; BACK
@@ -434,6 +434,16 @@ returns to the album page; a video plays normally afterwards. Elapsed time and s
 *Exit:* host tests for queue order under each mode against the mock server; on the set, an album plays
 through, shuffled and repeated.
 
+### Where stage 4 stands (2026-12-10)
+
+| Part | State |
+|---|---|
+| **The server queue.** | Written. A request that names its container (`TrackQueue::of_container`: the album's Play and Shuffle) asks the server for an audio queue of it on the resolve worker (`Client::create_audio_play_queue`, `docs/pms-api.md` §11, "An audio play queue"), and the landing takes the server's rows and selected track (`route::music::plan`, `decision::settle_track_request`). A server that refuses plays the track among the album's own rows, as stage 3 did. A track's own Detail page names no container and asks for no queue. The shape is the spec's, not read from a server. |
+| **The next track.** | Written. `app::playback::finish_playback` asks `route::music_successor` first: the next row, the same row under repeat one, the container's queue afresh past the last row under repeat all, else the player leaves as before. Up Next stays episodes-only. |
+| **Shuffle and repeat.** | Written. HUD format 1.3 adds `toggle_shuffle` (`{on, off}`) and `cycle_repeat` (`{off, all, one}`), enabled only for a track; `builtin:music` declares 1.3 and places them either side of the transport, drawn with the app's new glyphs (`Icon::Shuffle`/`ShuffleOn`, `Repeat`/`RepeatOn`/`RepeatOne`, the on states marked with a dot). Shuffle mid-track reorders the server queue behind the playing track (`PUT /playQueues/{id}/shuffle`, read again and installed by `route::pump_queue_reorder`); repeat is the player's, not the server's. The album page has Shuffle beside Play. |
+| **An artist's queue.** | The route and the mock take an artist as a container, but the artist page has no Play or Shuffle control yet, so nothing on screen asks for one. |
+| **On the set.** | Not yet run: an album played through, shuffled and repeated. |
+
 ## Stage 5: play counts
 
 - Music sessions report through the existing timeline path with the right type, and scrobble at the
@@ -441,6 +451,16 @@ through, shuffled and repeated.
 
 *Exit:* the mock server records the expected timeline sequence; on the set, under a guest profile, a
 finished track raises its play count on the server.
+
+### Where stage 5 stands (2026-12-10)
+
+Written and host-tested; not run on the set. `route::writes_viewing_record` no longer exempts a track, so a
+track takes a timeline lease and its stop posts `stopped` under its own key and its audio queue's item
+(`decision_timeline_tests::a_track_that_ended_reports_stopped_at_its_end_under_its_queue_item`, against a
+recording loopback server). The timeline has no `type` parameter to set (`docs/pms-api.md` §11, "Reporting a
+track"). A finished stop below the server's threshold scrobbles, one past it is the server's to count, the
+rule an episode follows; that PMS uses the same ~90 % for a track is assumed. The mock counts a track stopped
+at 90 % or more as a play. The set check waits on point 4 below.
 
 ## Stage 6: playlists and search
 

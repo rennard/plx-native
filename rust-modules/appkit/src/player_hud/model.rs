@@ -83,9 +83,19 @@ pub struct HudModel {
     pub skip_secs: u32,
     /// Stats for nerds is up (`app::diagnostics::enabled()`): the `on` of a `toggle_stats` face.
     pub stats: bool,
+    /// The playing music queue's shuffle and repeat (`plx_media::route::music_modes`): `None` for anything
+    /// that is not a music track, which is what disables `toggle_shuffle` and `cycle_repeat`.
+    pub music: Option<MusicModes>,
     /// `plx_media::player::bitmap_by_key`: the lookup `draw_subtitle_bitmap` calls when the key
     /// changes. Injected so this module never names the player.
     pub bitmap_by_key: BitmapLookup,
+}
+
+/// A music queue's modes, the state a `toggle_shuffle` or `cycle_repeat` face is picked at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MusicModes {
+    pub shuffle: bool,
+    pub repeat: plx_media::route::Repeat,
 }
 
 /// The lookup an idle model carries: no cue.
@@ -118,6 +128,7 @@ impl Default for HudModel {
             detail: false,
             skip_secs: 10,
             stats: false,
+            music: None,
             bitmap_key: None,
             bitmap_by_key: no_bitmap,
         }

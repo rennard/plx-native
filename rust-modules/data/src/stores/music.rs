@@ -23,8 +23,8 @@
 //! the Collection page's (`stores::tape`).
 //!
 //! A music row wears no watched mark (`docs/music-plan.md`, "What the card kinds changed"), so the
-//! store takes no view-state edit and stamps no read against the view ledger. Play counts are
-//! stage 5's, and that is where an edit would join.
+//! store takes no view-state edit and stamps no read against the view ledger. A track's plays reach
+//! the server through the player's timeline (stage 5); no page here draws a count, so nothing joins.
 
 use super::music_job::{
     music_addr, AlbumHead, ArtistHead, Landing, Mail, MusicAdapter, MusicPort, MusicReq, Work,

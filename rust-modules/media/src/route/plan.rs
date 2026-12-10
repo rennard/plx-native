@@ -3531,7 +3531,7 @@ pub(super) fn no_backend_text(uri: Option<super::uri_preflight::UriDecline>,
 
 /// The play queue's answer joins the plan. Destructured whole, so a field `QueueInfo` gains cannot
 /// be dropped here unnoticed.
-fn land_queue(plan: &mut Plan, q: QueueInfo) {
+pub(super) fn land_queue(plan: &mut Plan, q: QueueInfo) {
     let QueueInfo { machine_id, id, item_id, version, up_next, rows } = q;
     plan.machine_id = machine_id;
     plan.pq_id = id;

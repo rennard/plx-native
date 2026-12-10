@@ -1671,6 +1671,11 @@ pub enum PlayIntent {
         sid: plx_plex::plex::ServerId,
         tracks: Vec<plx_data::music::TrackRow>,
         start: usize,
+        /// The album or artist the tracks are of, whose server play queue plays them (`docs/music-plan.md`,
+        /// stage 4); empty for a track with none (a track's own page), which plays among `tracks` alone.
+        container: String,
+        /// Shuffled: the server deals the queue and its first track, and `start` names none.
+        shuffle: bool,
     },
 }
 
@@ -1680,8 +1685,9 @@ impl std::fmt::Debug for PlayIntent {
             Self::Item { sid, rk, .. } => write!(f, "PlayIntent::Item({}, {rk})", sid.raw()),
             Self::Movie { item, .. } => write!(f, "PlayIntent::Movie({}, {})", item.sid.raw(), item.rk),
             Self::Live { sid, dvr, channel, .. } => write!(f, "PlayIntent::Live({}, {dvr}, {channel})", sid.raw()),
-            Self::Tracks { sid, tracks, start } => write!(f, "PlayIntent::Tracks({}, {} of {})", sid.raw(),
-                tracks.get(*start).map_or("", |t| t.rk.as_str()), tracks.len()),
+            Self::Tracks { sid, tracks, start, container, shuffle } => write!(f,
+                "PlayIntent::Tracks({}, {} of {}, of {container}{})", sid.raw(),
+                tracks.get(*start).map_or("", |t| t.rk.as_str()), tracks.len(), if *shuffle { ", shuffled" } else { "" }),
         }
     }
 }

@@ -2520,5 +2520,9 @@
       "number": "i64"
     },
     "description": "Album page heading over the tracks of one disc of a multi-disc album; {number} is the disc's number"
+  },
+  "browse.music.shuffle": {
+    "value": "Shuffle",
+    "description": "Album page button beside Play: plays the album's tracks in a shuffled order. One short word or phrase; it sits on a pill."
   }
 }

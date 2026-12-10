@@ -17,5 +17,13 @@
     "args": {
       "seconds": "i64"
     }
+  },
+  "player.hud.shuffle": {
+    "value": "Shuffle",
+    "description": "Label for a music player HUD control that shuffles the playing queue or puts it back in order; its glyph shows whether shuffle is on."
+  },
+  "player.hud.repeat": {
+    "value": "Repeat",
+    "description": "Label for a music player HUD control that steps repeat through off, the whole queue and the playing track; its glyph shows which."
   }
 }

@@ -267,7 +267,7 @@ impl FormId for Action {
             Action::None => 0,
             Action::ToggleStats => 1,
             Action::SendDiagnostics => 2,
-            // 30..=43: the folded commands, one key each (the four a package can never fold are listed so a
+            // 30..=45: the folded commands, one key each (the four a package can never fold are listed so a
             // new command cannot compile without claiming one)
             Action::Hud(command) => match command {
                 HudCommand::Previous => 30,
@@ -281,6 +281,8 @@ impl FormId for Action {
                 HudCommand::Seek(_) => 41,
                 HudCommand::OpenMore(_) => 42,
                 HudCommand::ToggleStats => 43,
+                HudCommand::ToggleShuffle => 44,
+                HudCommand::CycleRepeat => 45,
             },
             Action::SetQuality(Quality::Auto) => 10,
             Action::SetQuality(Quality::Original) => 11,
@@ -348,6 +350,8 @@ impl MoreRow {
                     HudCommand::Seek(_) => "seek",
                     HudCommand::OpenMore(_) => "more",
                     HudCommand::ToggleStats => "stats",
+                    HudCommand::ToggleShuffle => "shuffle",
+                    HudCommand::CycleRepeat => "repeat",
                 }),
             },
         }

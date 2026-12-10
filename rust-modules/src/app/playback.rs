@@ -1559,6 +1559,9 @@ pub(crate) fn finish_playback(
     player.session.finish_metric_request(
         plx_media::player::attempt_metrics::RequestOutcome::Ended);
     pa.sync_request_metrics(&mut player.session);
+    if play_music_successor(&mut player.session, pa, pages, bridge) {
+        return true;
+    }
     if plx_media::route::next_episode_mode() != plx_media::route::NextEpisodeMode::Off
         && play_up_next(&mut player.session, pa, HUD_LINGER_MS, pages, bridge)
     {
@@ -1613,6 +1616,34 @@ pub(crate) fn activate_ctrl_row(
         }
         ControlSlot::Skip(pr) => perform_skip_prompt(player, pa, repause_at, pr, refresh_hubs, pages, bridge),
         ControlSlot::Discs(_) => false,
+    }
+}
+
+/// **A music track ended: start what follows it** under the queue's repeat (`route::music_successor`): the next
+/// row, the same row again (repeat one), or the container's queue afresh past the last row (repeat all). No page
+/// change: the player stays up for the next track. `false` when nothing follows (repeat off at the end of the
+/// queue, or not a track), which leaves the player as a film's end does. Finishing a track is a finished play: the
+/// stop the replacement makes scrobbles it (`ps.finished`).
+fn play_music_successor(
+    ps: &mut plx_media::route::PlaybackSession,
+    pa: &mut plx_media::player::adapter::PlayerAdapter,
+    pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    bridge: &mut super::bridge::Bridge,
+) -> bool {
+    if plx_media::player::server_stop_applies(ps) || !room_allows_queue(bridge.watch_party_seat()) {
+        return false;
+    }
+    let Some(next) = plx_media::route::music_successor(ps) else { return false };
+    ps.finished = true;
+    match next {
+        plx_media::route::Successor::Row(row) => {
+            log(&format!("music: next rk={}", row.rk));
+            queue_transport::play(ps, pa, row, 0, pages, bridge)
+        }
+        plx_media::route::Successor::Again(queue) => {
+            log("music: repeat all from the start of the queue");
+            queue_transport::play_again(ps, pa, queue, pages, bridge)
+        }
     }
 }
 
@@ -1908,6 +1939,10 @@ pub(crate) fn perform_hud_command(
             }
         }
         HudCommand::ToggleStats => crate::app::diagnostics::toggle(),
+        // The music queue's modes are the session's (`route::music`): shuffle reorders the server's queue
+        // behind the playing track, repeat is read when the track ends (`finish_playback`).
+        HudCommand::ToggleShuffle => { plx_media::route::toggle_shuffle(&mut player.session); }
+        HudCommand::CycleRepeat => { plx_media::route::cycle_repeat(&mut player.session); }
     }
     super::bridge::send_player_message(pages,
         plx_screens::registry::AppMsg::PlayerExtendHud { now, duration_ms: HUD_LINGER_MS });

@@ -252,6 +252,20 @@ pub enum Icon {
     Sort,
     /// Permanent deletion, distinct from the reversible Remove actions' X.
     Trash,
+    // ---- Music queue modes (docs/music-plan.md, stage 4) ----
+    //
+    // Stroked at the inline 2.2 weight. The glyph sits in the top 18 units; an `On` mark adds a dot under it in
+    // the bottom band, so turning a mode on never moves the glyph.
+    /// Two crossing arrows: shuffle, off.
+    Shuffle,
+    /// [`Icon::Shuffle`] with the on dot.
+    ShuffleOn,
+    /// A loop of two arrows: repeat, off.
+    Repeat,
+    /// [`Icon::Repeat`] with the on dot: repeat the whole queue.
+    RepeatOn,
+    /// [`Icon::RepeatOn`] with a 1 in the loop: repeat the playing track.
+    RepeatOne,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -375,6 +389,11 @@ fn src(id: Icon) -> &'static str {
         Icon::ServerSlash => include_str!("../../../assets/icons/server-slash.svg"),
         Icon::CircleSlash => include_str!("../../../assets/icons/circle-slash.svg"),
         Icon::Sort => include_str!("../../../assets/icons/sort.svg"),
+        Icon::Shuffle => include_str!("../../../assets/icons/shuffle.svg"),
+        Icon::ShuffleOn => include_str!("../../../assets/icons/shuffle-on.svg"),
+        Icon::Repeat => include_str!("../../../assets/icons/repeat.svg"),
+        Icon::RepeatOn => include_str!("../../../assets/icons/repeat-on.svg"),
+        Icon::RepeatOne => include_str!("../../../assets/icons/repeat-one.svg"),
     }
 }
 

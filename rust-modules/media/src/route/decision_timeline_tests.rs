@@ -2967,3 +2967,63 @@ fn repointed_permanent_server_after_snapshot_uses_new_client_in_build_stream_and
         "superseded old_client origin must receive no requests"
     );
 }
+
+/// **A music track reports like a video** (`docs/music-plan.md`, stage 5): a playing track takes a timeline lease,
+/// and the stop of a track that played to its end posts `stopped` at its end under its own key and its audio queue's
+/// item, which the server counts as a play past its threshold, so no scrobble is added on top (a second play). A
+/// finished stop below the threshold scrobbles, as an episode's does. Against a recording loopback server only.
+#[test]
+fn a_track_that_ended_reports_stopped_at_its_end_under_its_queue_item() {
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    drain_scrobble();
+    reset_session(&mut ps);
+    reset_player_control_for_test(&ps);
+    let _ = take_landed_stops();
+
+    let server = RecordingServer::start();
+    let sid = plx_plex::plex::register_for_test("track-stop", "127.0.0.1", server.port, "tok", "track-client");
+    apply_plan(
+        &mut ps,
+        Plan {
+            sid,
+            sess: "logical-track".into(),
+            pq_id: "77".into(),
+            pq_item_id: "502".into(),
+            playing: Some(plx_data::metadata::PlayingItem {
+                sid,
+                rk: "936042".into(),
+                kind: "track".into(),
+                ..plx_data::metadata::PlayingItem::with_subs(Vec::new())
+            }),
+            ..Default::default()
+        },
+        "936042",
+    );
+    assert_eq!(cur_kind(&ps), "track");
+    assert!(writes_viewing_record(&ps), "a track writes the viewing record a video does");
+    assert!(begin_timeline_reporting(&ps).is_some(), "a playing track reports its timeline");
+
+    // The track played to its end and the next one starts: a finished play.
+    ps.finished = true;
+    scrobble_stop(&mut ps, Some(("936042".into(), 200_000, 200_000)), None);
+    drain_scrobble();
+    let lines = server.lines();
+    assert_eq!(lines.len(), 1, "the stopped report, which the server counts: {lines:?}");
+    assert!(lines[0].contains("/:/timeline?") && lines[0].contains("ratingKey=936042")
+        && lines[0].contains("state=stopped") && lines[0].contains("time=200000")
+        && lines[0].contains("playQueueID=77") && lines[0].contains("playQueueItemID=502"), "{}", lines[0]);
+
+    // Finished below the threshold: the scrobble follows the report.
+    ps.finished = true;
+    scrobble_stop(&mut ps, Some(("936042".into(), 30_000, 200_000)), None);
+    drain_scrobble();
+    let lines = server.lines();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[2].contains("/:/scrobble?key=936042"), "{}", lines[2]);
+
+    server.stop();
+    plx_plex::plex::reset_servers_for_test();
+    reset_session(&mut ps);
+    reset_player_control_for_test(&ps);
+}

@@ -843,6 +843,8 @@ fn hud_model(
         detail: !is_live && plx_appkit::info_panel::detail_rk(meta).is_some(),
         skip_secs: u32::try_from(plx_media::route::skip_interval().ns() / 1_000_000_000).unwrap_or(10),
         stats: crate::app::diagnostics::enabled(),
+        music: plx_media::route::music_modes(ps)
+            .map(|(shuffle, repeat)| plx_appkit::player_hud::model::MusicModes { shuffle, repeat }),
         bitmap_key: plx_media::player::active_bitmap_key(playpos_ns),
         bitmap_by_key: plx_media::player::bitmap_by_key,
     }
@@ -3731,6 +3733,10 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
                 if let Some(outcome) = plx_media::player::land_resume(&mut app.player.session, &mut app.adapters.player) {
                     app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
                     finish_landed_play(app, matches!(outcome, plx_media::player::ResumeOutcome::Prepared));
+                }
+                // A shuffle's reorder of the playing music queue landed: the rows after the track follow it.
+                if plx_media::route::pump_queue_reorder(&mut app.player.session) {
+                    app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
                 }
                 if let Some(r) = plx_media::route::pump_play(&mut app.player.session, app.runtime.metadata_mut()) {
                     // A live channel's plan landing joins the profile's Recent. `pump_play` hands back a

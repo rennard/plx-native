@@ -300,7 +300,11 @@ mod tests {
                 for paused in [false, true] {
                     let state = hud.compiled.lookup(0, Slot::Discs, false, pair, paused).expect("the compact state");
                     let commands: Vec<&str> = state.controls.iter().map(|control| control.command.as_str()).collect();
-                    let want: &[&str] = if pair { &["previous", "toggle_play", "next"] } else { &["toggle_play"] };
+                    let want: &[&str] = if pair {
+                        &["toggle_shuffle", "previous", "toggle_play", "next", "cycle_repeat"]
+                    } else {
+                        &["toggle_shuffle", "toggle_play", "cycle_repeat"]
+                    };
                     assert_eq!(commands, want, "{} pair={pair} paused={paused}", language.tag());
                 }
             }

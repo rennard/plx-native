@@ -9549,7 +9549,6 @@ pub fn scrobble_stop(
 ) {
     if !writes_viewing_record(ps) {
         // A trailer writes no watch state, but its `/decision` reserved a stream slot all the same.
-        // A track (which writes none until stage 5) has its play's session released the same way.
         // Retired off the main thread, like an abandoned plan's identities, and never behind
         // `drain_scrobble`: a trailer's retirement must not wait for a film's stop worker.
         let logical = sess(ps);
@@ -11385,6 +11384,31 @@ pub(super) fn adopt_playqueue(
     Some(queue_info_from_result(mid, q))
 }
 
+/// **A music track's server queue** (`route::music`): the audio queue of the album or artist `container`, started at
+/// `rk` (or where the server chooses when it is empty), shuffled or not. `None` when the server has no identity to
+/// name or refused the queue: the caller keeps the rows the track was started among.
+pub(super) fn resolve_audio_playqueue(
+    c: &plx_plex::plex::Client,
+    container: &str,
+    rk: &str,
+    shuffle: bool,
+    session: &str,
+    cached: &str,
+) -> Option<QueueInfo> {
+    let (mid, effective) = queue_machine_identity(c, cached);
+    if effective.is_empty() {
+        crate::player::log("playqueue: no machineIdentifier (skip)");
+        return None;
+    }
+    match c.create_audio_play_queue(&effective, container, rk, shuffle, session) {
+        Some(q) => Some(queue_info_from_result(mid, q)),
+        None => {
+            crate::player::log("playqueue: audio POST failed; the track's own rows are its queue");
+            None
+        }
+    }
+}
+
 pub(super) fn resolve_playqueue(
     c: &plx_plex::plex::Client,
     rk: &str,
@@ -11799,13 +11823,13 @@ pub fn preview_request(ps: &PlaybackSession) -> bool {
 }
 
 /// Does the installed session write to the account's viewing record: timeline reports and the stop
-/// scrobble? A hero preview never does ([`preview_request`]). A music track does not yet: music
-/// reports through the timeline with its own type in stage 5 of `docs/music-plan.md`, and until then
-/// a track must not reach a household's record at all, least of all as a video. Read from the
-/// INSTALLED session (the landed item's kind), like `preview_request`, so a request made while a
-/// film still plays does not silence that film's final stop.
+/// scrobble? A hero preview never does ([`preview_request`]). Everything else does, a music track
+/// included (`docs/music-plan.md`, stage 5): its timeline names the track's own key and its audio
+/// queue's item, which is what makes the server count it as a listen and not a view. Read from the
+/// INSTALLED session, like `preview_request`, so a request made while a film still plays does not
+/// silence that film's final stop.
 pub fn writes_viewing_record(ps: &PlaybackSession) -> bool {
-    !preview_request(ps) && ps.cur_kind != "track"
+    !preview_request(ps)
 }
 
 /// Attach the UI's resume point to the resolve currently in flight.
@@ -11890,8 +11914,10 @@ pub fn request_play(
 }
 
 /// Play the music track `rk` among `queue` (an album's tracks, in playing order), from its start.
-/// A track resolves through the route's music branch (`route::music`) to the URI engine, with
-/// `queue` as the session's queue rows; a `rk` that is not one of `queue`'s tracks starts nothing.
+/// A track resolves through the route's music branch (`route::music`) to the URI engine, its queue the server's
+/// audio queue of `queue`'s container, or `queue`'s rows when it has none or the server refuses. An empty `rk`
+/// starts where the server's queue of the container starts (an artist's Play, a Shuffle); a `rk` that is not one of
+/// `queue`'s tracks, or an empty one with no container, starts nothing.
 pub fn request_track(
     ps: &mut PlaybackSession,
     meta: &mut plx_data::stores::metadata::MetadataStore,
@@ -11900,9 +11926,27 @@ pub fn request_track(
     sid: ServerId,
     rk: &str,
 ) -> bool {
-    let Some(row) = queue.row(sid, rk).cloned() else { return false };
+    request_track_with(ps, meta, caps, queue, sid, rk, None)
+}
+
+/// [`request_track`], continuing the server queue `continuation` when the step has one.
+fn request_track_with(
+    ps: &mut PlaybackSession,
+    meta: &mut plx_data::stores::metadata::MetadataStore,
+    caps: std::sync::Arc<plx_os::devcaps::Caps>,
+    queue: super::music::TrackQueue,
+    sid: ServerId,
+    rk: &str,
+    continuation: Option<super::queue_navigation::QueueContinuation>,
+) -> bool {
+    let row = if rk.is_empty() && !queue.container().is_empty() {
+        plx_plex::plex::QueueRow { sid, ..Default::default() }
+    } else {
+        let Some(row) = queue.row(sid, rk).cloned() else { return false };
+        row
+    };
     let ctx = super::music::kicker(&row);
-    request_play_inner(
+    request_play_with_queue(
         ps,
         meta,
         caps,
@@ -11925,12 +11969,145 @@ pub fn request_track(
         None,
         false,
         crate::player::report::AttemptOrigin::Fresh,
+        continuation,
+        false,
+        None,
     )
+}
+
+/// **The landing settles a track's request on the track that resolved.** A play that named no track (an artist's
+/// Play, a Shuffle) lands on the one the server queue selected, and every play takes the server queue's rows as
+/// its queue: the request is rewritten to name that track and those rows, with its title and context line, so the
+/// player's music mode, a retry and the next step read the track that plays. The landed key, which `apply_plan`
+/// installs. Anything but a landed track is left as it is.
+fn settle_track_request(ps: &mut PlaybackSession, plan: &Plan, rk: String) -> String {
+    let Some(item) = plan.playing.as_ref().filter(|item| item.kind == "track") else { return rk };
+    let Some(request) = ps.request.as_mut().filter(|r| r.track.is_some()) else { return rk };
+    let Some(queue) = request.track.as_ref() else { return rk };
+    let queue = queue.with_rows(&plan.queue);
+    let Some(row) = queue.row(plan.sid, &item.rk).cloned() else { return rk };
+    request.track = Some(queue);
+    if request.rk == row.rk && request.sid == row.sid {
+        return row.rk;
+    }
+    request.rk = row.rk.clone();
+    request.part = row.part.clone();
+    request.acodec = row.acodec.clone();
+    request.title = row.title.clone();
+    request.ctx = super::music::kicker(&row);
+    let (title, ctx) = (request.title.clone(), request.ctx.clone());
+    // SAFETY: the buffers' lengths come from the same fixed arrays as their pointers.
+    unsafe {
+        set_c(ps.title.as_mut_ptr(), ps.title.len(), &title);
+        set_c(ps.ctxline.as_mut_ptr(), ps.ctxline.len(), plx_data::metadata::context_label(&ctx));
+    }
+    row.rk
 }
 
 /// The tracks the playing track was started among, `None` unless a music track is playing.
 fn playing_track_queue(ps: &PlaybackSession) -> Option<super::music::TrackQueue> {
     ps.request.as_ref().and_then(|request| request.track.clone())
+}
+
+/// **What plays when the playing track ends** ([`super::music::successor`]): the next row of its queue, the same
+/// one under repeat one, the container's queue afresh past the last row under repeat all. `None` for anything but a
+/// track, and at the end of a queue with repeat off. Cloned: the caller starts it after the session has let go.
+pub fn music_successor(ps: &PlaybackSession) -> Option<super::music::Successor> {
+    let queue = ps.request.as_ref()?.track.as_ref()?;
+    with_queue(ps, |rows| {
+        let current = plx_plex::plex::queue_index_of(rows, pq_item_id(ps).parse().unwrap_or(0), cur_sid(ps), &cur_rk(ps));
+        super::music::successor(queue, rows, current)
+    })
+}
+
+/// Start `again`, the playing track's container queue, afresh from where the server starts it (repeat all past the
+/// last row). The same door as an album's Play.
+pub fn request_track_again(
+    ps: &mut PlaybackSession,
+    meta: &mut plx_data::stores::metadata::MetadataStore,
+    caps: std::sync::Arc<plx_os::devcaps::Caps>,
+    again: super::music::TrackQueue,
+) -> bool {
+    let sid = cur_sid(ps);
+    request_track(ps, meta, caps, again, sid, "")
+}
+
+/// **The playing queue's two modes**: shuffled or not, and its repeat. `None` unless a music track is playing or
+/// resolving: the music HUD's shuffle and repeat controls draw them.
+pub fn music_modes(ps: &PlaybackSession) -> Option<(bool, super::music::Repeat)> {
+    let queue = ps.request.as_ref()?.track.as_ref()?;
+    Some((queue.shuffle(), queue.repeat()))
+}
+
+/// A reorder of the playing server queue that has landed: the queue it was asked of, the row playing when it was
+/// asked, and the queue read again after the server reordered it.
+struct ReorderLanding {
+    sid: ServerId,
+    pq_id: String,
+    item_id: String,
+    version: i64,
+    rows: Vec<plx_plex::plex::QueueRow>,
+}
+
+/// The one reorder in flight's answer (`toggle_shuffle`'s worker writes it, `pump_queue_reorder` takes it).
+static REORDER_SLOT: Mutex<Option<ReorderLanding>> = Mutex::new(None);
+
+/// **Shuffle the playing queue, or put it back in order.** The queue's flag flips at once (the HUD shows it), and a
+/// server queue is reordered (`PUT /playQueues/{id}/shuffle` or `/unshuffle`) and read again on a worker: the
+/// playing track keeps playing, and the rows after it follow the new order when the answer lands
+/// ([`pump_queue_reorder`]). With no server queue (the server refused one) only the flag moves, which the next play
+/// of the container asks for. `false` when no track plays.
+pub fn toggle_shuffle(ps: &mut PlaybackSession) -> bool {
+    let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()) else { return false };
+    let on = !queue.shuffle();
+    queue.set_shuffle(on);
+    crate::player::log(&format!("music: shuffle {}", if on { "on" } else { "off" }));
+    let (sid, pq, item_id, rk) = (cur_sid(ps), pq_id(ps), pq_item_id(ps), cur_rk(ps));
+    let Some(id) = pq.parse::<i64>().ok().filter(|id| *id > 0) else { return true };
+    let Some(client) = cur_client(ps) else { return true };
+    plx_base::task::spawn_small_or_inline(
+        "pq-reorder",
+        const { &plx_base::task::BlockingLabel::new("play queue reorder (worker thread refused)") },
+        move || {
+            let Some(queue) = client.reorder_play_queue(id, on, &rk) else {
+                crate::player::log("music: the server did not reorder the queue; the order stands");
+                return;
+            };
+            *REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(ReorderLanding {
+                sid, pq_id: pq, item_id, version: queue.version, rows: queue.items,
+            });
+        },
+    );
+    true
+}
+
+/// **Install a landed reorder** (MAIN THREAD, once a frame): the reordered rows become the session's queue and the
+/// track's, when the queue is still the one asked of and the same row still plays. A step that moved on since
+/// drops it: the step's own window read already holds the server's new order. `true` when rows were installed.
+pub fn pump_queue_reorder(ps: &mut PlaybackSession) -> bool {
+    let Some(landing) = REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
+    if landing.sid != cur_sid(ps) || landing.pq_id != ps.pq_id || landing.item_id != ps.pq_item_id
+        || !landing.rows.iter().any(|row| row.item_id.to_string() == landing.item_id) {
+        return false;
+    }
+    if let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()) {
+        *queue = queue.with_rows(&landing.rows);
+    }
+    ps.queue = landing.rows;
+    if landing.version > 0 {
+        ps.pq_version = landing.version;
+    }
+    true
+}
+
+/// Step the playing queue's repeat to its next mode (Off, All, One). A flag of the queue and nothing more: the end
+/// of a track reads it ([`music_successor`]), and a step carries it on.
+pub fn cycle_repeat(ps: &mut PlaybackSession) -> bool {
+    let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()) else { return false };
+    let next = queue.repeat().cycled();
+    queue.set_repeat(next);
+    crate::player::log(&format!("music: repeat {next:?}"));
+    true
 }
 
 /// Start an existing queue item without replacing the queue and losing its preceding rows.
@@ -11943,9 +12120,11 @@ pub fn request_play_queue_item(
     row: &plx_plex::plex::QueueRow,
     ctx: &str,
 ) -> bool {
-    // A music track's queue is the rows it was started among, which the track door carries.
+    // A music track's step continues its server queue, through the track door, with the rows it holds now.
     if let Some(queue) = playing_track_queue(ps).filter(|_| row.kind == "track") {
-        return request_track(ps, meta, caps, queue, row.sid, &row.rk);
+        let continuation = super::queue_navigation::QueueContinuation::capture(ps, row);
+        let queue = with_queue(ps, |rows| queue.with_rows(rows));
+        return request_track_with(ps, meta, caps, queue, row.sid, &row.rk, continuation);
     }
     let title = if row.show_title.is_empty() {
         &row.title
@@ -12381,7 +12560,9 @@ fn request_play_with_queue(
     let part = &request.part;
     let title = &request.title;
     let ctx = &request.ctx;
-    if part.is_empty() && rk.is_empty() && request.live.is_none() {
+    // A track with a container may name none: the server's queue of the container says which plays.
+    let server_chooses = request.track.as_ref().is_some_and(|queue| !queue.container().is_empty());
+    if part.is_empty() && rk.is_empty() && request.live.is_none() && !server_chooses {
         return false;
     }
     let Some(accepted_revision) = begin_playback_request() else {
@@ -13166,6 +13347,7 @@ pub fn pump_play(ps: &mut PlaybackSession, meta: &mut plx_data::stores::metadata
     if !is_preview(ps) {
         ACTIVE_TRACE_GENERATION.store(trace_generation, Ordering::SeqCst);
     }
+    let rk = settle_track_request(ps, &plan, rk);
     let route_start = apply_plan(ps, meta, plan, &rk, candidate_purpose);
     let uri_offer = match (uri_known, uri_pms_known, uri_selection, uri_duration_ms, route_start) {
         (Some(known), _, Some(selection), Some(duration_ms), Some(ticket))
@@ -16018,7 +16200,7 @@ pub fn set_forced_only_lang_for_test(ps: &mut PlaybackSession, lang: &str) {
 /// is not reset here: the new reporter's first report still stops it when the reload (or a
 /// rollback's rebase) retired it.
 pub fn begin_timeline_reporting(ps: &PlaybackSession) -> Option<TimelineLease> {
-    // A trailer never writes watch state, whatever became of its preview flag, nor (yet) a track.
+    // A trailer never writes watch state, whatever became of its preview flag.
     if !writes_viewing_record(ps) {
         return None;
     }
@@ -16366,6 +16548,10 @@ mod queue_beside_tests;
 #[cfg(test)]
 #[path = "decision_queue_predecessor_tests.rs"]
 mod queue_predecessor_tests;
+
+#[cfg(test)]
+#[path = "decision_music_queue_tests.rs"]
+mod music_queue_tests;
 
 #[cfg(test)]
 #[path = "decision_track_memory_tests.rs"]

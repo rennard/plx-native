@@ -719,6 +719,31 @@ def show_episodes_of(items, show_rk):
     return show
 
 
+def music_tracks_of(items, container):
+    """The tracks of the album or artist `container` in `items`, in playing order: an artist's albums oldest
+    first (by year, then key), each album's tracks by disc and number. What an audio PlayQueue of it holds."""
+    rk = str(container["ratingKey"])
+    if container["type"] == "album":
+        albums = [container]
+    else:
+        albums = sorted((x for x in items.values() if x["type"] == "album" and x.get("parentRatingKey") == rk),
+                        key=lambda x: (x.get("year", 0), int(x["ratingKey"])))
+    tracks = []
+    for album in albums:
+        own = [x for x in items.values() if x["type"] == "track" and x.get("parentRatingKey") == str(album["ratingKey"])]
+        own.sort(key=lambda x: (x.get("parentIndex", 1), x.get("index", 0)))
+        tracks.extend(own)
+    return tracks
+
+
+def shuffled_tracks(rows, seed, lead):
+    """`rows` in a shuffled order drawn from `seed` (a container's key or a queue id), `lead` first when it is
+    one of them, else the shuffle's own first: the order a shuffled audio PlayQueue answers in this mock."""
+    rest = [row for row in rows if row is not lead]
+    random.Random(f"shuffle-{seed}").shuffle(rest)
+    return ([lead] if lead in rows else []) + rest
+
+
 class Library:
     """Two sections — movies (key 1) and shows (key 2) — with people, genres, collections,
     seasons, episodes, media parts, chapters, markers, watch state and blur colours. Generated
@@ -1471,6 +1496,10 @@ class Library:
         # namespace that holds only `items` and `images`.
         show = show_episodes_of(self.items, it["grandparentRatingKey"])
         return show[show.index(it):]
+
+    def music_tracks(self, container):
+        """The tracks of an album or an artist, in playing order (`music_tracks_of`)."""
+        return music_tracks_of(self.items, container)
 
     def show_episodes(self, show_rk):
         """Every episode of the show `show_rk`, in (season, episode) order: the rows of a PlayQueue
@@ -3582,6 +3611,7 @@ class MockPms:
         self.lock = threading.Lock()
         self.link = link_conditioner.Conditioner()  # `--link`; a no-op until a profile is set
         self.play_queues = {}  # retained snapshots for GET /playQueues/<id>?center=<item id>
+        self.play_queue_versions = {}  # queue id -> playQueueVersion, which a reorder raises
         self.play_queue_selected = {}  # queue id -> the playQueueItemID its POST selected
         self.wire_log = []  # `GET /_mock/wire`: per-request arrival/finish times under the link
         self.requests = []  # (path, status) in arrival order, for the harness
@@ -4090,6 +4120,7 @@ class MockPms:
                             "/video/:/transcode/universal/stop", "/playQueues")
                       or p.startswith("/library/parts/")
                       or (segs[:1] == ["playQueues"] and len(segs) == 2)
+                      or (method == "PUT" and len(segs) == 3 and segs[0] == "playQueues")
                       or (method == "PUT" and len(segs) == 4 and segs[:2] == ["library", "metadata"]
                           and segs[3] == "subtitles")
                       or (self.livetv is not None and method == "POST" and len(segs) == 6
@@ -4481,6 +4512,15 @@ class MockPms:
                     if it and t and t.isdigit():
                         it["viewOffset"] = int(t)
                         it["lastViewedAt"] = int(time.time())
+                        # A track stopped past the server's threshold (about 90 %, docs/pms-api.md section 6)
+                        # is a play: the count rises and no offset is kept (docs/music-plan.md, stage 5). Modelled
+                        # for tracks alone, so the video cases recorded against this mock read as they did.
+                        d = q.get("duration", "")
+                        if (it.get("type") == "track" and q.get("state") == "stopped" and d.isdigit()
+                                and int(d) > 0 and int(t) * 10 >= int(d) * 9):
+                            it["viewCount"] = it.get("viewCount", 0) + 1
+                            it.pop("viewOffset", None)
+                            lib._roll_up()
             return j(self.container())
         if p == "/playQueues":
             uri = q.get("uri", "")
@@ -4494,6 +4534,15 @@ class MockPms:
             # harness's recorded cases were taken against.
             if it is None:
                 queue = []
+            elif q.get("type") == "audio" and it["type"] in ("album", "artist"):
+                # A music queue (docs/pms-api.md section 11, "An audio play queue"): the album's or the
+                # artist's tracks in playing order, the keyed track selected, else the first. Shuffled,
+                # the keyed track (else the first of the shuffle) leads and the rest follow in an order
+                # drawn from the container's key, so a test can predict it.
+                queue = lib.music_tracks(it)
+                if q.get("shuffle") == "1":
+                    queue = shuffled_tracks(queue, it["ratingKey"], keyed)
+                selected = queue.index(keyed) if keyed in queue else 0
             elif (it["type"] == "show" and keyed is not None and keyed["type"] == "episode"
                     and keyed["grandparentRatingKey"] == str(it["ratingKey"])
                     and (isinstance(lib, CatalogLibrary)
@@ -4515,9 +4564,31 @@ class MockPms:
             with self.lock:
                 self.play_queues[1] = rows
                 self.play_queue_selected[1] = selected + 1
+                self.play_queue_versions[1] = 1
             return j(self.container(Metadata=rows, playQueueID=1, playQueueSelectedItemID=selected + 1,
                                     playQueueSelectedItemOffset=selected, playQueueTotalCount=len(rows),
                                     playQueueVersion=1))
+        if method == "PUT" and segs[:1] == ["playQueues"] and len(segs) == 3 and segs[2] in ("shuffle", "unshuffle"):
+            # The reorder (docs/pms-api.md section 11): the selected row stays where play is and leads; the rows
+            # after it are shuffled, or put back in the container's order. Answers the queue's container.
+            queue_id = int(segs[1]) if segs[1].isdigit() else 0
+            with self.lock:
+                rows = self.play_queues.get(queue_id)
+                if not rows:
+                    return j(self.container(), 404)
+                selected = self.play_queue_selected.get(queue_id, 1)
+                current = next(row for row in rows if row["playQueueItemID"] == selected)
+                others = [row for row in rows if row is not current]
+                if segs[2] == "shuffle":
+                    others = shuffled_tracks(others, str(queue_id), None)
+                else:
+                    others.sort(key=lambda row: row["playQueueItemID"])
+                rows = [current] + others
+                self.play_queues[queue_id] = rows
+                self.play_queue_versions[queue_id] = self.play_queue_versions.get(queue_id, 1) + 1
+            return j(self.container(Metadata=rows, playQueueID=queue_id, playQueueSelectedItemID=selected,
+                                    playQueueSelectedItemOffset=0, playQueueTotalCount=len(rows),
+                                    playQueueVersion=self.play_queue_versions[queue_id]))
         if segs[:1] == ["playQueues"] and len(segs) == 2:
             queue_id = int(segs[1]) if segs[1].isdigit() else 1
             with self.lock:
@@ -4527,8 +4598,10 @@ class MockPms:
             window = int(q.get("window", "50")) if q.get("window", "50").isdigit() else 50
             at = next((n for n, row in enumerate(rows) if row["playQueueItemID"] == center), 0)
             page = rows[max(0, at - window):at + window + 1]
+            offset = next((n for n, row in enumerate(rows) if row["playQueueItemID"] == selected), selected - 1)
             return j(self.container(Metadata=page, playQueueID=queue_id, playQueueTotalCount=len(rows),
-                                    playQueueSelectedItemID=selected, playQueueSelectedItemOffset=selected - 1))
+                                    playQueueSelectedItemID=selected, playQueueSelectedItemOffset=offset,
+                                    playQueueVersion=self.play_queue_versions.get(queue_id, 1)))
         if p.startswith("/library/parts/"):
             part_id = int(segs[2]) if len(segs) > 2 and segs[2].isdigit() else -1
             if method == "PUT":

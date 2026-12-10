@@ -125,6 +125,42 @@ impl Client {
         ))
     }
 
+    /// **POST /playQueues of type audio**: the music queue of the album or artist `container_rk`, started at the track
+    /// `start_rk` (its `key`), or where the server chooses when `start_rk` is empty, in the server's shuffled
+    /// order when `shuffle` (`docs/pms-api.md` §11, "An audio play queue"). `None` when the server refused or
+    /// answered a queue that does not select the track asked for (a server that ignored `key`), so the caller
+    /// keeps the rows it started from. With no `start_rk` any answer that selects one of its own rows stands.
+    ///
+    /// `repeat` is always 0: the spec's `repeat` only fills a short window with wraparound rows, and the player's
+    /// repeat is its own decision at the end of a track.
+    pub fn create_audio_play_queue(
+        &self,
+        machine_id: &str,
+        container_rk: &str,
+        start_rk: &str,
+        shuffle: bool,
+        session: &str,
+    ) -> Option<PlayQueueResult> {
+        if machine_id.is_empty() || container_rk.is_empty() {
+            return None;
+        }
+        let q = self.playback_identity(audio_queue_query(machine_id, container_rk, start_rk, shuffle, session));
+        let queue = PlayQueueResult::of(self.post_json(&q.build())?, self.id(), start_rk);
+        let selected = if start_rk.is_empty() { queue.selected_row().map(|row| row.rk.clone())? } else { start_rk.to_owned() };
+        queue.selects(&selected, self.id()).then(|| self.complete_around_selected(queue))
+    }
+
+    /// **PUT /playQueues/{id}/shuffle** (`shuffle`) or **/unshuffle**, then the queue read again around its
+    /// selected row, which the reorder keeps (`docs/pms-api.md` §11). `None` when the server refused the reorder
+    /// or the read, or the read no longer selects `playing_rk`: the caller keeps the order it had.
+    pub fn reorder_play_queue(&self, id: i64, shuffle: bool, playing_rk: &str) -> Option<PlayQueueResult> {
+        let path = reorder_path(id, shuffle)?;
+        if !(200..300).contains(&self.put(&path)) {
+            return None;
+        }
+        self.adopt_play_queue(id, Some(playing_rk))
+    }
+
     /// A queue the server says has rows before the selected one, but whose answer OPENS on the
     /// selected row (a window that starts where playback does), is read again around its selected
     /// item with the existing window read ([`Client::play_queue_window`]), so Previous is not lost
@@ -171,6 +207,25 @@ fn show_queue_query(machine_id: &str, show_rk: &str, rating_key: &str, session: 
         .int("shuffle", 0)
         .int("repeat", 0)
         .str("X-Plex-Session-Identifier", session)
+}
+
+/// The `POST /playQueues` of a music queue: the album or artist as the `uri`, the first track as the `key` when
+/// one is named, `type=audio`, the order shuffled or not, never `continuous` or `repeat`. Its own function so the
+/// wire shape is graded without a server.
+fn audio_queue_query(machine_id: &str, container_rk: &str, start_rk: &str, shuffle: bool, session: &str) -> QueryBuilder {
+    let key = (!start_rk.is_empty()).then(|| format!("/library/metadata/{start_rk}"));
+    QueryBuilder::new("/playQueues")
+        .str("type", "audio")
+        .str("uri", &item_uri(machine_id, container_rk))
+        .opt_str("key", key.as_deref().unwrap_or(""))
+        .int("shuffle", i64::from(shuffle))
+        .int("repeat", 0)
+        .str("X-Plex-Session-Identifier", session)
+}
+
+/// The path of the reorder `PUT`: `/playQueues/{id}/shuffle` or `/unshuffle`. `None` for no queue.
+fn reorder_path(id: i64, shuffle: bool) -> Option<String> {
+    (id > 0).then(|| format!("/playQueues/{id}/{}", if shuffle { "shuffle" } else { "unshuffle" }))
 }
 
 /// One retained row of the play queue: everything a queue list draws, plus everything
@@ -404,6 +459,36 @@ mod tests {
             .build();
         assert!(episode.contains("metadata%2F102") && !episode.contains("key="), "{episode}");
         assert!(episode.contains("continuous=1"), "{episode}");
+    }
+
+    /// **A music queue is asked of its album or artist**, `type=audio`, the first track as the `key` when one is
+    /// named and none when the server is to choose, shuffled or not, and never `continuous` or `repeat`.
+    #[test]
+    fn a_music_queue_is_asked_of_its_album_or_artist_as_audio() {
+        let album = audio_queue_query("machine", "931101", "936041", false, "sess").build();
+        assert!(album.starts_with("/playQueues?type=audio&"), "{album}");
+        assert!(album.contains("uri=server%3A%2F%2Fmachine%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F931101"), "{album}");
+        assert!(album.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{album}");
+        assert!(album.contains("shuffle=0") && album.contains("repeat=0"), "{album}");
+        assert!(!album.contains("continuous"), "{album}");
+        let artist = audio_queue_query("machine", "930001", "", true, "sess").build();
+        assert!(artist.contains("metadata%2F930001") && !artist.contains("key="), "{artist}");
+        assert!(artist.contains("shuffle=1") && artist.contains("repeat=0"), "{artist}");
+    }
+
+    #[test]
+    fn a_reorder_is_a_put_of_shuffle_or_unshuffle_on_a_real_queue() {
+        assert_eq!(reorder_path(42, true).as_deref(), Some("/playQueues/42/shuffle"));
+        assert_eq!(reorder_path(42, false).as_deref(), Some("/playQueues/42/unshuffle"));
+        assert_eq!(reorder_path(0, true), None);
+    }
+
+    /// The row a music queue started where the server chose is the one it selects, found by queue item id.
+    #[test]
+    fn the_selected_row_is_the_one_the_answer_names() {
+        assert_eq!(season(7003, 2, 0).selected_row().map(|row| row.rk.as_str()), Some("103"));
+        assert!(season(9999, 0, 0).selected_row().is_none(), "a selected id no row has");
+        assert!(season(0, 0, 0).selected_row().is_none(), "no selection");
     }
 
     /// A queue body whose selected row (`playQueueSelectedItemID`) is `selected` of rows
@@ -851,6 +936,11 @@ impl PlayQueueResult {
                 row.item_id == self.selected_item_id
                     && super::same_item((row.sid, &row.rk), (sid, rating_key))
             })
+    }
+
+    /// The row the answer selects (`playQueueSelectedItemID`), by queue item id alone, as [`Self::selects`] reads it.
+    pub fn selected_row(&self) -> Option<&QueueRow> {
+        (self.selected_item_id != 0).then(|| self.items.iter().find(|row| row.item_id == self.selected_item_id)).flatten()
     }
 
     /// The server says rows precede the selected one, and the returned window starts ON it.

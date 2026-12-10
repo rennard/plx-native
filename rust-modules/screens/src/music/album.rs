@@ -57,6 +57,8 @@ const STATUS_GROUP: GroupId = GroupId(2);
 
 const PLAY_ELEM: u32 = 0;
 const RETRY_ELEM: u32 = 1;
+/// Shuffle, beside Play: the album's queue in a shuffled order, from the track the server deals first.
+const SHUFFLE_ELEM: u32 = 2;
 /// A track's element is its place in the playing order. The store publishes an album's tracks
 /// once, whole and ordered, and does not re-read them while the page is open.
 const FIRST_TRACK_ELEM: u32 = 0x1000;
@@ -192,12 +194,25 @@ impl Page {
         Rect::new(COL_X, top + HEADER_TOP + ART - h, w, h)
     }
 
+    /// Shuffle's rect: after Play on the same line, the hero row's gap between them.
+    fn shuffle_rect(measure: &dyn Measure, top: f32) -> Rect {
+        let play = Self::play_rect(measure, top);
+        let label = plx_os::i18n::msg::browse_music_shuffle_c();
+        let w = plx_appkit::hero_layout::pill_w(measure, label, theme::size::BODY, true, None);
+        Rect::new(play.x + play.w + plx_appkit::hero_layout::CGAP, play.y, w, play.h)
+    }
+
+    /// The head's control `n`: Play, then Shuffle.
+    fn head_rect(measure: &dyn Measure, top: f32, n: usize) -> Rect {
+        if n == 1 { Self::shuffle_rect(measure, top) } else { Self::play_rect(measure, top) }
+    }
+
     /// Track `n`'s row for a list whose top edge is at `top`.
     fn row_rect(&self, n: usize, top: f32) -> Rect {
         Rect::new(LIST_X, top + self.rows.tops.get(n).copied().unwrap_or(0.0), LIST_W, ROW_H)
     }
 
-    fn draw_header(&self, p: Painter, album: Option<&AlbumPage>, back_to: Option<&str>, focused: bool,
+    fn draw_header(&self, p: Painter, album: Option<&AlbumPage>, back_to: Option<&str>, focus: Option<u32>,
         measure: &dyn Measure, top: f32) {
         if let Some(back_to) = back_to {
             route_screen::draw_back_crumb(p, crumb_band(top), back_to, measure);
@@ -220,7 +235,12 @@ impl Page {
             Button::new(plx_os::i18n::msg::browse_detail_play_c().as_ptr(), theme::size::BODY, Self::play_rect(measure, top))
                 .icon(plx_ui::icons::Icon::Play)
                 .enabled(playable)
-                .focused(focused)
+                .focused(focus == Some(PLAY_ELEM))
+                .draw(&Env::inert(), p);
+            Button::new(plx_os::i18n::msg::browse_music_shuffle_c().as_ptr(), theme::size::BODY, Self::shuffle_rect(measure, top))
+                .icon(plx_ui::icons::Icon::Shuffle)
+                .enabled(playable)
+                .focused(focus == Some(SHUFFLE_ELEM))
                 .draw(&Env::inert(), p);
         }
     }
@@ -315,27 +335,35 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     fn plain_len(&self, k: Sec) -> usize {
         match k {
             Sec::Tracks => self.rows.tops.len(),
-            Sec::Head | Sec::Status => 1,
+            Sec::Head => 2,
+            Sec::Status => 1,
         }
     }
 
     fn plain_elem(&self, k: Sec, n: usize) -> Option<u32> {
         match k {
             Sec::Tracks => (n < self.rows.tops.len()).then(|| track_elem(n)),
+            Sec::Head if n == 1 => Some(SHUFFLE_ELEM),
             _ => if n == 0 { StackPage::<H>::elem_of(self, k) } else { None },
         }
     }
 
-    /// The ids a test reaches the page's controls by: `head.play`, and a track by its place
+    /// The ids a test reaches the page's controls by: `head.play`, `head.shuffle`, and a track by its place
     /// (`tracks.<n>`, the section's own numbering).
-    fn plain_name(&self, k: Sec, _n: usize) -> Option<&'static str> {
-        (k == Sec::Head).then_some("play")
+    fn plain_name(&self, k: Sec, n: usize) -> Option<&'static str> {
+        match (k, n) {
+            (Sec::Head, 1) => Some("shuffle"),
+            (Sec::Head, _) => Some("play"),
+            _ => None,
+        }
     }
 
-    /// Play and a track row start a title, so each names the track its press plays.
+    /// Play and a track row start a title, so each names the track its press plays. Shuffle names none: the
+    /// server deals the first track.
     fn plain_a11y<'a>(&'a self, cx: &Cx<'_, H>, k: Sec, n: usize, a11y: A11y<'a>) -> A11y<'a> {
         let Some(album) = self.ready(cx) else { return a11y };
         let track = match k {
+            Sec::Head if n == 1 => None,
             Sec::Head => album.tracks.iter().find(|t| t.playable()),
             Sec::Tracks => album.tracks.get(n),
             Sec::Status => None,
@@ -364,6 +392,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     fn element_rect(&self, cx: &Cx<'_, H>, k: Sec, n: usize, section: Rect) -> Rect {
         match k {
             Sec::Tracks => self.row_rect(n, section.y),
+            Sec::Head => Self::head_rect(cx.measure, section.y, n),
             _ => self.focus_rect(cx, k, section),
         }
     }
@@ -387,7 +416,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
             Sec::Tracks => GroupSpec { id, kind: GroupKind::Column, seat: Seat::Remembered, reachable: AxisMask::BOTH,
                 edge: [EdgeRule::Geometric, stop, stop, stop], extent, len: self.rows.tops.len(), elem: ElemKind::Bare },
             Sec::Head => GroupSpec { id, kind: GroupKind::Row { wrap: false }, seat: Seat::First, reachable: AxisMask::BOTH,
-                edge: [stop, EdgeRule::Geometric, stop, stop], extent, len: 1, elem: ElemKind::Control },
+                edge: [stop, EdgeRule::Geometric, stop, stop], extent, len: 2, elem: ElemKind::Control },
             Sec::Status => GroupSpec { id, kind: GroupKind::Free, seat: Seat::First, reachable: AxisMask::BOTH,
                 edge: [stop; 4], extent, len: 1, elem: ElemKind::Bare },
         }
@@ -400,7 +429,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         let focus = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
         match k {
             Sec::Head => if status != Some(MusicStatus::Unavailable) && plx_ui::on_axis(r.y, HEAD_H, SCR_H, 0.0) {
-                self.draw_header(p, album, H::back_to(f.cx).as_deref(), focus == Some(PLAY_ELEM), f.measure, r.y);
+                self.draw_header(p, album, H::back_to(f.cx).as_deref(), focus, f.measure, r.y);
             },
             Sec::Tracks => if let Some(album) = album.filter(|a| a.status() == MusicStatus::Ready) {
                 self.draw_tracks(p, album, focus, f.measure, r.y);
@@ -458,14 +487,16 @@ impl AlbumScreen {
             return Handled::Yes;
         }
         let Some(album) = self.page.ready(cx) else { return Handled::No };
-        let start = if elem == PLAY_ELEM {
+        let shuffle = elem == SHUFFLE_ELEM;
+        let start = if elem == PLAY_ELEM || shuffle {
             album.tracks.iter().position(TrackRow::playable)
         } else {
             track_of(elem).filter(|&n| album.tracks.get(n).is_some_and(TrackRow::playable))
         };
         if let Some(start) = start {
             fx.push(Fx::App(AppFx::Content(ContentReq::Play {
-                play: PlayIntent::Tracks { sid: self.page.id.sid, tracks: album.tracks.clone(), start },
+                play: PlayIntent::Tracks { sid: self.page.id.sid, tracks: album.tracks.clone(), start,
+                    container: self.page.id.rk.clone(), shuffle },
                 resume_ns: 0,
             })));
         }

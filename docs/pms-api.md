@@ -2075,12 +2075,53 @@ answer with no `totalSize` states its own `size`, so a server that ignores the w
 everything is read as the whole listing in one answer. What is not covered is a server that cuts
 the answer short without saying so, which no call in this file has been seen to do.
 
+### An audio play queue (assumed, from the spec; not read from a server)
+
+An album or an artist plays as a server play queue (`docs/music-plan.md`, stage 4), built by
+`Client::create_audio_play_queue` (`plex/src/plex/timeline.rs`):
+
+```
+POST /playQueues?type=audio&uri=server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{album or artist}
+     &key=/library/metadata/{track}&shuffle=0|1&repeat=0&X-Plex-Session-Identifier={session}
+```
+
+The container is the `uri`, as a show is for an episode's queue (§6, "A show-keyed PlayQueue"). `key`
+names the first track and is left out when the viewer asked for no particular one (an album's
+Shuffle): the server then selects the first row. With `shuffle=1` the rows come back in a shuffled
+order. *Assumed:* that the keyed track is the selected row of a shuffled queue too; the app accepts
+an answer only when its selected row is the keyed track (or, with no key, whatever row the server
+selected) and otherwise plays the track among the album's own rows with no server queue. `repeat`
+is always `0`: the spec's repeat only fills the window's wraparound, so repeat is the player's own
+(`route::music::Repeat`): at the end of a track it plays the same row again, or past the last row asks
+the container's queue afresh.
+
+### Reordering a queue (assumed, from the spec)
+
+`PUT /playQueues/{id}/shuffle` and `PUT /playQueues/{id}/unshuffle` reorder an existing queue
+(`Client::reorder_play_queue`); the playing row keeps playing. The app then reads the window again
+(`GET /playQueues/{id}?own=0&window=50&includeBefore=1&includeAfter=1`, §6's read) and installs it
+only if the same row still plays. *Assumed:* that the playing row stays the selected row after either
+call; a reorder the server refuses leaves the order as it was.
+
+### Reporting a track (stage 5)
+
+A track reports through `/:/timeline` exactly as a video does (§7): its own `ratingKey`, `key`
+`/library/metadata/{track}`, `state`, `time` and `duration`, and its audio queue's `playQueueID` and
+`playQueueItemID`. The timeline takes no `type` (`docs/plex-openapi.json` lists none); the item's key
+says it is a track. The stop is `stopped`; a play that ended below the server's watched threshold
+also posts `/:/scrobble`, as an episode's does, and one past it is the server's to count.
+*Assumed:* that PMS's threshold for a track is the ~90 % measured for video (§6); a real server under
+a guest profile settles it (`docs/music-plan.md`, stage 5).
+
 ### The mock
 
 `tests/mock_pms.py --music` serves section `4` with three artists (ratingKeys 930001+): a two-disc
 album, an EP, a live album, a single, a compilation whose tracks carry `originalTitle`, and one
 album of forty tracks. It answers every call above and nothing more; it is built from this
-section, so it shares every assumption in it.
+section, so it shares every assumption in it. Its audio queue is the album's tracks (an artist's:
+every album's, oldest first), shuffled reproducibly with the keyed track first, and a reorder keeps
+the playing row first. A track whose `stopped` timeline is at 90 % or more of its duration counts as
+a play (`viewCount` + 1, no `viewOffset`).
 
 ### To turn the assumptions into observations
 

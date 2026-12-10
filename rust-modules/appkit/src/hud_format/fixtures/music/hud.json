@@ -17,10 +17,12 @@
       ] },
       { "id": "row", "gap_before": "MD", "cells": [
         { "align": "center", "segment": { "id": "row", "gap": 32, "items": [
+          { "id": "shuffle", "command": "toggle_shuffle", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" },
           { "id": "prev", "command": "previous", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" },
           { "id": "play", "command": "toggle_play", "widget": "disc", "size": 80, "rest": "film", "focus": "accent",
             "face": { "playing": "builtin:pause", "paused": "builtin:play" } },
-          { "id": "next", "command": "next", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" }
+          { "id": "next", "command": "next", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" },
+          { "id": "repeat", "command": "cycle_repeat", "widget": "disc", "size": 64, "rest": "film", "focus": "accent" }
         ] } }
       ] }
     ],

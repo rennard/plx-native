@@ -348,5 +348,6 @@
   "browse.music.live": "Album dal vivo",
   "browse.music.compilations": "Raccolte",
   "browse.music.unavailable": "Questa musica non è disponibile sul tuo server",
-  "browse.music.disc": "Disco {number}"
+  "browse.music.disc": "Disco {number}",
+  "browse.music.shuffle": "Casuale"
 }

@@ -146,6 +146,8 @@ impl AppLabels {
                 ("more_quality", msg::widgets_menu_quality_in(cx).to_owned()),
                 ("more_speed", msg::widgets_menu_speed_in(cx).to_owned()),
                 ("toggle_stats", msg::widgets_menu_stats_in(cx).to_owned()),
+                ("toggle_shuffle", msg::player_hud_shuffle_in(cx).to_owned()),
+                ("cycle_repeat", msg::player_hud_repeat_in(cx).to_owned()),
             ],
         }
     }

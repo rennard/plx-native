@@ -303,10 +303,10 @@ fn track_carrier(request: &crate::route::uri_preflight::TrackRequest) -> Verdict
 /// Both drivers composed, the URI driver reporting NO display path (the exported window a firmware
 /// does not admit): the middle track of an album resolves to a URI original with no picture, the
 /// adapter takes it without asking the driver to set up a display, the Start reaches the driver,
-/// Previous and Next both have a track, and nothing reaches the server: no play queue, no
-/// timeline and no stop scrobble (music reports nothing until stage 5).
+/// Previous and Next both have a track. The album named here is the queue's rows with no container, so
+/// no play queue is asked for, and the track takes a timeline lease like a video (stage 5).
 #[test]
-fn a_track_plays_through_the_uri_driver_with_no_display_and_writes_nothing() {
+fn a_track_plays_through_the_uri_driver_with_no_display_and_reports_its_timeline() {
     let mut ps = crate::route::PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
     assert!(plx_net::net::global_init());
@@ -340,8 +340,8 @@ fn a_track_plays_through_the_uri_driver_with_no_display_and_writes_nothing() {
         matches!(op, plx_playback_contract::Operation::Start { .. })),
         "the Start reached the URI driver: {:?}", composed.handle.dispatched());
     assert_eq!(cur_kind(&ps), "track");
-    assert!(!writes_viewing_record(&ps), "a track writes no viewing record yet");
-    assert!(begin_timeline_reporting(&ps).is_none(), "no timeline for a track");
+    assert!(writes_viewing_record(&ps), "a track reports like a video");
+    assert!(begin_timeline_reporting(&ps).is_some(), "a playing track takes a timeline lease");
     assert_eq!(crate::route::queue_neighbors(&ps), (true, true), "the album is the queue");
     assert_eq!(crate::route::queue_neighbor(&ps, crate::route::QueueStep::Next).map(|row| row.rk),
         Some("23".to_owned()));
@@ -349,9 +349,11 @@ fn a_track_plays_through_the_uri_driver_with_no_display_and_writes_nothing() {
     drain_scrobble();
     done.send(()).unwrap();
     let requests = server.join().unwrap();
-    assert!(!requests.iter().any(|line| line.contains("/playQueues") || line.contains("/:/timeline")
-        || line.contains("/:/scrobble") || line.contains("/decision") || line.contains("/library/metadata")),
-        "a track asks the server nothing but its file: {requests:?}");
+    assert!(!requests.iter().any(|line| line.contains("/playQueues") || line.contains("/:/scrobble")
+        || line.contains("/decision") || line.contains("/library/metadata?")),
+        "no queue, no decision and no scrobble for an unfinished track with no container: {requests:?}");
+    // The test's stop names no final report, so the session's resource is released and nothing more.
+    assert!(requests.iter().all(|line| line.contains("/transcode/universal/stop?")), "{requests:?}");
     plx_plex::plex::reset_servers_for_test();
 }
 

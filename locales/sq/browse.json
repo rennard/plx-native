@@ -332,5 +332,6 @@
   "browse.music.live": "Albume live",
   "browse.music.compilations": "Përmbledhje",
   "browse.music.unavailable": "Kjo muzikë nuk është e disponueshme në serverin tuaj",
-  "browse.music.disc": "Disku {number}"
+  "browse.music.disc": "Disku {number}",
+  "browse.music.shuffle": "Përziej"
 }

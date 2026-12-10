@@ -296,10 +296,17 @@ pub(super) fn request_play_intent(
         }
         // A music track plays through the common route (`route::music`), its album's tracks the
         // queue Previous and Next step through.
-        plx_screens::registry::PlayIntent::Tracks { sid, tracks, start } => {
-            let Some(rk) = tracks.get(*start).map(|track| track.rk.clone()) else { return false };
-            let queue = plx_media::route::TrackQueue::new(
-                tracks.iter().map(|track| track.queue_row(*sid)).collect());
+        // A container (an album, an artist) plays as the server's audio queue of it; shuffled, the server deals the
+        // first track too, so the request names none.
+        plx_screens::registry::PlayIntent::Tracks { sid, tracks, start, container, shuffle } => {
+            let rows = tracks.iter().map(|track| track.queue_row(*sid)).collect();
+            let queue = plx_media::route::TrackQueue::of_container(container, rows).shuffled(*shuffle);
+            let rk = if *shuffle && !container.is_empty() {
+                String::new()
+            } else {
+                let Some(rk) = tracks.get(*start).map(|track| track.rk.clone()) else { return false };
+                rk
+            };
             let ok = plx_media::route::request_track(session, meta, super::playback::start_caps(),
                 queue, *sid, &rk);
             if ok {

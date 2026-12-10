@@ -2,5 +2,7 @@
   "player.hud.play_pause": "Afspelen / Pauzeren",
   "player.hud.skip_back": "Terugspringen",
   "player.hud.skip_forward": "Vooruitspringen",
-  "player.up_next.seconds_left": "Volgende aflevering · {seconds} s"
+  "player.up_next.seconds_left": "Volgende aflevering · {seconds} s",
+  "player.hud.shuffle": "Willekeurig",
+  "player.hud.repeat": "Herhalen"
 }

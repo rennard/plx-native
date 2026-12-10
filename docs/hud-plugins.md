@@ -596,7 +596,7 @@ focus ring), `face` (optional: the command's classic glyph when absent). A pair 
 or `builtin:<icon>`; `toggle_play` takes `{playing, paused}`; `previous` takes `{default, restart}` (the `restart` face is still required and
 parsed, because published packages carry it and format 1.0 is frozen, but the app never selects it any more:
 Previous is always the previous episode and wears `default`);
-`toggle_stats` takes `{on, off}`; a `seek` with `by: "setting"` takes `{by_interval: {...}, default}`. A
+`toggle_stats` and `toggle_shuffle` take `{on, off}`; `cycle_repeat` takes `{off, all, one}`; a `seek` with `by: "setting"` takes `{by_interval: {...}, default}`. A
 glyph's visual size is its viewBox padding over the shared `DISC_ICON_RATIO` (`ui/src/widgets.rs:1394`).
 `TransportButton` gains the `bare` rest face and the `ring` focus face in place.
 A `toggle_section` item draws a SELECTED face while its section is open: `pill` uses `TabPill`'s own selected face,
@@ -643,6 +643,8 @@ Each maps to an action the app already performs; the performer is shared with th
 | `from_beginning` | - | seeks to 0 and resumes (F17) | always | none |
 | `go_to_detail` | - | leaves playback and opens the item's page (`info_panel::detail_rk`, F17) | the playing item has a ratingKey | none |
 | `toggle_stats` | - | `more_menu::Action::ToggleStats` (F16) | always | none |
+| `toggle_shuffle` (1.3) | - | `route::toggle_shuffle`: the playing music queue's shuffle flips, and a server queue is reordered behind the playing track | a music track plays (`HudModel::music`) | none |
+| `cycle_repeat` (1.3) | - | `route::cycle_repeat`: off, then the whole queue, then the playing track; read when the track ends | a music track plays | none |
 
 - `seek.by`: a literal has a static face, so no ladder-keyed map is needed, and a new rung on the app's
   ladder can never invalidate a published package. `"setting"` follows the viewer's Skip interval (F14);
@@ -820,9 +822,10 @@ seconds on the primary button instead of the legacy ten-second clock.
 3. `version` is the plugin's semver and orders updates of one id.
 4. Optional `app.min` and `app.max` constrain the app release.
 
-Package format remains at 1.0. The runtime supports HUD formats 1.0, 1.1 and 1.2. HUD 1.1 adds
-`playbar.end_time_width`; HUD 1.2 adds `layout.live` (below) and Classic declares 1.2. The published HUD 1.0 and 1.1
-schemas stay frozen: a node born in a later minor (`live`) is left out of an earlier version's `$defs`.
+Package format remains at 1.0. The runtime supports HUD formats 1.0, 1.1, 1.2 and 1.3. HUD 1.1 adds
+`playbar.end_time_width`; HUD 1.2 adds `layout.live` (below) and Classic declares 1.2; HUD 1.3 adds the commands
+`toggle_shuffle` and `cycle_repeat` (the music HUD `builtin:music` declares 1.3). The published HUD 1.0, 1.1 and 1.2
+schemas stay frozen: a node or command born in a later minor is left out of an earlier version's schema.
 The SDK/report/catalog protocols remain at integer 1, and plugin semver is independent.
 
 `--hud-info` and the SDK manifest advertise exact `supported_formats` pairs, distinct manifest/HUD

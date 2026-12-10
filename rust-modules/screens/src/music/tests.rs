@@ -223,7 +223,7 @@ fn an_album_lists_play_and_a_row_per_track_and_each_names_the_track_it_plays() {
     let shown = ids(&rig.screen, &cx);
     let shown: Vec<(&str, Option<&str>)> = shown.iter().map(|(path, _, subject)| (path.as_str(), subject.as_deref())).collect();
     assert_eq!(shown, [
-        ("head.play", Some("t1")),
+        ("head.play", Some("t1")), ("head.shuffle", None),
         ("tracks.0", Some("t1")), ("tracks.1", Some("t2")), ("tracks.2", Some("t3")),
         ("tracks.3", Some("t4")), ("tracks.4", Some("t5")),
     ]);
@@ -235,6 +235,25 @@ fn asked_tracks(asked: &[AppFx]) -> Option<(Vec<&str>, usize)> {
             Some((tracks.iter().map(|t| t.rk.as_str()).collect(), *start)),
         _ => None,
     }
+}
+
+/// **Play and a row ask for the album's queue; Shuffle asks for it shuffled, naming no track**: the server deals the
+/// first one (`docs/music-plan.md`, stage 4). Each carries the album as the queue's container.
+#[test]
+fn shuffle_asks_for_the_albums_queue_shuffled_from_the_track_the_server_deals() {
+    let _guard = plx_base::testlock::serial();
+    let mut rig = album_rig(track_list());
+    let play = find(&rig.screen, &rig.cx(), "head.play").expect("Play");
+    rig.focus(play);
+    let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(1)));
+    assert!(matches!(asked.as_slice(), [AppFx::Content(ContentReq::Play {
+        play: PlayIntent::Tracks { container, shuffle: false, .. }, .. })] if *container == album_ref().rk), "Play asks for the album's queue in order");
+    let shuffle = find(&rig.screen, &rig.cx(), "head.shuffle").expect("Shuffle");
+    rig.focus(shuffle);
+    let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(2)));
+    assert!(matches!(asked.as_slice(), [AppFx::Content(ContentReq::Play {
+        play: PlayIntent::Tracks { container, shuffle: true, tracks, .. }, resume_ns: 0 })]
+        if *container == album_ref().rk && tracks.len() == 5), "Shuffle asks for it shuffled");
 }
 
 #[test]
@@ -382,7 +401,7 @@ fn an_albums_play_is_its_seat_from_entry_and_asks_for_nothing_until_the_tracks_a
         let cx = rig.cx();
         let shown = ids(&rig.screen, &cx);
         assert_eq!(shown.iter().map(|(path, _, subject)| (path.as_str(), subject.as_deref())).collect::<Vec<_>>(),
-            [("head.play", None)], "one stop, naming no track yet");
+            [("head.play", None), ("head.shuffle", None)], "Play and Shuffle, naming no track yet");
         let mut groups = Vec::new();
         Focusable::<MusicHost>::groups(&rig.screen, &cx, &mut groups);
         assert_eq!(groups.first().map(|g| g.id), Some(plx_machine::machine::GroupId(0)), "the group a fresh mount seats");

@@ -332,5 +332,6 @@
   "browse.music.live": "Livealben",
   "browse.music.compilations": "Kompilationen",
   "browse.music.unavailable": "Diese Musik ist auf deinem Server nicht verfügbar",
-  "browse.music.disc": "Disc {number}"
+  "browse.music.disc": "Disc {number}",
+  "browse.music.shuffle": "Zufallswiedergabe"
 }
