@@ -679,8 +679,9 @@ pub(crate) fn request_loaded_hero_with(
     offset_ns: Option<i64>,
 ) -> Option<i64> {
     let d = meta.view().current()?.clone();
-    // Music never takes the video route (`docs/music.md`): answering "nothing playable" makes the
-    // caller open the page, where a track's Play reaches the audio driver.
+    // An artist, an album or a track is not a video's hero: a track plays from its album's list
+    // (`PlayIntent::Tracks`, `route::request_track`), so answering "nothing playable" makes the
+    // caller open the page, where that Play is pressed.
     if matches!(d.kind.as_str(), "artist" | "album" | "track") {
         return None;
     }
@@ -3042,6 +3043,7 @@ mod request_loaded_hero_with_tests {
                 title: "Next".into(),
                 show_title: String::new(),
                 show_rk: String::new(),
+                parent_title: String::new(),
                 watched: false,
                 season: 0,
                 index: 0,

@@ -205,6 +205,8 @@ pub struct QueueRow {
     pub show_title: String,
     /// `grandparentRatingKey` — the show's key on this server, empty for a movie
     pub show_rk: String,
+    /// `parentTitle` — the season for an episode, the album for a music track, empty for a movie
+    pub parent_title: String,
     /// `viewCount > 0` AS THE QUEUE WAS BUILT, i.e. at play start: what the stop record compares
     /// the server's later answer against to tell a first watch (fan out) from a rewatch.
     pub watched: bool,
@@ -253,6 +255,7 @@ impl QueueRow {
             title: m.title,
             show_title: m.grandparent_title,
             show_rk: m.grandparent_rating_key,
+            parent_title: m.parent_title,
             watched: m.view_count > 0,
             season: m.parent_index.unwrap_or(0),
             index: m.index,

@@ -1424,20 +1424,8 @@ fn write_home_hub(hub: &HomeHubIdentity, c: &mut plx_machine::machine::Canon) {
 
 pub const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
 
-/// What the Now Playing sheet asks of the app's music engine (`docs/music.md`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MusicCmd {
-    /// Pause a playing track, resume a paused one.
-    Toggle,
-    Next,
-    Previous,
-    Stop,
-}
-
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub enum ContentReq {
-    /// A transport row of the Now Playing sheet (`screens::now_playing`).
-    Music(MusicCmd),
     Push(ContentArg),
     Present(ContentArg),
     Back,
@@ -1506,9 +1494,6 @@ pub enum ContentReq {
 /// anchored to a button whose OK navigates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ContentPanel {
-    /// *Now Playing* (`screens::now_playing`, `docs/music.md`): the music engine's track and its
-    /// transport rows. The app presents it when a track is asked for; no page control opens it.
-    NowPlaying,
     /// *Also available* (`screens::alt_sources`), anchored to the drawn rect of the pill that
     /// opened it — bit-preserving, so a canonical argument holds it without float equality.
     AltSources { anchor: [u32; 4] },
@@ -1628,8 +1613,6 @@ impl ContentPanel {
             Self::About => (Style::Alert, AppArg::AboutPanel),
             Self::Bio => (Style::Alert, AppArg::PersonBio),
             Self::CollectionAbout => (Style::Alert, AppArg::CollectionAbout),
-            // Compact, so the album page under it stays live.
-            Self::NowPlaying => (Style::Compact, AppArg::NowPlaying),
         })
     }
 }
@@ -2545,14 +2528,6 @@ pub enum AppArg {
     /// instance the pick is reported to, the digits that opened it (one key, or several that arrived in the same frame
     /// and were folded in by `AppArg::absorb`) and the channel already on screen.
     ChannelEntry(crate::channel_entry_panel::ChannelEntryArg),
-    /// **Now Playing** (`screens::now_playing`, `docs/music.md`): the music engine's track over
-    /// whatever page asked for it. It reads the Metadata store's `music()` and carries nothing.
-    ///
-    /// **Not in [`ARG_SHAPE`] or [`SCREEN_SHAPES`], on purpose.** Either would move
-    /// `SCREEN_SHAPES_PIN` for a surface that is on its way out: `docs/music-plan.md` removes it
-    /// when music moves into the player page (stage 3). No recording holds it (its canon tag and
-    /// `ScreenId` are allocated forward), so leaving it undeclared costs no fixture anything.
-    NowPlaying,
     /// **Live TV Browse's filter menu** (`screens::livetv::filter_menu`, PR7): the four filters, in a glass panel that grows out
     /// of the filter control on the page's header row. It carries the Live TV instance the pick is reported to, the filter in
     /// force, the control's drawn rect and the control itself (the opener lift's).
@@ -2660,7 +2635,7 @@ impl AppArg {
             Self::Settings(_) | Self::FirstRunConsent(_) | Self::LibraryMenu(_)
             | Self::AccountMenu | Self::WatchlistMenu(_) | Self::ItemMenu(_)
             | Self::PlayerOverlay(_) | Self::AltSources(_) | Self::VersionsPanel(_)
-            | Self::PreplayPanel(_) | Self::ChannelEntry(_) | Self::LiveTvFilter(_) | Self::TracksPanel(_) | Self::AboutPanel | Self::PersonBio | Self::CollectionAbout | Self::NowPlaying => ("", Surface),
+            | Self::PreplayPanel(_) | Self::ChannelEntry(_) | Self::LiveTvFilter(_) | Self::TracksPanel(_) | Self::AboutPanel | Self::PersonBio | Self::CollectionAbout => ("", Surface),
         };
         RouteProbe { word, kind }
     }
@@ -2746,8 +2721,6 @@ impl LogicalState for AppArg {
             Self::ChannelEntry(arg) => { c.u32(16); arg.write(c); }
             // 17, forward of number entry's 16.
             Self::LiveTvFilter(arg) => { c.u32(17); arg.write(c); }
-            // 18, forward of the Live TV filter's 17.
-            Self::NowPlaying => { c.u32(18); }
             // The seven PAGE variants keep the canon bytes `Legacy(Route)` wrote — a `0` tag and
             // then the route's own — so a recording taken before the fold and one taken after are
             // byte-comparable at every page frame. Only the SHAPE STRING moved, which is what the
@@ -2805,8 +2778,7 @@ impl plx_ui::screen::ScreenArg for AppArg {
             | AppArg::TracksPanel(_)
             | AppArg::AboutPanel
             | AppArg::PersonBio
-            | AppArg::CollectionAbout
-            | AppArg::NowPlaying => Chrome::None,
+            | AppArg::CollectionAbout => Chrome::None,
         }
     }
     fn id(&self) -> ScreenId {
@@ -2870,8 +2842,6 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::ChannelEntry(_) => 33,
             // 34, forward of number entry's 33.
             AppArg::LiveTvFilter(_) => 34,
-            // 35, forward of the Live TV filter's 34.
-            AppArg::NowPlaying => 35,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -3019,9 +2989,6 @@ where
             ),
             AppArg::CollectionAbout => Box::new(
                 crate::about_panel::AboutPanelScreen::collection(entry),
-            ),
-            AppArg::NowPlaying => Box::new(
-                crate::now_playing::NowPlayingScreen::new(entry, H::metadata(cx).music()),
             ),
             AppArg::Content(ContentArg::Detail { sid, rk }) => {
                 let mut page = crate::detail::DetailScreen::new(entry, *sid, rk.clone(), H::hubs(cx));
@@ -3238,7 +3205,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
-        AppArg::NowPlaying,
     ];
     // The player's panels are ONE screen with several kinds, and each answers a different
     // `Screen::name` — so every kind is listed, not one representative.
@@ -3259,7 +3225,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::AboutPanel
             | AppArg::PersonBio
             | AppArg::CollectionAbout
-            | AppArg::NowPlaying
             | AppArg::PlayerOverlay(_)
             | AppArg::Settings(_)
             | AppArg::FirstRunConsent(_) => {}
@@ -3976,7 +3941,6 @@ mod a11y_coverage_tests {
             AppArg::AboutPanel => Covered("AboutPanel", crate::about_panel::tests::about_panel_conforms),
             AppArg::PersonBio => Covered("PersonBio", crate::person_bio::tests::person_bio_conforms),
             AppArg::CollectionAbout => Covered("CollectionAbout", crate::about_panel::tests::collection_about_conforms),
-            AppArg::NowPlaying => Covered("NowPlaying", crate::now_playing::tests::now_playing_conforms),
             AppArg::Login => Covered("Login", crate::login::tests::login_conforms),
             AppArg::Profiles => Covered("Profiles", crate::profiles::selection_tests::profiles_conforms),
             AppArg::Onboard => Covered("Onboard", crate::onboard::tests::onboard_first_run_conforms),
@@ -4033,7 +3997,7 @@ mod a11y_coverage_tests {
     /// How many leaf arms the table has: the length of the census `every_arm()` builds, one entry per leaf arm of
     /// [`coverage`]. A new arm fails [`coverage`] to compile, and then this to pass until the census
     /// below holds it too.
-    const ARMS: usize = 57;
+    const ARMS: usize = 56;
 
     /// **A value of every leaf arm** the table names: the registry's own page and surface censuses, plus
     /// the arms those leave out (Filmography and every Settings page).

@@ -1319,10 +1319,12 @@ impl PlayerAdapter {
         // previous Feed object may still be inside its off-frame `Unload`, and no create may run
         // against the display then (Feed's own sink fence refuses it, and a Start waits for the
         // `Unload` for the same reason). The offer is taken and the Start's gate makes the handle once
-        // the release is done; a create that fails THEN refuses that Start.
+        // the release is done; a create that fails THEN refuses that Start. A source with no picture (a
+        // music track) is played on no display path, so it sets none up.
         let mt = &self.mt;
         let busy = self.release.is_busy();
-        if let Some(why) = self.physical.uri_mut().filter(|_| !busy)
+        let shows_picture = offer.source.has_picture();
+        if let Some(why) = self.physical.uri_mut().filter(|_| !busy && shows_picture)
             .and_then(|driver| driver.ready_to_start(mt).err()) {
             plx_base::eventlog::log(&format!("uri: original declined ({})", why.log_name()));
             return Err(Failure::Unavailable);

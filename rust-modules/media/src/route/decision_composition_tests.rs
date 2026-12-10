@@ -271,3 +271,108 @@ fn with_both_drivers_a_qualified_uri_original_precedes_the_feed_original() {
         plx_plex::plex::reset_servers_for_test();
     }
 }
+
+/// The album's three tracks on `sid`, FLAC files of four minutes.
+fn album(sid: plx_plex::plex::ServerId) -> crate::route::TrackQueue {
+    crate::route::TrackQueue::new(["21", "22", "23"].iter().map(|rk| plx_plex::plex::QueueRow {
+        sid, rk: (*rk).into(), kind: "track".into(), title: format!("Track {rk}"),
+        show_title: "Artist".into(), parent_title: "Album".into(), dur_ms: 240_000,
+        part: format!("/library/parts/{rk}/1/file.flac"), acodec: "flac".into(),
+        ..Default::default() }).collect())
+}
+
+/// What a composition that carries music answers: every track as its original, no film.
+struct TracksOnly(fn(&crate::route::uri_preflight::TrackRequest) -> Verdict);
+
+impl OriginalQualifier for TracksOnly {
+    fn qualify(&self, _: &plx_base::task::OffFrame, _: OriginalRequest) -> Verdict {
+        Verdict::Unknown(crate::route::uri_preflight::UriDecline::NotCertified)
+    }
+
+    fn qualify_track(&self, _: &plx_base::task::OffFrame,
+        request: crate::route::uri_preflight::TrackRequest) -> Verdict {
+        (self.0)(&request)
+    }
+}
+
+fn track_carrier(request: &crate::route::uri_preflight::TrackRequest) -> Verdict {
+    Verdict::Known(crate::route::uri_preflight::KnownSource::track_carrier(
+        request, request.source_url.clone(), SOURCE_VERDICT_TTL))
+}
+
+/// Both drivers composed, the URI driver reporting NO display path (the exported window a firmware
+/// does not admit): the middle track of an album resolves to a URI original with no picture, the
+/// adapter takes it without asking the driver to set up a display, the Start reaches the driver,
+/// Previous and Next both have a track, and nothing reaches the server: no play queue, no
+/// timeline and no stop scrobble (music reports nothing until stage 5).
+#[test]
+fn a_track_plays_through_the_uri_driver_with_no_display_and_writes_nothing() {
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    assert!(plx_net::net::global_init());
+    let mut composed = compose_uri_only(&mut ps, None);
+    composed.handle.set_display(plx_playback_contract::uri::DisplayEvidence::unavailable("fake"));
+    ps.install_uri_preflight_port(ResolvePort::new(ProductEvidence::unqualified_on(
+        plx_playback_contract::uri::DisplayEvidence::unavailable("fake")), Arc::new(TracksOnly(track_carrier))));
+    ps.install_backends(BackendSet::BOTH);
+    let (port, done, server) = versions_pms_with(ORDINARY_TITLE, MDE_DIRECTPLAY);
+    let sid = plx_plex::plex::register_for_test("music", "127.0.0.1", port, "token", "music-client");
+    let mut meta = plx_data::stores::metadata::MetadataStore::default();
+    assert!(request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "22"));
+    assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
+    let start = pump_play(&mut ps, &mut meta).expect("the track resolves");
+    let offer = start.uri_offer.expect("a track resolves to a URI offer");
+    assert_eq!(offer.offer_id(), crate::route::backend_policy::OfferId::URI_ORIGINAL);
+    assert!(!offer.source.has_picture());
+    assert!(composed.adapter.offer_qualified_uri(&mut ps, offer).is_ok());
+    assert_eq!(composed.handle.ready_asked(), 0, "a source with no picture sets up no display");
+    assert!(matches!(ps.backend_offer(), crate::route::backend_policy::Selection::Open(choice)
+        if choice.backend == BackendKind::Uri));
+    let started = crate::player::start_playback_tracked(&mut ps, &mut composed.adapter);
+    assert!(matches!(started, crate::player::BufferfeedStartOutcome::Launched(_)), "{started:?}");
+    assert!(composed.handle.dispatched().iter().any(|(_, _, op)|
+        matches!(op, plx_playback_contract::Operation::Start { .. })),
+        "the Start reached the URI driver: {:?}", composed.handle.dispatched());
+    assert_eq!(cur_kind(&ps), "track");
+    assert!(!writes_viewing_record(&ps), "a track writes no viewing record yet");
+    assert!(begin_timeline_reporting(&ps).is_none(), "no timeline for a track");
+    assert_eq!(crate::route::queue_neighbors(&ps), (true, true), "the album is the queue");
+    assert_eq!(crate::route::queue_neighbor(&ps, crate::route::QueueStep::Next).map(|row| row.rk),
+        Some("23".to_owned()));
+    scrobble_stop(&mut ps, None, None);
+    drain_scrobble();
+    done.send(()).unwrap();
+    let requests = server.join().unwrap();
+    assert!(!requests.iter().any(|line| line.contains("/playQueues") || line.contains("/:/timeline")
+        || line.contains("/:/scrobble") || line.contains("/decision") || line.contains("/library/metadata")),
+        "a track asks the server nothing but its file: {requests:?}");
+    plx_plex::plex::reset_servers_for_test();
+}
+
+/// Both drivers composed and the composition declining the track's codec: the play is refused with
+/// the typed verdict and its reason, and is never handed to the Feed, which has no audio-only Load.
+#[test]
+fn a_track_the_composition_declines_is_refused_and_not_handed_to_feed() {
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    assert!(plx_net::net::global_init());
+    let _composed = compose_uri_only(&mut ps, None);
+    ps.install_uri_preflight_port(ResolvePort::new(ProductEvidence::unqualified_on(
+        plx_playback_contract::uri::DisplayEvidence::unavailable("fake")),
+        Arc::new(TracksOnly(|_| Verdict::Refused(crate::route::uri_preflight::UriDecline::TrackCodec)))));
+    ps.install_backends(BackendSet::BOTH);
+    let (port, done, server) = versions_pms_with(ORDINARY_TITLE, MDE_DIRECTPLAY);
+    let sid = plx_plex::plex::register_for_test("music-no", "127.0.0.1", port, "token", "music-no-client");
+    let mut meta = plx_data::stores::metadata::MetadataStore::default();
+    assert!(request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "21"));
+    assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
+    let start = pump_play(&mut ps, &mut meta);
+    assert!(start.is_none_or(|start| start.uri_offer.is_none()), "no offer for a declined track");
+    assert_eq!(ps.play_verdict, Some(PlayVerdict::NoQualifiedBackend));
+    assert!(!has_url(&ps), "no Feed source was planned");
+    assert!(!request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "99"),
+        "a key that is not one of the album's tracks starts nothing");
+    done.send(()).unwrap();
+    let _ = server.join().unwrap();
+    plx_plex::plex::reset_servers_for_test();
+}

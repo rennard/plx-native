@@ -228,9 +228,6 @@ pub enum MetadataCmd {
     /// discarded when it lands, and one landed but not yet installed is dropped.
     CancelRelated,
     SetNowPlaying(Option<crate::metadata::NowPlaying>),
-    /// What the music engine is playing, or `None` once it holds nothing (`docs/music.md`): the Now
-    /// Playing sheet's whole read. The app sends it only when it differs from the last one sent.
-    SetMusic(Option<crate::metadata::MusicNow>),
     /// The optimistic half of a view-state change on the loaded item, its episodes and Related.
     ApplyView { at: crate::viewstate::ViewAt, edit: crate::viewstate::ViewEdit },
     /// The playback plan's leaf (`route.rs`).

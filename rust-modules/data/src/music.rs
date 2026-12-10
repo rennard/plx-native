@@ -96,6 +96,28 @@ impl TrackRow {
     pub fn playable(&self) -> bool {
         !self.part.is_empty()
     }
+    /// This track as a row of the player's queue, on the server `sid` its page was read from. The
+    /// queue's `show_title` is the track's artist, its own performer where it has one, and its
+    /// `parent_title` the album, which is what the player's music mode draws.
+    pub fn queue_row(&self, sid: plx_plex::plex::ServerId) -> plx_plex::plex::QueueRow {
+        plx_plex::plex::QueueRow {
+            sid,
+            rk: self.rk.clone(),
+            kind: "track".to_owned(),
+            title: self.title.clone(),
+            show_title: if self.performer.is_empty() { self.artist.clone() } else { self.performer.clone() },
+            show_rk: self.artist_rk.clone(),
+            parent_title: self.album.clone(),
+            watched: self.plays > 0,
+            season: i64::from(self.disc),
+            index: i64::from(self.index),
+            thumb: self.thumb.clone(),
+            dur_ms: self.dur_ms,
+            part: self.part.clone(),
+            acodec: self.codec.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 fn count(n: i64) -> u32 {

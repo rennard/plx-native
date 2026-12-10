@@ -82,6 +82,9 @@ struct PlaybackRequest {
     /// Existing server PlayQueue ID from an external controller (`playMedia` `containerKey`) to
     /// adopt instead of creating a new queue.
     adopted_play_queue: Option<i64>,
+    /// A music track ([`request_track`]): the tracks it was started among, so a retry plans it as a
+    /// track again and Previous and Next step through the same rows. `None` for every other item.
+    track: Option<super::music::TrackQueue>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -755,7 +758,7 @@ mod uri_failure_recovery_tests {
         session.request = Some(PlaybackRequest { sid: ServerId::UNSET, rk: "42".into(),
             part: "/library/parts/7".into(), vcodec: "h264".into(), acodec: "aac".into(),
             title: "Film".into(), ctx: String::new(), preview: false, live: None, version: None,
-            show_rk: String::new(), adopted_play_queue: None });
+            show_rk: String::new(), adopted_play_queue: None, track: None });
         let mut policy = BackendPolicy::for_request(false);
         policy.qualify(BackendKind::Uri, OfferId::URI_ORIGINAL, Qualification::Qualified);
         assert!(policy.admitted(BackendKind::Uri, OfferId::URI_ORIGINAL));
@@ -1066,7 +1069,7 @@ mod backend_offer_session_tests {
             sid: session.cur_sid, rk: "42".into(), part: "/library/parts/7".into(),
             vcodec: "h264".into(), acodec: "ac3".into(), title: "Film".into(),
             ctx: String::new(), preview: false, live: None, version: None, show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         });
         assert_eq!(menu_enhancement_availability(&session),
             EnhancementAvailability::Offered(EnhancementRoute::Remux),
@@ -1082,7 +1085,7 @@ mod backend_offer_session_tests {
             sid: ServerId::UNSET, rk: "42".into(), part: "/library/parts/7".into(),
             vcodec: "h264".into(), acodec: "ac3".into(), title: "Film".into(),
             ctx: String::new(), preview: false, live: None, version: None, show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         });
         let mut meta = plx_data::stores::metadata::MetadataStore::default();
         let change = ViewerReconfigure::Speed(1500);
@@ -1137,7 +1140,7 @@ mod backend_offer_session_tests {
             sid: ServerId::UNSET, rk: "42".into(), part: "/library/parts/7".into(),
             vcodec: "h264".into(), acodec: "ac3".into(), title: "Film".into(),
             ctx: String::new(), preview: false, live: None, version: None, show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         };
         // The session the bug needs: a playing URI attempt, a held request, a bound source selection and a playing
         // item that lists the picked streams, so that without the gate every pick below re-plans (retiring the
@@ -1185,7 +1188,7 @@ mod backend_offer_session_tests {
             sid: ServerId::UNSET, rk: "42".into(), part: "/library/parts/7".into(),
             vcodec: "h264".into(), acodec: "ac3".into(), title: "Film".into(),
             ctx: String::new(), preview: false, live: None, version: None, show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         };
         let stream = |id: i64| plx_data::metadata::Stream { id, ..Default::default() };
         let mut meta = plx_data::stores::metadata::MetadataStore::default();
@@ -1321,7 +1324,7 @@ mod backend_offer_session_tests {
         session.request = Some(PlaybackRequest { sid: ServerId::UNSET, rk: "42".into(),
             part: "/library/parts/7".into(), vcodec: "h264".into(), acodec: "aac".into(),
             title: "Film".into(), ctx: String::new(), preview: false, live: None, version: None,
-            show_rk: String::new(), adopted_play_queue: None });
+            show_rk: String::new(), adopted_play_queue: None, track: None });
         let mut policy = super::super::backend_policy::BackendPolicy::for_request(false);
         policy.qualify(BackendKind::Uri, OfferId::URI_ORIGINAL, Qualification::Qualified);
         assert!(policy.admitted(BackendKind::Uri, OfferId::URI_ORIGINAL));
@@ -7933,7 +7936,7 @@ pub fn seed_request_for_test(ps: &mut PlaybackSession, rk: &str) {
         live: None,
         version: None,
         show_rk: String::new(),
-        adopted_play_queue: None,
+        adopted_play_queue: None, track: None,
     });
 }
 /// The `Client` for the currently-playing item's server, `None` before the first play (or after a
@@ -9544,8 +9547,9 @@ pub fn scrobble_stop(
     final_report: Option<(String, i64, i64)>,
     report_th: Option<std::thread::JoinHandle<()>>,
 ) {
-    if preview_request(ps) {
+    if !writes_viewing_record(ps) {
         // A trailer writes no watch state, but its `/decision` reserved a stream slot all the same.
+        // A track (which writes none until stage 5) has its play's session released the same way.
         // Retired off the main thread, like an abandoned plan's identities, and never behind
         // `drain_scrobble`: a trailer's retirement must not wait for a film's stop worker.
         let logical = sess(ps);
@@ -11469,7 +11473,7 @@ impl ResolveEnv {
             omit_queue_continuous: false,
             queue_show_rk: String::new(),
             queue_continuation: None,
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
             preview: false,
             audio_enhancements: crate::player::audio_enhancements(),
             pass: plx_plex::plex::serverinfo::subscription_of(sid),
@@ -11794,6 +11798,16 @@ pub fn preview_request(ps: &PlaybackSession) -> bool {
     ps.preview || ps.resolved_as_preview
 }
 
+/// Does the installed session write to the account's viewing record: timeline reports and the stop
+/// scrobble? A hero preview never does ([`preview_request`]). A music track does not yet: music
+/// reports through the timeline with its own type in stage 5 of `docs/music-plan.md`, and until then
+/// a track must not reach a household's record at all, least of all as a video. Read from the
+/// INSTALLED session (the landed item's kind), like `preview_request`, so a request made while a
+/// film still plays does not silence that film's final stop.
+pub fn writes_viewing_record(ps: &PlaybackSession) -> bool {
+    !preview_request(ps) && ps.cur_kind != "track"
+}
+
 /// Attach the UI's resume point to the resolve currently in flight.
 ///
 /// `request_play_*` is issued immediately before `app::start_playback`, so the latter knows the
@@ -11866,13 +11880,56 @@ pub fn request_play(
             live: None,
             version,
             show_rk: show_rk.to_owned(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         },
         None,
         None,
         false,
         crate::player::report::AttemptOrigin::Fresh,
     )
+}
+
+/// Play the music track `rk` among `queue` (an album's tracks, in playing order), from its start.
+/// A track resolves through the route's music branch (`route::music`) to the URI engine, with
+/// `queue` as the session's queue rows; a `rk` that is not one of `queue`'s tracks starts nothing.
+pub fn request_track(
+    ps: &mut PlaybackSession,
+    meta: &mut plx_data::stores::metadata::MetadataStore,
+    caps: std::sync::Arc<plx_os::devcaps::Caps>,
+    queue: super::music::TrackQueue,
+    sid: ServerId,
+    rk: &str,
+) -> bool {
+    let Some(row) = queue.row(sid, rk).cloned() else { return false };
+    request_play_inner(
+        ps,
+        meta,
+        caps,
+        PlaybackRequest {
+            sid: row.sid,
+            rk: row.rk,
+            part: row.part,
+            vcodec: String::new(),
+            acodec: row.acodec,
+            title: row.title,
+            ctx: String::new(),
+            preview: false,
+            live: None,
+            version: None,
+            show_rk: String::new(),
+            adopted_play_queue: None,
+            track: Some(queue),
+        },
+        None,
+        None,
+        false,
+        crate::player::report::AttemptOrigin::Fresh,
+    )
+}
+
+/// The tracks the playing track was started among, `None` unless a music track is playing.
+fn playing_track_queue(ps: &PlaybackSession) -> Option<super::music::TrackQueue> {
+    ps.request.as_ref().and_then(|request| request.track.clone())
 }
 
 /// Start an existing queue item without replacing the queue and losing its preceding rows.
@@ -11885,6 +11942,10 @@ pub fn request_play_queue_item(
     row: &plx_plex::plex::QueueRow,
     ctx: &str,
 ) -> bool {
+    // A music track's queue is the rows it was started among, which the track door carries.
+    if let Some(queue) = playing_track_queue(ps).filter(|_| row.kind == "track") {
+        return request_track(ps, meta, caps, queue, row.sid, &row.rk);
+    }
     let title = if row.show_title.is_empty() {
         &row.title
     } else {
@@ -11894,7 +11955,7 @@ pub fn request_play_queue_item(
     request_play_with_queue(ps, meta, caps, PlaybackRequest {
         sid: row.sid, rk: row.rk.clone(), part: row.part.clone(), vcodec: row.vcodec.clone(),
         acodec: row.acodec.clone(), title: title.clone(), ctx: ctx.into(), preview: false, live: None, version: None,
-        show_rk: row.show_rk.clone(), adopted_play_queue: None,
+        show_rk: row.show_rk.clone(), adopted_play_queue: None, track: None,
     }, None, None, false, crate::player::report::AttemptOrigin::Fresh, queue, false, None)
 }
 
@@ -11930,7 +11991,7 @@ pub fn request_play_adopted_queue(
             live: None,
             version: None,
             show_rk: show_rk.to_owned(),
-            adopted_play_queue: (play_queue_id > 0).then_some(play_queue_id),
+            adopted_play_queue: (play_queue_id > 0).then_some(play_queue_id), track: None,
         },
         None,
         None,
@@ -11968,7 +12029,7 @@ pub fn request_preview(
             live: None,
             version: None,
             show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         },
         None,
         None,
@@ -12008,7 +12069,7 @@ pub fn request_live(
             live: Some(LiveTune { dvr: dvr.to_owned(), channel: channel.to_owned() }),
             version: None,
             show_rk: String::new(),
-            adopted_play_queue: None,
+            adopted_play_queue: None, track: None,
         },
         None,
         None,
@@ -12033,7 +12094,7 @@ pub fn mark_live_channel_for_test(ps: &mut PlaybackSession, channel: plx_data::l
         sid: channel.sid, rk: String::new(), part: String::new(), vcodec: String::new(), acodec: String::new(),
         title: channel.name.clone(), ctx: String::new(), preview: false,
         live: Some(LiveTune { dvr: channel.dvr.clone(), channel: channel.channel.clone() }),
-        version: None, show_rk: String::new(), adopted_play_queue: None,
+        version: None, show_rk: String::new(), adopted_play_queue: None, track: None,
     });
     set_live_info(ps, Some(LiveInfo { channel }));
 }
@@ -12094,6 +12155,7 @@ fn request_env(
     env.adopted_play_queue = request.adopted_play_queue;
     env.set_preview(request.preview);
     env.live = request.live.clone();
+    env.track = request.track.clone();
     env.fresh_play = retry.is_none() && !request.preview;
     env.version = request.version;
     if env.version.is_some() {
@@ -15926,8 +15988,8 @@ pub fn set_forced_only_lang_for_test(ps: &mut PlaybackSession, lang: &str) {
 /// is not reset here: the new reporter's first report still stops it when the reload (or a
 /// rollback's rebase) retired it.
 pub fn begin_timeline_reporting(ps: &PlaybackSession) -> Option<TimelineLease> {
-    // A trailer never writes watch state, whatever became of its preview flag.
-    if preview_request(ps) {
+    // A trailer never writes watch state, whatever became of its preview flag, nor (yet) a track.
+    if !writes_viewing_record(ps) {
         return None;
     }
     let projection = TimelineProjection {
@@ -16180,7 +16242,7 @@ pub(crate) fn resolve_refused_preview_for_test(ps: &mut PlaybackSession) {
         live: None,
         version: None,
         show_rk: String::new(),
-        adopted_play_queue: None,
+        adopted_play_queue: None, track: None,
     });
     test_support::apply_plan(ps, plan, "trailer");
     crate::route::resolve_as_preview_for_test(ps);

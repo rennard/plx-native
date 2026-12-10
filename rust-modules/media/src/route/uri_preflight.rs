@@ -247,6 +247,9 @@ pub enum UriDecline {
     /// of that subtitle (the product carrier certifies none, so today a selected embedded subtitle
     /// always ends here).
     SubtitleNotCarried,
+    /// A music track whose codec the set's own player has not been shown to play. The server's music
+    /// transcode would carry it, and waits on a read of a real server (`docs/music-plan.md`, stage 3).
+    TrackCodec,
     /// The driver reports no display path it can show a source on ([`ProductEvidence::display`]; for
     /// the product driver, neither an exported window on a firmware that admits one nor the ACB
     /// plane), or the controls a URL carrier needs are not callable. The wording of the log line is
@@ -290,6 +293,7 @@ impl UriDecline {
             Self::SubtitleNotCarried =>
                 "subtitle streams keep a play in Standard today; try a file without subtitle streams",
             Self::NoDisplayEvidence => "no exported-window evidence for this firmware",
+            Self::TrackCodec => "the TV's own player has not been shown to play this audio codec",
         }
     }
 }
@@ -621,6 +625,32 @@ pub trait OriginalQualifier: Send + Sync + std::panic::RefUnwindSafe {
     fn carries_source_track_change(&self) -> bool {
         true
     }
+
+    /// A certificate for a music track's original file ([`TrackRequest`]): an audio-only source with no
+    /// picture, which the driver plays on no display path. A provider that has not established which
+    /// audio its driver plays certifies none, the default.
+    fn qualify_track(&self, _off: &OffFrame, _request: TrackRequest) -> Verdict {
+        Verdict::Unknown(UriDecline::NotCertified)
+    }
+}
+
+/// A music track's original file, asked of the qualifier by the route's music branch
+/// (`route::music`). Like [`OriginalRequest`] the URL stays out of Debug and log output.
+pub struct TrackRequest {
+    pub selection: SourceSelection,
+    pub source_url: String,
+    pub duration_ms: Option<u64>,
+    /// The file's audio codec as the server names it (`Media.audioCodec`): `flac`, `mp3`, `aac`, ...
+    pub audio_codec: String,
+    pub requested_rate_permille: i32,
+}
+
+impl TrackRequest {
+    /// What a track asks of a driver: the file whole, by URL, with nothing converted, no track
+    /// picked and no picture to show.
+    pub const REQUIREMENTS: Requirements = Requirements { source: SourceKind::ProgressiveUri,
+        video: Fidelity::Exact, audio: Fidelity::Exact,
+        audio_track: TrackChoice::Unspecified, subtitle_track: TrackChoice::Unspecified };
 }
 
 #[derive(Clone)]
@@ -796,6 +826,36 @@ impl ResolvePort {
         }
     }
 
+    /// A music track's original ([`TrackRequest`]). No display path is asked for: the source has no
+    /// picture, and the driver plays it on none (`UriSource::without_picture`). The controls a track
+    /// needs, pause and seek of a progressive source, must be ones the driver can call; the
+    /// qualifier's certificate is what certifies them for this file.
+    pub fn qualify_track(&self, off: &OffFrame, request: TrackRequest) -> Verdict {
+        if request.requested_rate_permille != plx_playback_contract::RATE_NORMAL {
+            return Verdict::Refused(UriDecline::Rate);
+        }
+        if request.duration_ms.is_none_or(|ms| ms == 0) || request.source_url.is_empty() {
+            return Verdict::Unknown(UriDecline::NoDurationOrUrl);
+        }
+        let selected = request.selection;
+        let callable = self.evidence.callable;
+        match self.qualifier.qualify_track(off, request) {
+            Verdict::Known(known) => {
+                if known.selection != selected || known.source.has_picture()
+                    || known.requirements != TrackRequest::REQUIREMENTS
+                    || !known.source.can_supply(known.requirements)
+                    || known.expires_at <= Instant::now() {
+                    Verdict::Unknown(UriDecline::CertificateMismatch)
+                } else if !(callable.pause && callable.seek && callable.supports(known.requirements)) {
+                    Verdict::Unknown(UriDecline::NotCertified)
+                } else {
+                    Verdict::Known(known)
+                }
+            }
+            other => other,
+        }
+    }
+
     /// The first viewer or route refusal an original meets before any qualifier is asked, in the order
     /// the checks have always run. A refusal is final for this play (`Verdict::Refused`).
     fn refusal(request: &OriginalRequest, evidence: &ProductEvidence) -> Option<UriDecline> {
@@ -896,6 +956,21 @@ impl KnownSource {
     }
 }
 
+impl KnownSource {
+    /// The certificate of a music track's original: `request`'s file, by `url`, as a progressive
+    /// source with no picture and nothing picked ([`TrackRequest::REQUIREMENTS`]).
+    pub fn track_carrier(request: &TrackRequest, url: String, ttl: Duration) -> KnownSource {
+        KnownSource {
+            selection: request.selection,
+            source: UriSource::new(url, Vec::new()).without_picture(),
+            requirements: TrackRequest::REQUIREMENTS,
+            certified_dolby_vision: None,
+            certified_subtitle_source: None,
+            expires_at: crate::player::adapter::uri_source_expiry_after(ttl),
+        }
+    }
+}
+
 /// The qualifier the route's own tests run over: the shape of a product qualifier (a viewer's
 /// opt-in is their own qualification of the URL carrier, and it covers only an original Standard
 /// would direct-play, read from [`OriginalRequest::standard`] and never re-derived) without any rule
@@ -911,6 +986,11 @@ impl OriginalQualifier for CarrierQualifier {
         if let Some(gap) = request.standard.first_gap() { return Verdict::Unknown(gap); }
         let url = request.source_url.clone();
         Verdict::Known(KnownSource::url_carrier(&request, url, SOURCE_VERDICT_TTL))
+    }
+    /// Every track: which codecs a set plays is the composition's rule, not the route's.
+    fn qualify_track(&self, _off: &OffFrame, request: TrackRequest) -> Verdict {
+        let url = request.source_url.clone();
+        Verdict::Known(KnownSource::track_carrier(&request, url, SOURCE_VERDICT_TTL))
     }
 }
 

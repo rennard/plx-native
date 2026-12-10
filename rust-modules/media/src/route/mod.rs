@@ -15,6 +15,8 @@ mod uri_offer;
 pub use uri_offer::{QualifiedUriOffer, UriRecoveryNotice, UriSourceRecipe};
 mod decision;
 mod link_probe;
+mod music;
+pub use music::TrackQueue;
 mod queue_navigation;
 pub use queue_navigation::{
     queue_neighbor, queue_neighbors, queue_row_by_id_or_rk, QueueContinuation, QueueStep,

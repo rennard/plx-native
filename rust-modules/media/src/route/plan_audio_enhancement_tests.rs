@@ -1107,7 +1107,7 @@ fn cold_start_plan_lands_as_client_over_remux_with_a_reader_target() {
         live: None,
         version: None,
         show_rk: String::new(),
-        adopted_play_queue: None,
+        adopted_play_queue: None, track: None,
     });
     assert_eq!(subtitle_presenter(&ps), SubtitlePresenter::ClientOverRemux);
     assert!(!subtitles_burned(&ps));

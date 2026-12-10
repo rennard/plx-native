@@ -1515,6 +1515,8 @@ pub struct ResolveEnv {
     pub selection_before_retry: Option<SelectionBeforeRetry>,
     /// A Live TV channel to tune ([`build_live_stream`]); `None` for every library item.
     pub live: Option<LiveTune>,
+    /// The tracks a music track was started among ([`super::music`]); `None` for every other item.
+    pub track: Option<super::music::TrackQueue>,
     /// Test-only account subtitle preferences `(language, mode, forced)`, standing in for the
     /// plex.tv call a unit test cannot make.
     #[cfg(any(test, feature = "test-support"))]
@@ -1923,6 +1925,9 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
                 });
             }
             return plan;
+        }
+        if let Some(queue) = &env.track {
+            return super::music::plan(off, rk, part, acodec, env, base_plan(), queue);
         }
         if env.direct_play_mode == DirectPlayMode::Disabled && rk.is_empty() {
             return Plan { verdict: Some(PlayVerdict::DirectPlayDisabled), ..base_plan() };

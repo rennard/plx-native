@@ -48,7 +48,7 @@ use plx_play_feed::{control::FeedBackend, feed_resources::{FeedResources, LoadRe
 use plx_os::tv::sink::{RefusingSink, UnloadTicket, VideoSink};
 #[cfg(feature = "play-uri")]
 use plx_media::route::uri_preflight::{KnownSource, OriginalQualifier, OriginalRequest,
-    ProductEvidence, UriDecline, Verdict, SOURCE_VERDICT_TTL};
+    ProductEvidence, TrackRequest, UriDecline, Verdict, SOURCE_VERDICT_TTL};
 #[cfg(feature = "play-uri")]
 use plx_play_uri::backend::{Binding as UriBinding, Config as UriConfig, MonotonicClock, UriBackend};
 #[cfg(feature = "play-uri")]
@@ -455,7 +455,27 @@ impl OriginalQualifier for ProductQualifier {
         let url = request.source_url.clone();
         Verdict::Known(KnownSource::url_carrier(&request, url, SOURCE_VERDICT_TTL))
     }
+
+    /// A music track's original, for every viewer: the URI engine is the only engine that plays a
+    /// track (the Feed has no audio-only Load), so no opt-in is asked. It covers the codecs the
+    /// music plan's exit plays on the set ([`TRACK_CODECS`]); any other is refused with its reason,
+    /// to be carried by the server's music transcode once a real server has been read
+    /// (`docs/music-plan.md`, stage 3). The display path plays no part: a track has no picture.
+    fn qualify_track(&self, _off: &plx_base::task::OffFrame, request: TrackRequest) -> Verdict {
+        if !TRACK_CODECS.contains(&request.audio_codec.as_str()) {
+            return Verdict::Refused(UriDecline::TrackCodec);
+        }
+        let url = request.source_url.clone();
+        Verdict::Known(KnownSource::track_carrier(&request, url, SOURCE_VERDICT_TTL))
+    }
 }
+
+/// The audio codecs, as the server names them, that the product hands the TV's own player as a
+/// music track: the three the music plan's exit plays on the set (a FLAC, an MP3 and an AAC track).
+/// One track of an unrecorded codec is all stage 0 heard (`docs/music.md`, "Tried on a set"), so a
+/// codec joins this list with a play on a set, not before.
+#[cfg(feature = "play-uri")]
+pub(crate) const TRACK_CODECS: &[&str] = &["flac", "mp3", "aac"];
 
 /// What the composition decides about the URI product before a driver exists: the display path the
 /// driver is bound to, what its executor can call and what is certified for everyone, and the
@@ -1014,6 +1034,38 @@ mod tests {
         // A gap in Standard's verdicts is named before the exported window's rule.
         assert_eq!(ask(exported, &|r| { r.has_multiple_audio_tracks = true; r.standard.container = false }),
             ("unknown", Some(UriDecline::StandardContainer)));
+    }
+
+    /// A music track is the product's for every viewer (no opt-in exists for it) and on every display
+    /// path, the unbound one included, through the production port a real resolve runs: the three
+    /// codecs the music plan's exit plays, and no other.
+    #[cfg(feature = "play-uri")]
+    #[test]
+    fn the_product_carries_the_exits_track_codecs_on_every_binding_and_refuses_the_rest() {
+        let off = plx_base::task::OffFrame::for_test();
+        let track = |codec: &str| TrackRequest {
+            selection: plx_media::route::SourceSelection { server: plx_plex::plex::ServerId::from_raw(1),
+                part_id: 9, audio_sid: 0, subtitle_sid: 0,
+                audio_contract: plx_plex::plex::AudioEnhancements::NONE },
+            source_url: "https://example.invalid/library/parts/9/1/file".to_owned(),
+            duration_ms: Some(240_000), audio_codec: codec.to_owned(),
+            requested_rate_permille: plx_playback_contract::RATE_NORMAL,
+        };
+        for binding in [UriBinding::Exported { canvas: (1920, 1080) }, UriBinding::Acb, UriBinding::Unbound] {
+            let product = UriProduct::production(binding);
+            let port = ResolvePort::new(ProductEvidence::unqualified_on(DisplayEvidence::unavailable("none")),
+                product.qualifier);
+            for codec in ["flac", "mp3", "aac"] {
+                match port.qualify_track(&off, track(codec)) {
+                    Verdict::Known(known) => assert!(!known.source.has_picture(), "{codec} on {binding:?}"),
+                    other => panic!("{codec} on {binding:?}: {:?}", answer(&other)),
+                }
+            }
+            for codec in ["alac", "opus", "vorbis", "wmav2", ""] {
+                assert_eq!(answer(&port.qualify_track(&off, track(codec))),
+                    ("refused", Some(UriDecline::TrackCodec)), "{codec} on {binding:?}");
+            }
+        }
     }
 
     /// The exported window's carrier assumes Plex order, so a Part with several audio tracks stays on
