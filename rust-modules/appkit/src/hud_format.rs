@@ -61,8 +61,8 @@ pub use reach::{check, Checked, Fold, Slot};
 pub const CLASSIC_PACKAGE: &[u8] = include_bytes!("hud_format/fixtures/classic.plxhud");
 
 /// **`builtin:music`, the music mode's HUD, as the bytes the app ships** (`docs/music-plan.md`, stage 3): the
-/// title pair, the shared playbar with time played and time left (`clocks: ends`), and Previous, play/pause and
-/// Next. It places no track menu, no More and no section. The player draws it for a music track whatever HUD the
+/// title pair, the shared playbar with time played and time left (`clocks: ends`), and Shuffle, Previous,
+/// play/pause, Next and Repeat (format 1.3). It places no track menu, no More and no section. The player draws it for a music track whatever HUD the
 /// viewer chose ([`crate::player_hud::loaded::load_music`]); it is not listed and cannot be selected.
 pub const MUSIC_PACKAGE: &[u8] = include_bytes!("hud_format/fixtures/music.plxhud");
 

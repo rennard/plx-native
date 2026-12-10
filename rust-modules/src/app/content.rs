@@ -294,8 +294,7 @@ pub(super) fn request_play_intent(
             }
             ok
         }
-        // A music track plays through the common route (`route::music`), its album's tracks the
-        // queue Previous and Next step through.
+        // A music track plays through the common route (`route::music`).
         // A container (an album, an artist) plays as the server's audio queue of it; shuffled, the server deals the
         // first track too, so the request names none.
         plx_screens::registry::PlayIntent::Tracks { sid, tracks, start, container, shuffle } => {

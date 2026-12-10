@@ -468,7 +468,7 @@ logical resource ids. Icon and face roles validate their resources as the existi
 Identity and resource inventory have one owner in the manifest. Strict parsing rejects unknown and
 duplicate keys in both documents, using the shared duplicate-preserving JSON reader. The schema URLs
 are `https://plxnative.com/hud/schema/manifest/1.0.json` and
-`https://plxnative.com/hud/schema/hud/1.0.json`, `https://plxnative.com/hud/schema/hud/1.1.json` or `https://plxnative.com/hud/schema/hud/1.2.json`. Each optional `$schema` must agree with its document.
+`https://plxnative.com/hud/schema/hud/<format>.json`, one per supported minor (`--hud-info`'s `supported_formats`). Each optional `$schema` must agree with its document.
 
 The initial archive profile is STORE-only. Entries and central records are in ascending ASCII path order.
 ZIP flags, compression, disk numbers, comments, extras and internal attributes are zero. Version-needed
@@ -636,7 +636,7 @@ Each maps to an action the app already performs; the performer is shared with th
 |---|---|---|---|---|
 | `toggle_play` | - | the `Key::Play|Pause|PlayPause` arm, extracted to one function, PlayPause path incl. `take_target` (F13) | always | keys, OK on picture |
 | `seek` | `by`: a nonzero integer of seconds, whose sign is the direction (then `dir` is forbidden), or `"setting"`, which requires `dir`: `back` or `forward` | `commit_jump`'s `SeekBurst` and `CommitSeek`, extracted with the signed step in ns as a parameter (today `signed_step(forward)` = `scrub_step_ns() x +-1`, `seek_jump.rs:16-18`; a literal `by` passes `by x 10^9`) and a keep-HUD flag (today `self.hud.hide(false)`, `:43`): a control press keeps the HUD up and extends its linger, the hidden-HUD tap still hides it (F14) | duration known (`seek_jump.rs:39-40`) | Left/Right, FF/REW, hold |
-| `previous`, `next` | - | `queue_transport::step` (F15) | `Controls::for_item` (`player_hud.rs:749-752`): the pair is absent for a film, and for an episode or a music track with neither neighbour (a track's queue is its album's tracks, `route::request_track`); Previous is enabled by `previous` alone (the playing row has a predecessor in the play queue; there is no restart target any more), Next by `next` (F6) | none |
+| `previous`, `next` | - | `queue_transport::step` (F15) | `Controls::for_item` (`player_hud.rs:749-752`): the pair is absent for a film, and for an episode or a music track with neither neighbour (a track's queue is the server's audio queue of the album it was started from, shuffled when shuffle is on; the album's own rows when the server refused one); Previous is enabled by `previous` alone (the playing row has a predecessor in the play queue; there is no restart target any more), Next by `next` (F6) | none |
 | `open_tracks` | `tab`: `subtitles`, `audio` | `OverlayKind::Tracks { tab: 1 | 0 }` (F15) | always (F6) | none |
 | `open_more` | `page`: `root` (default), `quality`, `speed` | `OverlayKind::More { page }`; `quality` is what was `More { quality: true }` (F18); `speed` is the address PR3 added by turning that bool into `page: Option<MorePage>` (F16) | always | none |
 | `toggle_section` | `section`: `chapters`, `info` | opens or closes the section (D6) | chapters: the playing item has chapters (`chapters_panel::has_chapters`) | none |
@@ -664,7 +664,9 @@ Each maps to an action the app already performs; the performer is shared with th
     "Never write to a real person's Plex account");
   - anything that changes a setting, exits the app, starts a network request of its own, or deletes
     (`go_to_detail` leaves playback for the playing item's own page, an app-chosen destination, as classic's Info
-    button does; it does not exit the app, and BACK and Stop already leave playback from every state);
+    button does; it does not exit the app, and BACK and Stop already leave playback from every state). One
+    exception, named here so it is not taken as precedent: `toggle_shuffle` (1.3) reorders the playing music
+    queue on the server (`PUT /playQueues/{id}/shuffle`), a write to the play queue, never to the viewing record;
   - macros or multi-command presses, which are scripting in disguise (D4).
 - A new command is a format MINOR (Versioning).
 

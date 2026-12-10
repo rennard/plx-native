@@ -2,7 +2,8 @@
 //! like a film, through the same session, transport and scrubber, with two differences, both decided here.
 //!
 //! - **The HUD is `builtin:music`**, whatever HUD the viewer chose: the artist and album over the track's title,
-//!   the shared playbar with the time played and the time left, and Previous, play/pause and Next
+//!   the shared playbar with the time played and the time left, and Shuffle, Previous, play/pause, Next and
+//!   Repeat (format 1.3)
 //!   (`appkit/src/hud_format/fixtures/music/hud.json`). It places no track or subtitle menu, no More and no
 //!   section, so none can be reached. It is a package like any other, read for the music vocabulary
 //!   (`hud_format::reach::Vocabulary::Music`), so the scrubber, the row, focus, pointer stops and accessibility
@@ -12,7 +13,8 @@
 //!   track plays: a track has no picture to fade it out for. The transport stays up over it
 //!   ([`PlayerScreen::hud_up`]): with no picture there is nothing for it to uncover.
 //!
-//! Previous and Next step through the album's tracks, the session's queue (`route::request_track`), with the
+//! Previous and Next step through the session's queue (the server's audio queue of the album, shuffled when shuffle
+//! is on; the album's own rows when the server refused one), with the
 //! shared queue transport; they come and go as a pair, exactly as an episode's do (`Controls::now`).
 use super::*;
 

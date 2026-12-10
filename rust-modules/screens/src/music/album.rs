@@ -1,5 +1,5 @@
 //! An album's page (`AppArg::Content(ContentArg::Album)`): the cover, the title, the artist and a
-//! line of facts, a Play control, then the tracks in playing order, under a heading per disc when
+//! line of facts, Play and Shuffle, then the tracks in playing order, under a heading per disc when
 //! the album has more than one. The Music store owns the read and the order
 //! (`plx_data::stores::music`, `plx_data::music::order_tracks`); this screen owns presentation.
 //!
@@ -9,9 +9,10 @@
 //! which `docs/music-plan.md` named for it: a `TableView` owns its own scroll and focus index,
 //! and this list has to scroll with the head above it in the page's one scroll.
 //!
-//! **A press asks, it starts nothing.** OK on a track, or on Play, is a
-//! [`ContentReq::Play`] of a [`PlayIntent::Tracks`]: the album's tracks in playing order and the
-//! place to start at. What plays them is the application's.
+//! **A press asks, it starts nothing.** OK on a track, on Play or on Shuffle is a
+//! [`ContentReq::Play`] of a [`PlayIntent::Tracks`]: the album's tracks in playing order, the album
+//! as the queue's container, and the place to start at (Shuffle's first track is the server's to
+//! deal). What plays them is the application's.
 
 use std::ffi::CString;
 

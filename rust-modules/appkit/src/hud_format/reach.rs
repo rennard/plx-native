@@ -83,7 +83,8 @@ pub enum Vocabulary {
     /// A film or an episode: the whole command table, so every command a package does not place must be
     /// reachable as a row of More (R1, R2).
     Video,
-    /// A music track (`docs/music-plan.md`, stage 3): play and pause, seek, Previous and Next. The track menus,
+    /// A music track (`docs/music-plan.md`, stages 3 and 4): play and pause, seek, Previous and Next, shuffle and
+    /// repeat. The track menus,
     /// the sections, From the Beginning, Go to Detail and the More menu's quality, speed and stats rows do not
     /// apply to a track, so nothing folds and no More is required.
     Music,

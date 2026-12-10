@@ -1538,12 +1538,13 @@ pub(crate) fn return_hold_settle(app: &mut super::App, now: u32) {
 /// and moves it a beat later. 300 ms is the plan's proposal, not yet judged on the television.
 pub(crate) const CW_RETURN_HOLD_MS: u32 = 300;
 
-/// The episode is OVER — drained to EOS, or the user skipped a `final` credits marker.
-/// Starts the queued episode when the show has one, else leaves the player exactly as
-/// `exit_player` would. There is no interstitial: "always the next episode" — except under the
-/// Next episode preference `Off`, which leaves the player here like a film.
+/// The item is OVER — drained to EOS, or the user skipped a `final` credits marker.
+/// Starts what follows: a music track's successor under its queue's repeat
+/// (`play_music_successor`), else the queued episode when the show has one, else leaves the
+/// player exactly as `exit_player` would. There is no interstitial: "always the next episode" —
+/// except under the Next episode preference `Off`, which leaves the player here like a film.
 ///
-/// Returns whether playback was handed off to Up Next (`true`) or the player was left (`false`).
+/// Returns whether playback was handed on (the next track, or Up Next: `true`) or the player was left (`false`).
 /// `exit_player`'s `PopTo` only PARKS the navigation (`Dispatcher::request`, applied at the next
 /// commit), so `app.route()` still reads `Player` for the rest of this frame; a caller that needs
 /// to tell a real exit from an Up Next handoff — `dev::scenarios::maybe_replay_after_eos` is the

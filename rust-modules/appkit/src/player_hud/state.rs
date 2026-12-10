@@ -43,7 +43,7 @@ pub enum Action { Previous, Next, Subtitles, Audio, More }
 /// predecessor (`queue_neighbors`), so on the first episode of a queue it is disabled. Restarting
 /// the current episode is `HudCommand::FromBeginning` (the Info tab's action, and a More-menu row
 /// in a package that folds it), never a second meaning of this button. A music track has the pair
-/// by the same rule: its queue is its album's tracks (`route::request_track`).
+/// by the same rule: its queue is the server's audio queue of its album, else the album's own rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Controls {
     pub previous: bool,

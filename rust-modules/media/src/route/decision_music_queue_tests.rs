@@ -236,10 +236,24 @@ fn a_refused_queue_plays_the_track_among_its_own_rows() {
 /// as a failed play, never as some other track.
 #[test]
 #[cfg(feature = "devtriggers")]
-fn a_refused_queue_that_named_no_track_plans_nothing() {
+fn a_refused_queue_that_named_no_track_plays_the_first_of_its_own_rows() {
+    // Shuffle names no track and the server refused the queue: the album's own rows still play, as Play's do,
+    // from the first, with the shuffle flag kept for the next play.
     let fx = Fx::new(Server::Refuses);
     let plan = fx.play("", true, true);
-    assert!(!plan.uri_source_ready && plan.playing.is_none());
+    assert_eq!(plan.playing.as_ref().map(|p| p.rk.as_str()), Some("936041"));
+    assert_eq!(rks(&plan), ["936041", "936042", "936043"]);
+    assert!(plan.uri_source_ready);
+}
+
+/// **A music step starts at the track's start**: a server queue row carries the track's `viewOffset` (a listen
+/// left part-way), and Next, Previous and repeat start it from 0 all the same; an episode's row keeps its resume.
+#[test]
+fn a_music_step_starts_at_zero_whatever_offset_the_row_carries() {
+    let row = |kind: &str| plx_plex::plex::QueueRow { kind: kind.into(), resume_ms: 90_000, dur_ms: 200_000,
+        ..Default::default() };
+    assert_eq!(crate::route::step_resume_ms(&row("track")), 0);
+    assert_eq!(crate::route::step_resume_ms(&row("episode")), 90_000);
 }
 
 /// A queue with no container (a track's own page) asks the server for nothing.
@@ -381,10 +395,41 @@ fn a_reorder_that_lands_after_a_step_is_dropped() {
     mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])), sid, "936043");
     ps.pq_id = "77".into();
     ps.pq_item_id = "503".into();
-    *REORDER_SLOT.lock().unwrap() = Some(ReorderLanding {
-        sid, pq_id: "77".into(), item_id: "502".into(), version: 2, rows: server_rows(sid, &[1, 2, 0]),
+    REORDER_SLOT.lock().unwrap().push(ReorderLanding {
+        sid, pq_id: "77".into(), item_id: "502".into(), shuffle: true, answer: Some((2, server_rows(sid, &[1, 2, 0]))),
     });
     assert!(!pump_queue_reorder(&mut ps), "the reorder was asked while 502 played");
     assert_eq!(with_queue(&ps, |rows| rows.len()), 3);
     assert_eq!(with_queue(&ps, |rows| rows[0].rk.clone()), "936041", "the session's rows are untouched");
+}
+
+/// **Two presses answered out of order: the newer queue stands.** Shuffle on then off, the off's answer (version 3)
+/// landing before the on's (version 2): the on's older rows are dropped, whichever the frame reads first.
+#[test]
+fn the_older_of_two_reorder_answers_never_replaces_the_newer() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let sid = ServerId::from_raw(4);
+    mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])), sid, "936042");
+    (ps.pq_id, ps.pq_item_id, ps.pq_version) = ("77".into(), "502".into(), 1);
+    let landing = |shuffle, version, order: &[usize]| ReorderLanding {
+        sid, pq_id: "77".into(), item_id: "502".into(), shuffle, answer: Some((version, server_rows(sid, order))) };
+    REORDER_SLOT.lock().unwrap().extend([landing(false, 3, &[0, 1, 2]), landing(true, 2, &[1, 2, 0])]);
+    assert!(pump_queue_reorder(&mut ps));
+    assert_eq!(ps.pq_version, 3);
+    assert_eq!(with_queue(&ps, |rows| rows[0].rk.clone()), "936041", "the newer, unshuffled order");
+}
+
+/// **A refused reorder puts the flag back**: the HUD shows shuffle on only over an order the server holds.
+#[test]
+fn a_refused_reorder_puts_the_shuffle_flag_back() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let sid = ServerId::from_raw(4);
+    mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])).shuffled(true), sid, "936042");
+    (ps.pq_id, ps.pq_item_id) = ("77".into(), "502".into());
+    REORDER_SLOT.lock().unwrap().push(ReorderLanding {
+        sid, pq_id: "77".into(), item_id: "502".into(), shuffle: true, answer: None });
+    assert!(pump_queue_reorder(&mut ps));
+    assert_eq!(music_modes(&ps).map(|(shuffle, _)| shuffle), Some(false));
 }

@@ -12020,6 +12020,13 @@ pub fn music_successor(ps: &PlaybackSession) -> Option<super::music::Successor> 
     })
 }
 
+/// **Where a queue step starts `row`, in ms**: its resume point, except for a music track, which always starts at
+/// its beginning. A server audio queue's rows carry a track's `viewOffset` (a listen left part-way, since stage 5
+/// reports one), and Next, Previous or repeat resuming a song in the middle would be wrong.
+pub fn step_resume_ms(row: &plx_plex::plex::QueueRow) -> i64 {
+    if row.kind == "track" { 0 } else { row.resume_ms }
+}
+
 /// Start `again`, the playing track's container queue, afresh from where the server starts it (repeat all past the
 /// last row). The same door as an album's Play.
 pub fn request_track_again(
@@ -12039,18 +12046,21 @@ pub fn music_modes(ps: &PlaybackSession) -> Option<(bool, super::music::Repeat)>
     Some((queue.shuffle(), queue.repeat()))
 }
 
-/// A reorder of the playing server queue that has landed: the queue it was asked of, the row playing when it was
-/// asked, and the queue read again after the server reordered it.
+/// A reorder of the playing server queue that has been answered: the queue it was asked of, the row playing when it
+/// was asked, the shuffle it asked for, and the queue read again after the server reordered it (`None`: the server
+/// refused or the read failed, and the order stands).
 struct ReorderLanding {
     sid: ServerId,
     pq_id: String,
     item_id: String,
-    version: i64,
-    rows: Vec<plx_plex::plex::QueueRow>,
+    shuffle: bool,
+    answer: Option<(i64, Vec<plx_plex::plex::QueueRow>)>,
 }
 
-/// The one reorder in flight's answer (`toggle_shuffle`'s worker writes it, `pump_queue_reorder` takes it).
-static REORDER_SLOT: Mutex<Option<ReorderLanding>> = Mutex::new(None);
+/// The reorders answered since the last frame (`toggle_shuffle`'s workers write them, `pump_queue_reorder` takes
+/// them all). Two presses in a row can be answered in either order: the queue's version, which every reorder moves,
+/// says which answer is the newer.
+static REORDER_SLOT: Mutex<Vec<ReorderLanding>> = Mutex::new(Vec::new());
 
 /// **Shuffle the playing queue, or put it back in order.** The queue's flag flips at once (the HUD shows it), and a
 /// server queue is reordered (`PUT /playQueues/{id}/shuffle` or `/unshuffle`) and read again on a worker: the
@@ -12069,35 +12079,49 @@ pub fn toggle_shuffle(ps: &mut PlaybackSession) -> bool {
         "pq-reorder",
         const { &plx_base::task::BlockingLabel::new("play queue reorder (worker thread refused)") },
         move || {
-            let Some(queue) = client.reorder_play_queue(id, on, &rk) else {
+            let answer = client.reorder_play_queue(id, on, &rk).map(|queue| (queue.version, queue.items));
+            if answer.is_none() {
                 crate::player::log("music: the server did not reorder the queue; the order stands");
-                return;
-            };
-            *REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(ReorderLanding {
-                sid, pq_id: pq, item_id, version: queue.version, rows: queue.items,
-            });
+            }
+            REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner())
+                .push(ReorderLanding { sid, pq_id: pq, item_id, shuffle: on, answer });
         },
     );
     true
 }
 
-/// **Install a landed reorder** (MAIN THREAD, once a frame): the reordered rows become the session's queue and the
-/// track's, when the queue is still the one asked of and the same row still plays. A step that moved on since
-/// drops it: the step's own window read already holds the server's new order. `true` when rows were installed.
+/// **Land the answered reorders** (MAIN THREAD, once a frame), each only while its queue is still the one asked of
+/// and the same row still plays (a step that moved on since holds the server's order already, from its own window
+/// read). A reordered queue is installed only when its version is newer than the session's, so the older of two
+/// answers never replaces the newer. A refused reorder puts the flag back when it is still the one it asked for, so
+/// the HUD never shows an order the server does not hold. `true` when anything changed.
 pub fn pump_queue_reorder(ps: &mut PlaybackSession) -> bool {
-    let Some(landing) = REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
-    if landing.sid != cur_sid(ps) || landing.pq_id != ps.pq_id || landing.item_id != ps.pq_item_id
-        || !landing.rows.iter().any(|row| row.item_id.to_string() == landing.item_id) {
-        return false;
+    let landings = std::mem::take(&mut *REORDER_SLOT.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut changed = false;
+    for landing in landings {
+        if landing.sid != cur_sid(ps) || landing.pq_id != ps.pq_id || landing.item_id != ps.pq_item_id {
+            continue;
+        }
+        let Some((version, rows)) = landing.answer else {
+            if let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()).filter(|q| q.shuffle() == landing.shuffle) {
+                queue.set_shuffle(!landing.shuffle);
+                changed = true;
+            }
+            continue;
+        };
+        if (version > 0 && version <= ps.pq_version) || !rows.iter().any(|row| row.item_id.to_string() == landing.item_id) {
+            continue;
+        }
+        if let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()) {
+            *queue = queue.with_rows(&rows);
+        }
+        ps.queue = rows;
+        if version > 0 {
+            ps.pq_version = version;
+        }
+        changed = true;
     }
-    if let Some(queue) = ps.request.as_mut().and_then(|r| r.track.as_mut()) {
-        *queue = queue.with_rows(&landing.rows);
-    }
-    ps.queue = landing.rows;
-    if landing.version > 0 {
-        ps.pq_version = landing.version;
-    }
-    true
+    changed
 }
 
 /// Step the playing queue's repeat to its next mode (Off, All, One). A flag of the queue and nothing more: the end

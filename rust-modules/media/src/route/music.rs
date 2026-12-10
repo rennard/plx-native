@@ -187,6 +187,9 @@ pub(super) fn plan(off: &plx_base::task::OffFrame, rk: &str, part: &str, acodec:
             .find(|row| row.item_id.to_string() == info.item_id)
             .filter(|row| row.kind == "track" && !row.part.is_empty())
             .cloned(),
+        // No server queue: the named track among the queue's own rows, and with none named (a Shuffle the server
+        // refused) the first of them, so the album's own button plays where Play would.
+        None if rk.is_empty() => queue.rows().first().cloned(),
         None => queue.row(env.sid, rk).cloned(),
     };
     match server {

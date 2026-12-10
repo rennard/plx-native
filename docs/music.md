@@ -127,8 +127,8 @@ mode (`screens/src/player/music.rs`) with the embedded HUD package `builtin:musi
    its tracks (`type=10`) from the type menu, and each count has its own noun ("31 artists").
 4. **Now Playing.** Removed. The sheet (`screens/src/now_playing.rs`, `AppArg::NowPlaying`), its
    remote arm and the `MusicNow` value it read are gone; the player's music mode replaced them.
-   What the side engine had and the common player does not have yet: a track that ends is
-   followed by the next (stage 4 of the plan), and the remote acting on a track from another page.
+   What the side engine had and the common player still lacks: the remote acting on a track from
+   another page. A track that ends is followed by the next since the plan's stage 4.
 5. **Later.** Playlists, music in Search, playing in the background while browsing.
 
 Stages 1 and 2 answered whether a track plays at all. Stage 3 made it reachable, and per upstream's

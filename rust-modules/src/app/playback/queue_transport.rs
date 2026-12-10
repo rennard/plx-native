@@ -62,7 +62,8 @@ pub(super) fn play(
 ) -> bool {
     // The row is owned before the outgoing queue or engine can be retired. Its server identity
     // follows it across the handoff, independent of the server being browsed behind the player.
-    let resume = plx_data::metadata::resume_ns(row.resume_ms, row.dur_ms);
+    // A music track always starts at its beginning (`route::step_resume_ms`).
+    let resume = plx_data::metadata::resume_ns(plx_media::route::step_resume_ms(&row), row.dur_ms);
     let context = if row.kind == "episode" {
         plx_ui::fmt::episode_kicker(row.season, row.index, &row.title)
     } else {
