@@ -159,8 +159,8 @@ fn a_track_shows_its_cover_over_the_blurred_ground() {
     let row = plx_media::route::playing_track(&ps).expect("a track plays");
     let art = super::music::cover_art(row);
     let sharp = plx_ui::widgets::card_art_request(&art).expect("the cover has a picture");
-    assert_eq!((sharp.path, sharp.w, sharp.h, sharp.derive), ("/art/album", cover.w as i32, cover.h as i32, None),
-        "the picture itself, at the size it is drawn");
+    assert_eq!((sharp.path, sharp.w, sharp.h, sharp.derive), ("/art/album", (cover.w * 1.5) as i32, (cover.h * 1.5) as i32, None),
+        "the picture itself, at one and a half times the size it is drawn");
     assert_eq!((cover.w, cover.x + cover.w * 0.5), (cover.h, 960.0), "square, in the middle");
     assert!(cover.y >= 54.0 && cover.y + cover.h <= 1080.0 - 470.0, "between the safe margin and the HUD's scrim");
 }

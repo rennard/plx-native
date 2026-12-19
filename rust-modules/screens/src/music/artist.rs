@@ -23,7 +23,7 @@ use plx_ui::theme;
 use plx_ui::widgets::{self, Art};
 use plx_ui::{Env, Painter, Rect};
 
-use super::{art_rect, crumb_band, status_bits, status_overlay, ART_RES, COL_X, HEADER_TOP, HEAD_H, META_DY,
+use super::{art_rect, crumb_band, status_bits, status_overlay, ART_RES, HEAD_ART_RES, COL_X, HEADER_TOP, HEAD_H, META_DY,
     STATUS_FRAME, TEXT_W};
 use crate::registry::{AppFx, ContentArg, ContentLike, ContentReq, MusicLike};
 
@@ -197,7 +197,7 @@ impl Page {
             route_screen::draw_back_crumb(p, crumb_band(top), back_to, measure);
         }
         let thumb = artist.map_or("", |a| a.thumb.as_str());
-        widgets::card_named(p, art_rect(top), Art::Thumb { sid: self.id.sid.raw(), key: thumb, res: ART_RES },
+        widgets::card_named(p, art_rect(top), Art::Thumb { sid: self.id.sid.raw(), key: thumb, res: HEAD_ART_RES },
             None, theme::CARD_RING_RAD, false, 1.0, 0.0);
         let name = artist.map(|a| a.title.as_str()).filter(|t| !t.is_empty()).unwrap_or(&self.id.name);
         let title = measure.fit_line(name, TEXT_W, theme::size::DISPLAY, true);

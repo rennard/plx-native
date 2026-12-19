@@ -189,9 +189,12 @@ pub fn deck_overlay(
     plx_ui::widgets::still_overlay(p, facts, tile.rect, tile.radius, plx_ui::widgets::StillFooter::Continue { cue, pop: tile.pop }, measure);
 }
 
-/// The size a music row's picture is asked for at: the square tile's own (`RowStyle::SQUARE`,
-/// 250 x 250), which an artist's page and an album's page also draw their head's picture at.
-pub const COVER_RES: (c_int, c_int) = (250, 250);
+/// The size a music row's picture is asked for at: one and a half times the square tile (`RowStyle::SQUARE`,
+/// 250 x 250), the owner's report of 2026-12-19 ("album artwork is poor quality"). Asked at the tile's own size,
+/// the server's small JPEG was magnified by the focus pop (1.09) and resampled again by the GPU, and a cover is
+/// detailed artwork where a poster is mostly a picture and a title. 375 x 375 decodes to 562 KB, a poster and a
+/// half, still a `Poster` take (`plx_ui::tex::RESIDENCY_BYTES`). Not yet looked at on the set.
+pub const COVER_RES: (c_int, c_int) = (375, 375);
 
 /// **A music row's tile art**: its cover (an album's own, a track's album's) or an artist's
 /// picture, square. Asked for by its path at [`COVER_RES`], not as a poster: a poster's request is

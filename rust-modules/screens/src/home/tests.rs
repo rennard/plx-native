@@ -7387,7 +7387,7 @@ fn a_music_hub_is_a_shelf_of_square_covers_titled_under_every_setting() {
     let cards = s.cards_with(&cx, view, music);
     let item = cards.item(0).expect("the hub's first card");
     assert!(matches!(CardSource::<TestHost>::art(&cards, 0),
-        Art::Thumb { key, res: (250, 250), .. } if key == item.thumb), "the card's own square thumb");
+        Art::Thumb { key, res, .. } if key == item.thumb && res == crate::registry::tile_facts::COVER_RES), "the card's own square thumb");
     let label = CardSource::<TestHost>::label(&cards, 0);
     let block = crate::registry::captions::cover_label(item);
     assert_eq!((label.title, label.caption), (block.title, block.caption), "the one cover block, with nothing ticked too");

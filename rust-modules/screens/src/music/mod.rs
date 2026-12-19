@@ -30,7 +30,11 @@ pub(crate) mod tests;
 pub(crate) const HEADER_TOP: f32 = MARGIN_X;
 /// The item's picture: a square, because a cover is one and an artist's picture is cropped to one.
 pub(crate) const ART: f32 = 250.0;
+/// What a cover on an artist's page is asked for at: the tile's ([`crate::registry::tile_facts::COVER_RES`]).
 pub(crate) const ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = crate::registry::tile_facts::COVER_RES;
+/// What the head's one picture is asked for at: twice the [`ART`] it is drawn at, one texture on the page, so it is
+/// drawn from four times the pixels it shows.
+pub(crate) const HEAD_ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = (2 * ART as std::os::raw::c_int, 2 * ART as std::os::raw::c_int);
 /// The title column, one XL gap past the picture, to the page's right margin.
 pub(crate) const COL_X: f32 = MARGIN_X + ART + theme::space::XL;
 pub(crate) const TEXT_W: f32 = SCR_W - MARGIN_X - COL_X;

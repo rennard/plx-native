@@ -26,8 +26,9 @@ use plx_ui::Rect;
 const COVER_SIDE: f32 = 480.0;
 /// Where the cover is drawn: centred, its bottom edge a step above the scrim.
 pub(super) const COVER: Rect = Rect::new((1920.0 - COVER_SIDE) * 0.5, 106.0, COVER_SIDE, COVER_SIDE);
-/// The size it is asked for at, its own.
-const COVER_RES: (std::os::raw::c_int, std::os::raw::c_int) = (COVER_SIDE as _, COVER_SIDE as _);
+/// The size it is asked for at: one and a half times its own, so the one cover on screen is drawn from more
+/// pixels than it shows (720 x 720 decodes to about 2 MB, a `Residency` take of its own frame).
+const COVER_RES: (std::os::raw::c_int, std::os::raw::c_int) = ((COVER_SIDE * 1.5) as _, (COVER_SIDE * 1.5) as _);
 
 /// The playing track's cover, the album's when the track has none of its own (`TrackRow::thumb`).
 pub(super) fn cover_art(row: &plx_plex::plex::QueueRow) -> Art<'_> {

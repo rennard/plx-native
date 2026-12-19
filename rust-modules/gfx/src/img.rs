@@ -36,6 +36,9 @@ use plx_base::eventlog::log;
 /// | `app/adapters/poster.rs` clearLogo (PNG) | 600×240 (`app::adapters::poster::LOGO_REQ_W`/`LOGO_REQ_H`) |
 /// | `appkit/player_hud/sections.rs` Info episode still | 480×270 |
 /// | `ui/widgets.rs` catalog poster | 250×375 |
+/// | `screens/player/music.rs` the playing track's cover | 720×720 |
+/// | `screens/music` an artist's or album's head picture | 500×500 |
+/// | `screens/registry/tile_facts.rs` a music cover tile | 375×375 |
 ///
 /// — plus the plex.tv sign-in QR PNG, a few hundred pixels square. 1920×1080 is thus the largest
 /// thing we ever ASK for, but the cap cannot be set there: `minSize=1` means *cover*, not *fit*, so
