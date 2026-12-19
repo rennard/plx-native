@@ -239,6 +239,44 @@ fn a_playlists_page_keeps_the_playlists_order_across_its_windows() {
     assert!(store.view().album().is_none(), "the album's slot is its own");
 }
 
+/// **A playlist grows** (the owner's report: large playlists were slow to load, because nothing showed until every
+/// window had been read): its first window is shown, Ready, while the next is asked for; a read that fails after rows
+/// are shown keeps them and does not read as Failed. An album's page still shows nothing until it is whole.
+#[test]
+fn a_playlist_shows_each_window_as_it_lands_and_keeps_its_rows_through_a_failed_read() {
+    let _serial = plx_base::testlock::serial();
+    let mut store = MusicStore::default();
+    assert!(open(&mut store, PLAYLIST, "938001", &holding()));
+    expect_and_answer(&mut store, 1, Work::Playlist { rk: "938001".into() }, Landing::Playlist(PlaylistHead {
+        title: "Mix".into(), summary: String::new(), thumb: String::new() }));
+    let items = |start: usize, rows: Vec<TrackRow>, total| Landing::Items { start, got: rows.len(), rows, total };
+    expect_and_answer(&mut store, 1, Work::Items { rk: "938001".into(), start: 0 },
+        items(0, vec![track("a", 1, 1, 1000), track("b", 1, 2, 1000)], 6));
+    // The next pump applies the first window and asks for the second.
+    let jobs = pump(&mut store);
+    assert_eq!(jobs, [job_of(&store, 1, Work::Items { rk: "938001".into(), start: 2 })]);
+    let page = store.view().playlist().unwrap();
+    assert_eq!((page.status(), page.tracks.len(), page.progress()), (MusicStatus::Ready, 2, (2, 6)),
+        "the first window is shown while the rest is read");
+    answer(jobs.into_iter().next().unwrap(), Landing::Transport);
+    plx_machine::assert_fx!(pump(&mut store), []);
+    let page = store.view().playlist().unwrap();
+    assert_eq!((page.status(), page.tracks.len()), (MusicStatus::Ready, 2), "a failed read keeps what is shown");
+    for _ in 0..RETRY_FRAMES - 1 { plx_machine::assert_fx!(pump(&mut store), []); }
+    expect_and_answer(&mut store, 1, Work::Items { rk: "938001".into(), start: 2 },
+        items(2, vec![track("c", 1, 3, 1000), track("d", 1, 4, 1000), track("e", 1, 5, 1000), track("f", 1, 6, 1000)], 6));
+    plx_machine::assert_fx!(pump(&mut store), []);
+    let page = store.view().playlist().unwrap();
+    assert_eq!(page.tracks.iter().map(|t| t.rk.as_str()).collect::<Vec<_>>(), ["a", "b", "c", "d", "e", "f"]);
+    assert_eq!((page.status(), page.progress(), page.total_ms), (MusicStatus::Ready, (6, 6), 6000));
+}
+
+/// The playlist's window is its own, larger one; an album's and an artist's stay at the page size.
+#[test]
+fn a_playlist_reads_in_larger_windows() {
+    assert!(super::super::music_job::PLAYLIST_WINDOW > WINDOW);
+}
+
 /// Both pages are open at once (an album is opened from its artist's page): one pump emits a
 /// request for each, the artist's first, at addresses of their own, and each answer lands on its
 /// own page.

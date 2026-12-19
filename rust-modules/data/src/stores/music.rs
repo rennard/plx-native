@@ -7,14 +7,19 @@
 //! request at a time: the record, then the listing window by window ([`WINDOW`] rows each) until
 //! the server has no more.
 //!
-//! **The listing is read whole before any of it is shown.** A page's rows are not in the order the
-//! server sends them: an artist's albums are grouped by kind and sorted by year
-//! (`music::group_albums`), an album's tracks are ordered by disc (`music::order_tracks`; a playlist's
-//! are not: its order is what it is), and
+//! **An artist's and an album's listing is read whole before any of it is shown.** Their rows are not in
+//! the order the server sends them: an artist's albums are grouped by kind and sorted by year
+//! (`music::group_albums`), an album's tracks are ordered by disc (`music::order_tracks`), and
 //! §11 does not know the order of `/children`. Rows published window by window would move under
 //! the viewer as later windows sorted in among them, so the rows of a window are kept aside and
 //! the page publishes once, when the last window has landed. [`ArtistPage::progress`] says how far
 //! that has got. Nothing bounds the listing: every album and every track is read.
+//!
+//! **A playlist grows** (the owner's report, 2026-12-19: "large playlists are slow to load"). Its order is
+//! its own, so a later window only adds rows after the ones shown: each window is shown as it lands, the
+//! page is [`MusicStatus::Ready`] from its first rows while the rest are still read, and its windows are
+//! larger ([`super::music_job::PLAYLIST_WINDOW`]). A read that fails after rows are shown keeps them and
+//! asks again after the hold-off, without marking the page Failed.
 //!
 //! The store is a machine (`data/src/AGENTS.md`). Its step starts nothing: it emits the next
 //! request as a [`StoreJob::Music`](super::StoreJob::Music) with the [`ClientKey`] it decided on,
@@ -80,7 +85,7 @@ pub enum MusicStatus {
     /// Something is still to be read, and nothing has failed.
     #[default]
     Loading,
-    /// The whole listing is read and has rows.
+    /// The whole listing is read and has rows; for a playlist, which grows, it has rows and may still be reading.
     Ready,
     /// The whole listing is read and has none: an artist with no albums, an album or a playlist with no tracks.
     Empty,
@@ -143,6 +148,11 @@ trait Page: Sized {
     fn keep(&mut self, rows: Vec<Self::Row>);
     /// The listing is whole: publish it in page order, and say how many rows it shows.
     fn publish(&mut self) -> usize;
+    /// A page whose rows are in the server's order shows each window as it lands ([`Page::keep`] publishes),
+    /// and is Ready from its first rows (the module doc, "A playlist grows").
+    const GROWS: bool = false;
+    /// How many rows the page shows now.
+    fn shown(&self) -> usize;
 }
 
 /// An artist's page: the artist's own record and every album, grouped as the page lists them.
@@ -249,6 +259,7 @@ impl Page for ArtistPage {
         self.groups = group_albums(std::mem::take(&mut self.pending));
         self.album_count()
     }
+    fn shown(&self) -> usize { self.album_count() }
 }
 
 impl Page for AlbumPage {
@@ -286,6 +297,7 @@ impl Page for AlbumPage {
         self.total_ms = total_ms(&self.tracks);
         self.tracks.len()
     }
+    fn shown(&self) -> usize { self.tracks.len() }
 }
 
 impl Page for PlaylistPage {
@@ -309,14 +321,16 @@ impl Page for PlaylistPage {
         if !head.title.is_empty() { self.0.title = head.title; }
         (self.0.summary, self.0.thumb) = (head.summary, head.thumb);
     }
-    fn keep(&mut self, rows: Vec<TrackRow>) { self.0.pending.extend(rows); }
-    fn publish(&mut self) -> usize {
+    const GROWS: bool = true;
+    /// A window's rows go straight after the ones shown: a playlist's order is the server's.
+    fn keep(&mut self, rows: Vec<TrackRow>) {
         let page = &mut self.0;
-        page.tracks = std::mem::take(&mut page.pending);
+        page.tracks.extend(rows);
         page.discs = one_run(&page.tracks);
         page.total_ms = total_ms(&page.tracks);
-        page.tracks.len()
     }
+    fn publish(&mut self) -> usize { self.0.tracks.len() }
+    fn shown(&self) -> usize { self.0.tracks.len() }
 }
 
 /// One page's place in the store and its step: the same for every shape.
@@ -460,6 +474,10 @@ impl<P: Page> Slot<P> {
             }
             Landing::Transport => {
                 self.retry_cd = RETRY_FRAMES;
+                // A growing page keeps the rows it shows and reads on after the hold-off.
+                if P::GROWS && page.shown() > 0 {
+                    return false;
+                }
                 page.at_mut().status = MusicStatus::Failed;
                 true
             }
@@ -491,7 +509,10 @@ impl<P: Page> Slot<P> {
                     at.complete = got == 0 || at.read >= total;
                     at.total = if at.complete { at.read } else { total };
                     at.status = MusicStatus::Loading;
-                    if at.complete {
+                    if P::GROWS && page.shown() > 0 {
+                        page.at_mut().status = MusicStatus::Ready;
+                    }
+                    if page.at().complete {
                         let shown = page.publish();
                         page.at_mut().status = if shown > 0 { MusicStatus::Ready } else { MusicStatus::Empty };
                     }

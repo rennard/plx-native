@@ -21,6 +21,11 @@ use std::sync::Arc;
 /// response, never the listing.
 pub const WINDOW: usize = PAGE;
 
+/// The window of a PLAYLIST's items. A playlist is often thousands of tracks where an album is a dozen, and its
+/// page shows each window as it lands (`stores/music.rs`, "A playlist grows"), so it reads in larger windows:
+/// fewer round trips before the whole is there. It bounds one response, never the listing.
+pub const PLAYLIST_WINDOW: usize = 300;
+
 /// Which of the store's three pages. Each has its own mailbox, and the tape records which one an
 /// admission and a landing belong to as this number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -318,7 +323,7 @@ pub fn finish_music_job(port: &MusicPort, addr: Addr, client: &'static Client, r
         Ask::Item(rk) => client.music_item(rk),
         Ask::Children(rk, start) => client.music_children(rk, start as i64, WINDOW as i64),
         Ask::Playlist(rk) => client.playlist_item(rk),
-        Ask::Items(rk, start) => client.playlist_items(rk, start as i64, WINDOW as i64),
+        Ask::Items(rk, start) => client.playlist_items(rk, start as i64, PLAYLIST_WINDOW as i64),
     })).unwrap_or(Landing::Transport);
     port.done(addr, MusicAnswer(what));
 }
@@ -332,7 +337,7 @@ pub(crate) enum Ask<'a> {
     Children(&'a str, usize),
     /// `Client::playlist_item`.
     Playlist(&'a str),
-    /// `Client::playlist_items`, a [`WINDOW`] from this server row.
+    /// `Client::playlist_items`, a [`PLAYLIST_WINDOW`] from this server row.
     Items(&'a str, usize),
 }
 
