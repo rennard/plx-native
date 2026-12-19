@@ -9,8 +9,13 @@
 //! listing the grid shows (its sort, its terms) together with the row before it. Counts that put one
 //! letter on the wrong row are dropped whole. A listing of at most [`SHORT_LISTING`] rows whose counts
 //! are missing or wrong is counted here, from its own rows; a playlist listing always is, since a
-//! section's letters are not its playlists'. Otherwise the answer is no letters, which hides the rail:
-//! a missing rail, never a jump that lands on the wrong row.
+//! section's letters are not its playlists'. A longer one (a library's every track, the owner's report of
+//! 2026-12-19: no rail on Tracks) has each letter's first row FOUND in it ([`bisect`]): a few rows read at
+//! a time, halving the span between two rows of different letters until they are neighbours, so a listing
+//! of tens of thousands of rows costs a few hundred small reads, not its length. Where even that cannot
+//! tell (a letter that comes back after another, rows whose letter cannot be told, more reads than
+//! [`BISECT_READS`]) the answer is no letters, which hides the rail: a missing rail, never a jump that
+//! lands on the wrong row.
 
 use super::LibraryType;
 use plx_plex::plex::{MediaContainer, Metadata};
@@ -20,6 +25,14 @@ use plx_plex::plex::{MediaContainer, Metadata};
 const SHORT_LISTING: i64 = 2000;
 /// Rows per read while counting them.
 const READ: i64 = 500;
+/// Rows per read while bisecting: the row asked for and a few after it, so a row whose letter cannot be told
+/// (an accented title) is passed over to the next one in the same read.
+const PROBE: i64 = 4;
+/// The reads a bisection may make before it gives up and the listing has no rail: a bound on work, well above
+/// what a listing of a hundred thousand rows over thirty letters needs (about 30 x 17).
+const BISECT_READS: usize = 1200;
+/// Each run a bisection found is looked at this many times less one, evenly inside it ([`bisect`]).
+const RUN_CHECKS: i64 = 4;
 
 /// Whose title orders a listing, and so whose first letter its rail is of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,8 +112,11 @@ pub(super) fn read(listing: LibraryType, titled: Titled,
         }
     }
     if total > SHORT_LISTING {
-        plx_base::eventlog::log(&format!("rail: {listing:?} letters not usable over {total} rows, no rail"));
-        return Some(Vec::new());
+        let letters = bisect(total, &rows)?;
+        if letters.is_none() {
+            plx_base::eventlog::log(&format!("rail: {listing:?} letters not found over {total} rows, no rail"));
+        }
+        return Some(letters.unwrap_or_default());
     }
     let mut titles = Vec::with_capacity(total as usize);
     while (titles.len() as i64) < total {
@@ -138,6 +154,66 @@ fn stands(counts: &[(String, i64)], total: i64, rows: &impl Fn(i64, i64) -> Opti
         before = Some(label);
     }
     Some(true)
+}
+
+/// **Each letter's first row, found in a listing of `total` rows by bisection.** The letter at a row is the
+/// letter of the first row from it on whose letter can be told ([`letter_of`]), read [`PROBE`] rows at a time.
+/// A span whose two ends are under one letter is taken to be that letter whole; one whose ends differ is halved
+/// until its ends are neighbours, where the second end's letter begins. `Some(None)` when the letters cannot be
+/// told this way: a letter that begins twice (an order that is not these titles'), a read whose rows cannot be
+/// told, more than [`BISECT_READS`] reads, or a listing that moved under the reads; `None` when a read did not
+/// answer.
+fn bisect(total: i64, rows: &impl Fn(i64, i64) -> Option<(Vec<String>, i64)>) -> Option<Option<Vec<(String, i64)>>> {
+    let reads = std::cell::Cell::new(0usize);
+    let mut memo: std::collections::HashMap<i64, Option<String>> = std::collections::HashMap::new();
+    // `Err(true)`: a read did not answer; `Err(false)`: the letters cannot be told.
+    let mut at = |i: i64| -> Result<String, bool> {
+        if let Some(known) = memo.get(&i) { return known.clone().ok_or(false); }
+        reads.set(reads.get() + 1);
+        if reads.get() > BISECT_READS { return Err(false); }
+        let (titles, now) = rows(i, PROBE).ok_or(true)?;
+        if now != total { return Err(false); }
+        let letter = titles.iter().find_map(|title| letter_of(title));
+        memo.insert(i, letter.clone());
+        letter.ok_or(false)
+    };
+    let mut starts: Vec<(String, i64)> = Vec::new();
+    let first = match at(0) { Ok(letter) => letter, Err(failed) => return if failed { None } else { Some(None) } };
+    starts.push((first.clone(), 0));
+    // Spans still to split, by their ends: (lo, lo's letter, hi, hi's letter), taken in listing order.
+    let last = match at(total - 1) { Ok(letter) => letter, Err(failed) => return if failed { None } else { Some(None) } };
+    let mut spans = vec![(0, first, total - 1, last)];
+    while let Some((lo, lo_letter, hi, hi_letter)) = spans.pop() {
+        if lo_letter == hi_letter { continue; }
+        if hi - lo == 1 {
+            starts.push((hi_letter, hi));
+            continue;
+        }
+        let mid = lo + (hi - lo) / 2;
+        let letter = match at(mid) { Ok(letter) => letter, Err(failed) => return if failed { None } else { Some(None) } };
+        // The later half first onto the stack, so the earlier half is split first and the starts come in order.
+        spans.push((mid, letter.clone(), hi, hi_letter));
+        spans.push((lo, lo_letter, mid, letter));
+    }
+    if starts.iter().enumerate().any(|(n, (letter, _))| starts[..n].iter().any(|(seen, _)| seen == letter)) {
+        return Some(None);
+    }
+    let ends: Vec<i64> = starts.iter().skip(1).map(|(_, start)| *start).chain(std::iter::once(total)).collect();
+    // A span whose ends share a letter may hide another between them (A, then B, then A again: an order that
+    // is not these titles'). Each run is looked at a few times inside it, and a row of another letter there
+    // means the letters cannot be told.
+    for ((letter, start), end) in starts.iter().zip(&ends) {
+        for quarter in 1..RUN_CHECKS {
+            let i = start + (end - start) * quarter / RUN_CHECKS;
+            if i <= *start || i >= *end { continue; }
+            match at(i) {
+                Ok(seen) if seen == *letter => {}
+                Ok(_) => return Some(None),
+                Err(failed) => return if failed { None } else { Some(None) },
+            }
+        }
+    }
+    Some(Some(starts.iter().zip(ends).map(|((letter, start), end)| (letter.clone(), end - start)).collect()))
 }
 
 /// `titles`, in the listing's order, as letters and their counts; `None` when a letter comes back after

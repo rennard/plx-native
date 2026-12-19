@@ -58,14 +58,45 @@ fn counts_of_another_order_are_dropped_and_a_short_listing_is_counted_from_its_r
     }
 }
 
+/// **The owner's report (2026-12-19): no letters rail on Tracks.** A library's every track is past [`SHORT_LISTING`],
+/// and counts that do not land on its letters left it with no rail. Each letter's first row is now found in the
+/// listing by bisection, a few rows read at a time, never the listing read whole.
 #[test]
-fn a_long_listing_without_usable_counts_has_no_letters() {
+fn a_long_listing_without_usable_counts_finds_its_letters_by_bisection() {
     let mut server = Listing::of(&[]);
     server.titles = (0..=SHORT_LISTING).map(|i| if i < 900 { "Aa".into() } else { "Bb".into() }).collect();
     let total = server.titles.len() as i64;
-    assert_eq!(server.read(LibraryType::Tracks, Titled::Own, Some(&[("A", 5), ("B", total - 5)])), Some(Vec::new()));
-    assert!(server.reads.borrow().iter().all(|(_, size)| *size <= 2), "and is not read to find out");
+    assert_eq!(server.read(LibraryType::Tracks, Titled::Own, Some(&[("A", 5), ("B", total - 5)])),
+        Some(owned(&[("A", 900), ("B", total - 900)])));
+    assert!(server.reads.borrow().iter().all(|(_, size)| *size <= PROBE), "and is not read whole");
     assert_eq!(server.read(LibraryType::Tracks, Titled::Own, Some(&[("A", 900), ("B", total - 900)])).unwrap().len(), 2);
+}
+
+/// A listing of forty thousand tracks over every letter, digits first and accented titles among them, has its
+/// letters where they stand, in a few hundred reads.
+#[test]
+fn a_very_long_listing_has_every_letter_where_it_stands_in_a_few_hundred_reads() {
+    let mut server = Listing::of(&[]);
+    let letters: Vec<char> = std::iter::once('1').chain('A'..='Z').collect();
+    let per = 40_000 / letters.len();
+    server.titles = letters.iter().flat_map(|letter| (0..per).map(move |i| match (letter, i % 97) {
+        ('E', 5) => format!("Élan {i}"),
+        _ => format!("{letter}{i:05}"),
+    })).collect();
+    let found = server.read(LibraryType::Tracks, Titled::Own, None).expect("answered");
+    let want: Vec<(String, i64)> = letters.iter()
+        .map(|l| (if l.is_ascii_digit() { "#".to_owned() } else { l.to_string() }, per as i64)).collect();
+    assert_eq!(found, want);
+    let reads = server.reads.borrow().len();
+    assert!(reads < 600, "{reads} reads");
+}
+
+/// A letter that begins twice is an order that is not these titles': no rail rather than a jump to the wrong run.
+#[test]
+fn a_long_listing_whose_letter_comes_back_has_no_letters() {
+    let mut server = Listing::of(&[]);
+    server.titles = (0..3000).map(|i| match i { 0..1000 => "Aa", 1000..2000 => "Bb", _ => "Ab" }.to_owned()).collect();
+    assert_eq!(server.read(LibraryType::Tracks, Titled::Own, None), Some(Vec::new()));
 }
 
 #[test]
