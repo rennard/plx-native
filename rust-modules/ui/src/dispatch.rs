@@ -701,6 +701,11 @@ pub trait Rig<H: Host> {
     fn draw_chrome(&mut self, _arg: &H::Arg, _parts: &CxParts<H::Elem>,
         _nav: super::screen::NavPresentation, _glass: Option<&mut super::frame::glass::GlassPlan>,
         _lifted: Option<H::Elem>) {}
+    /// **What the application draws along the foot of every page** (the mini-player bar), after the top page and
+    /// its shared bar and before any dim or surface. Asked for EVERY top page the page pass draws, whether or not
+    /// it wears the shared bar and however far that bar is tucked: those rules are [`Self::draw_chrome`]'s.
+    /// Nothing by default.
+    fn draw_foot(&mut self, _arg: &H::Arg) {}
     /// **Where the shared bar's member `elem` is DRAWN this frame**, under `presented` (the host page's
     /// tuck, [`chrome_presented`]): its resting rect through the tuck, the rect the lit copy of an
     /// opener is drawn at and a surface's morph starts and ends on. `None` for a rig with no such
@@ -2666,11 +2671,11 @@ where
                     }
                     set.pages += 1;
                     set.bytes += inst.screen.render_report().bytes;
+                    drop(page_cx); // the two passes below borrow the rig whole
                     if Z::CHROME < ceiling && top_entry == Some(e.id) && wears_bar::<H>(&e.arg, &*inst.screen) {
                         let mut chrome_parts = parts.clone();
                         chrome_parts.owner = InputOwner::Entry(e.id);
                         chrome_parts.focus = input.engine.read(chrome_parts.owner);
-                        drop(page_cx);
                         let _chrome_layer = backdrop::layer(Z::CHROME, true);
                         // **A band that is fully faded is not drawn: by rule, not by where the lift
                         // put it.** The tuck lifts the bar off canvas, which clips its glass away,
@@ -2685,6 +2690,11 @@ where
                         } else if let Some(glass) = glass.as_deref_mut() {
                             glass.tab_band_mut().reset_material();
                         }
+                    }
+                    // The application's page foot: every top page's, whatever the shared bar above it does.
+                    if Z::CHROME < ceiling && top_entry == Some(e.id) {
+                        let _foot_layer = backdrop::layer(Z::CHROME, true);
+                        backdrop::draw_span("chrome", || rig.draw_foot(&e.arg));
                     }
                 }
             }

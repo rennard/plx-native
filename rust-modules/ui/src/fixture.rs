@@ -1233,6 +1233,8 @@ pub struct FixtureRig {
     pub page_alpha: f32,
     pub chrome_alpha: f32,
     pub chrome_draws: usize,
+    /// How many times the page foot was asked for ([`Rig::draw_foot`]).
+    pub foot_draws: usize,
     /// Make [`Rig::draw_chrome`] declare ONE live glass at the bar's REST rect, at the nav's
     /// `chrome_alpha` and whatever its `chrome_lift` says: the shared bar's track, as a tucked
     /// page with the lift forced to 0 would leave it.
@@ -1269,6 +1271,7 @@ impl FixtureRig {
             page_alpha: 1.0,
             chrome_alpha: 1.0,
             chrome_draws: 0,
+            foot_draws: 0,
             chrome_glass: false,
             view_tab: None,
             blur_amount: 0.0,
@@ -1323,6 +1326,7 @@ impl Rig<FixtureHost> for FixtureRig {
             );
         }
     }
+    fn draw_foot(&mut self, _arg: &FixtureArg) { self.foot_draws += 1; }
     /// A bar member the fixture draws at a fixed resting rect, through the page's tuck.
     fn bar_member_rect(&self, _elem: u32, presented: super::screen::NavPresentation) -> Option<super::Rect> {
         Some(presented.chrome_rect(super::Rect::new(76.0, 40.0, 60.0, 60.0)))

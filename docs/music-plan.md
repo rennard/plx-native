@@ -513,6 +513,8 @@ plays full-screen, like a video") for BACK: STOP still ends the music.
   second. PLAY, PAUSE and PLAYPAUSE pause and play it from any page, STOP stops it, REW and FF step the
   queue; a click on it opens the player. A DOWN no page can take at its foot gives it focus
   (`Dispatcher::take_edge_down`): then OK opens the player, LEFT and RIGHT step, UP or BACK hand focus back.
+- It is drawn by a step of its own, for every top page (`Rig::draw_foot`), never with the shared top bar, which
+  an album's page does not wear and a scrolled library tucks away.
 - Not done: the page under the bar keeps its own focus ring while the bar has focus; the bar has no
   accessibility id, so the harness cannot press it; it is drawn flat, not glass, and is not checked
   against the glass band rules. Whether the set keeps the audio playing while the app draws other pages

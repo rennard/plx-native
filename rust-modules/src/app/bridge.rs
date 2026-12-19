@@ -3705,6 +3705,7 @@ impl Rig<AppHost> for CommandRig<'_, '_, '_> {
         glass: Option<&mut plx_ui::frame::glass::GlassPlan>, lifted: Option<u32>) {
         self.bridge.draw_chrome(arg, parts, nav, glass, lifted);
     }
+    fn draw_foot(&mut self, arg: &AppArg) { self.bridge.draw_foot(arg); }
     fn bar_member_rect(&self, elem: u32, nav: plx_ui::screen::NavPresentation) -> Option<plx_ui::Rect> {
         self.bridge.bar_member_rect(elem, nav)
     }
@@ -3723,14 +3724,16 @@ impl Rig<AppHost> for CommandRig<'_, '_, '_> {
 }
 
 impl Rig<AppHost> for Bridge<'_> {
+    /// The mini-player bar, over every page but the player's own (`app::music_bar`).
+    fn draw_foot(&mut self, arg: &AppArg) {
+        if !matches!(arg, AppArg::Player) {
+            super::music_bar::draw(&self.retained.music_bar, plx_ui::Painter::root());
+        }
+    }
     fn draw_chrome(&mut self, arg: &AppArg, _parts: &CxParts<u32>,
         nav: plx_ui::screen::NavPresentation,
         glass: Option<&mut plx_ui::frame::glass::GlassPlan>,
         lifted: Option<u32>) {
-        // The mini-player bar, over every page but the player's own (`app::music_bar`).
-        if !matches!(arg, AppArg::Player) {
-            super::music_bar::draw(&self.retained.music_bar, plx_ui::Painter::root());
-        }
         if !Self::draws_chrome_for(arg) { return; }
         let Some(glass) = glass else { return };
         let p = plx_ui::Painter::root().alpha(nav.chrome_alpha).translate(0.0, -nav.chrome_lift);

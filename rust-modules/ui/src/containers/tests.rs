@@ -2855,6 +2855,28 @@ fn a_fully_tucked_chrome_band_is_not_drawn_at_all() {
     assert_eq!(frame(&mut d, &mut rig, 1.0), (0, vec![]), "a fully tucked bar is not drawn: no glass, no entry");
 }
 
+/// **The page foot is drawn under every page, not with the shared bar** (`Rig::draw_foot`, the mini-player bar).
+/// It was once painted inside `draw_chrome`, so it vanished with the tabs: on a page scrolled until its bar tucked
+/// away, and on every page that wears no bar (an album, an artist).
+#[test]
+fn the_page_foot_is_drawn_whatever_the_shared_bar_does() {
+    let _guard = plx_base::testlock::serial();
+    let (mut d, mut rig, _) = booted();
+    let draws = |d: &mut Dispatcher<FixtureHost>, rig: &mut FixtureRig| {
+        let before = (rig.chrome_draws, rig.foot_draws);
+        d.draw(rig, true);
+        (rig.chrome_draws - before.0, rig.foot_draws - before.1)
+    };
+    assert_eq!(draws(&mut d, &mut rig), (1, 1), "a page at rest wears both");
+    d.nav.tabs.stack.top_mut().unwrap().inst.as_mut().unwrap().screen.as_any_mut().unwrap()
+        .downcast_mut::<crate::fixture::FixtureScreen>().unwrap().tuck = 1.0;
+    assert_eq!(draws(&mut d, &mut rig), (0, 1), "a tucked bar takes nothing from the foot");
+    d.request(MachineId::Nav, NavOp::Push(FixtureArg::Page(9)));
+    d.frame(&mut rig, tick(16), vec![], vec![], &mut NoTap);
+    assert!(matches!(d.nav.top_page().unwrap().arg, FixtureArg::Page(9)), "premise: a page with no shared bar");
+    assert_eq!(draws(&mut d, &mut rig), (0, 1), "a page with no shared bar has its foot");
+}
+
 /// **A chrome frame the dispatcher skips leaves the bar's material Flat.** The material (flat capsule or
 /// the glass track's solved face) is what the bar's draw publishes into the `GlassPlan` for the chip and
 /// for the account menu's chip lift (`Rig::lift_bar_member`); a skipped frame publishes nothing, so without a
