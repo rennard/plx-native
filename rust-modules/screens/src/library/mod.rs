@@ -77,6 +77,10 @@ const STATUS_GROUP: GroupId = GroupId(0x4c49_4212);
 const RETRY: u32 = 3;
 const MORE: u32 = 4;
 /// "Connect without encryption?" over a failed source's read-out (`screens::plaintext_question`).
+/// The rows of the Tracks listing a press hands the player with the track (`LibraryScreen::play_from_track_list`):
+/// the queue until the server's own of the listing lands, and the whole of it when the server refuses one. Rows of
+/// the list already read, so the press reads nothing; the server's queue has no such bound.
+const LISTED_QUEUE_ROWS: usize = 200;
 const PLAINTEXT_GROUP: GroupId = GroupId(0x4c49_4213);
 const PLAINTEXT_CANCEL: u32 = 5;
 const PLAINTEXT_CONNECT: u32 = 6;
@@ -928,6 +932,29 @@ impl LibraryScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    /// **OK on a row of the Tracks listing plays it** (the owner's call, 2026-12-19: it opened the album's page,
+    /// which read as being sent away from the list). The play is the server's audio queue of the listing as it is
+    /// sorted and filtered ([`plx_data::stores::browse::ListingView::queue_path`]), started at that track, so Next
+    /// walks on down the list. Until the server answers, and if it refuses, the track plays among the rows of the
+    /// list already read from it on ([`LISTED_QUEUE_ROWS`] at most). `None` for any other listing, a row with no
+    /// file, and anything that is not a row.
+    fn play_from_track_list<H: LibraryLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<crate::registry::PlayIntent> {
+        let listing = H::listing(cx);
+        if listing.library_type() != plx_data::browse::LibraryType::Tracks {
+            return None;
+        }
+        let key = self.key(elem);
+        if key.entry != self.entry { return None; }
+        let index = self.pair.detail.index_of(key.elem)?;
+        let first = listing.item(index).and_then(plx_data::music::listing_track).filter(|track| track.playable())?;
+        let sid = listing.item(index)?.sid;
+        let tracks: Vec<_> = std::iter::once(first).chain((index + 1..)
+            .map_while(|at| listing.item(at)).filter_map(plx_data::music::listing_track)
+            .take(LISTED_QUEUE_ROWS - 1)).collect();
+        let container = listing.queue_path().map_or(plx_plex::plex::QueueOf::Nothing, plx_plex::plex::QueueOf::Directory);
+        Some(crate::registry::PlayIntent::Tracks { sid, tracks, start: 0, container, shuffle: false })
+    }
+
     pub fn focused_item<'a, H: LibraryLike>(&self, focus: Option<FocusKey<u32>>, cx: &Cx<'a, H>) -> Option<&'a plx_data::pms::PmsMovie> {
         let key = focus.filter(|key| key.entry == self.entry)?;
         if let Some(index) = self.pair.detail.index_of(key.elem) { return H::listing(cx).item(index); }
@@ -1118,6 +1145,12 @@ impl LibraryScreen {
             return Handled::Yes;
         }
         if region_of_elem(elem) == Some(KeyRegion::Rail) { self.follow(elem, cx, fx); return Handled::Yes; }
+        if !held {
+            if let Some(play) = self.play_from_track_list(elem, cx) {
+                fx.push(Fx::App(AppFx::Content(crate::registry::ContentReq::Play { play, resume_ns: 0 })));
+                return Handled::Yes;
+            }
+        }
         if let Some(item) = self.focused_item(Some(self.key(elem)), cx).filter(|item| !item.rk.is_empty()) {
             // A grid poster is never a Continue Watching deck card.
             let req = if held {

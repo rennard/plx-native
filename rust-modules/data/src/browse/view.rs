@@ -339,6 +339,20 @@ impl<'a> ListingView<'a> {
     pub fn library_type(self) -> super::LibraryType {
         self.0.data.as_ref().map_or(super::LibraryType::default(), |s| s.library_type)
     }
+    /// **The listing a play queue is asked of**, for the Tracks listing: its path on the server with the sort,
+    /// Unwatched and Genre terms the page reads send ([`super::listing_filters`]) and no paging window, so the
+    /// server's queue holds the rows the list shows in the order it shows them. `None` for every other listing,
+    /// and before the listing has an identity. Built on the press, never per frame.
+    pub fn queue_path(self) -> Option<String> {
+        let data = self.0.data.as_ref().filter(|data| data.library_type == super::LibraryType::Tracks)?;
+        let sort = data.sorts.get(data.sort_idx).map(|sort| sort.query(data.sort_desc)).unwrap_or_default();
+        // A track listing is a music section's: its own kind is the artist, and the Tracks type names 10 whatever it is.
+        let filters = super::listing_filters(data.library_type, super::SecKind::Artist, data.unwatched,
+            data.genre.as_deref());
+        Some(plx_plex::plex::SectionQuery {
+            section_key: data.id.section, sort: &sort, filters: &filters, start: 0, size: 0, include_meta: false,
+        }.path())
+    }
     /// Is the A-Z LETTERS rail offered? The sort is the listing's Title entry
     /// ([`SortEntry::is_title_order`]: `titleSort` for the section's own listing, the server's declared
     /// composite for seasons and episodes), ascending (the order the counts sum in), and there are

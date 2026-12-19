@@ -2116,6 +2116,24 @@ is always `0`: the spec's repeat only fills the window's wraparound, so repeat i
 (`route::music::Repeat`): at the end of a track it plays the same row again, or past the last row asks
 the container's queue afresh.
 
+### A listing's audio queue (assumed; not read from a server)
+
+OK on a row of the library's Tracks listing plays the LISTING from that track (`docs/music-plan.md`,
+stage 6). The `uri` is the library root with the listing's own path after it, its query the one
+the page reads send (type, sort, Unwatched, Genre; `browse::ListingView::queue_path`) and no paging
+window, encoded whole as the `uri` value (`plex::QueueOf::Directory`):
+
+```
+POST /playQueues?type=audio&uri=server://{machineIdentifier}/com.plexapp.plugins.library/library/sections/{key}/all?sort=…&type=10
+     &key=/library/metadata/{track}&shuffle=0&repeat=0&X-Plex-Session-Identifier={session}
+```
+
+*Assumed:* that a server accepts a directory as a queue's `uri`, as the official clients' "play from
+here" does, and orders the queue as the listing. Nothing here has been read from a server. A server that
+refuses, or answers a queue that does not select the keyed track, leaves the track playing among the
+rows of the list the app had already read from it on (at most 200), with no server queue. The mock
+answers it for a `type=10` listing of its music section, in that listing's order.
+
 ### Reordering a queue (assumed, from the spec)
 
 `PUT /playQueues/{id}/shuffle` and `PUT /playQueues/{id}/unshuffle` reorder an existing queue

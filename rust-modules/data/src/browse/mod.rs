@@ -629,7 +629,7 @@ impl SortEntry {
         crate::sortfacts::Axis::of_pms_key(&self.key).map(|axis| axis.direction_word(desc))
     }
 
-    fn query(&self, desc: bool) -> String {
+    pub(crate) fn query(&self, desc: bool) -> String {
         if !desc {
             if self.key.contains(',') { self.key.clone() } else { format!("{}:asc", self.key) }
         } else if !self.desc_key.is_empty() {
@@ -1054,22 +1054,29 @@ impl SecState {
             .map(|page| page * PAGE)
     }
     fn query_filters(&self, section_kind: SecKind) -> Vec<(String, String)> {
-        let mut filters = self.library_type.type_terms(section_kind);
-        if !self.library_type.filters() {
-            return filters;
-        }
-        if self.unwatched {
-            let key = match (section_kind, self.library_type) {
-                (SecKind::Show, LibraryType::Primary | LibraryType::Seasons) => "unwatchedLeaves",
-                _ => "unwatched",
-            };
-            filters.push((key.into(), "1".into()));
-        }
-        if let Some(genre) = &self.genre {
-            filters.push(("genre".into(), genre.id.clone()));
-        }
-        filters
+        listing_filters(self.library_type, section_kind, self.unwatched, self.genre.as_deref())
     }
+}
+
+/// The `type`, Unwatched and Genre terms a listing is asked with: one rule for the page reads and for the
+/// listing a play queue names ([`view::ListingView::queue_path`]), so the queue holds the rows the grid shows.
+fn listing_filters(library_type: LibraryType, section_kind: SecKind, unwatched: bool, genre: Option<&GenreEntry>)
+    -> Vec<(String, String)> {
+    let mut filters = library_type.type_terms(section_kind);
+    if !library_type.filters() {
+        return filters;
+    }
+    if unwatched {
+        let key = match (section_kind, library_type) {
+            (SecKind::Show, LibraryType::Primary | LibraryType::Seasons) => "unwatchedLeaves",
+            _ => "unwatched",
+        };
+        filters.push((key.into(), "1".into()));
+    }
+    if let Some(genre) = genre {
+        filters.push(("genre".into(), genre.id.clone()));
+    }
+    filters
 }
 
 /// The main-thread state of Browse. Worker mailboxes and their single-flight atomics live in the

@@ -4598,7 +4598,18 @@ class MockPms:
             # under `--media-next-episode`: the seeded library's queue of one is what the
             # harness's recorded cases were taken against.
             listed = lib.playlist_tracks(int(q["playlistID"])) if q.get("playlistID", "").isdigit() else None
-            if listed is not None:
+            # A listing's queue (docs/pms-api.md section 11, "A listing's audio queue"): the `uri` names the
+            # library root and a `/library/sections/{k}/all?...` path whose query is the listing's own, so
+            # the queue is that listing's rows in its order, the keyed track selected. Only audio, and only a
+            # track listing: anything else names no rows here.
+            directory = re.match(r"^server://[^/]+/com\.plexapp\.plugins\.library(/library/sections/(\d+)/all)(?:\?(.*))?$", uri)
+            if directory and q.get("type") == "audio":
+                terms = dict(urllib.parse.parse_qsl(directory.group(3) or ""))
+                rows = lib.section_items(directory.group(2), terms) if terms.get("type") == "10" else []
+                lead = next((row for row in rows if row["ratingKey"] == key_rk), None)
+                queue = shuffled_tracks(rows, directory.group(2), lead) if q.get("shuffle") == "1" else rows
+                selected = queue.index(lead) if lead in queue else 0
+            elif listed is not None:
                 # A playlist's queue, asked by `playlistID` and no `uri`: its tracks in its own order, the first
                 # row of the keyed track selected; shuffled as an album's is.
                 lead = next((row for row in listed if row["ratingKey"] == key_rk), None)

@@ -184,6 +184,35 @@ pub fn track_row(it: &Metadata) -> Option<TrackRow> {
     })
 }
 
+/// A track of the library's Tracks LISTING as a [`TrackRow`], for a queue started from the list: the row the
+/// listing parsed ([`crate::pms::parse_item`]), which carries the track's file, its codec, its album and its
+/// performer but not its disc, number or artist's key. `None` for any other kind and a row with no key.
+pub fn listing_track(m: &crate::pms::PmsMovie) -> Option<TrackRow> {
+    if m.kind != crate::pms::KIND_TRACK || m.rk.is_empty() {
+        return None;
+    }
+    let facts = m.track.clone().unwrap_or_default();
+    let byline = m.byline.clone().unwrap_or_default();
+    Some(TrackRow {
+        rk: m.rk.clone(),
+        title: m.title.clone(),
+        index: 0,
+        disc: 1,
+        dur_ms: m.dur_ns / 1_000_000,
+        performer: if byline == facts.album_artist { String::new() } else { byline },
+        album_rk: m.show_rk.clone(),
+        album: facts.album,
+        artist_rk: String::new(),
+        artist: facts.album_artist,
+        thumb: m.thumb.clone(),
+        plays: 0,
+        rating: facts.rating,
+        part: m.part.clone(),
+        container: String::new(),
+        codec: m.acodec.clone(),
+    })
+}
+
 /// The albums of one kind, in the order the page lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AlbumGroup {
@@ -332,6 +361,31 @@ mod tests {
         assert_eq!(row.part, "/library/parts/932007/1700932007/file.flac");
         assert_eq!((row.container.as_str(), row.codec.as_str()), ("flac", "flac"));
         assert!(row.playable());
+    }
+
+    /// **A track of the Tracks listing becomes a queue row from what the listing parsed**: its file and codec, its
+    /// album, its own performer where it is not the album's artist, its cover; a row of another kind none.
+    #[test]
+    fn a_listing_row_becomes_a_track_row_with_its_file_album_and_performer() {
+        let wire = r#"{"type":"track","ratingKey":"935123","title":"s00000003","duration":245000,
+            "originalTitle":"s00000004","parentRatingKey":"931101","parentTitle":"s00000001",
+            "parentThumb":"/library/metadata/931101/thumb/1","grandparentRatingKey":"930001",
+            "grandparentTitle":"s00000002","userRating":7.0,
+            "Media":[{"id":935123,"audioCodec":"flac","container":"flac","Part":[
+                {"id":932007,"key":"/library/parts/932007/1700932007/file.flac","container":"flac"}]}]}"#;
+        let listed = crate::pms::parse_item(&rows(wire)[0], plx_plex::plex::ServerId::UNSET);
+        let row = listing_track(&listed).expect("a track");
+        assert_eq!((row.rk.as_str(), row.title.as_str(), row.dur_ms), ("935123", "s00000003", 245_000));
+        assert_eq!((row.album_rk.as_str(), row.album.as_str(), row.artist.as_str()), ("931101", "s00000001", "s00000002"));
+        assert_eq!((row.performer.as_str(), row.rating), ("s00000004", 7));
+        assert_eq!((row.part.as_str(), row.codec.as_str()), ("/library/parts/932007/1700932007/file.flac", "flac"));
+        assert_eq!(row.thumb, "/library/metadata/931101/thumb/1");
+        assert!(row.playable());
+        let by_album_artist = crate::pms::parse_item(&rows(&wire.replace(r#""originalTitle":"s00000004","#, ""))[0],
+            plx_plex::plex::ServerId::UNSET);
+        assert!(listing_track(&by_album_artist).expect("a track").performer.is_empty(), "the album's artist is no performer");
+        let album = crate::pms::parse_item(&rows(r#"{"type":"album","ratingKey":"2"}"#)[0], plx_plex::plex::ServerId::UNSET);
+        assert!(listing_track(&album).is_none());
     }
 
     #[test]

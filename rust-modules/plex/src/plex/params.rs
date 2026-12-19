@@ -307,8 +307,9 @@ pub struct SectionQuery<'a> {
 pub const PLAYLIST_TYPE: i64 = 15;
 
 impl SectionQuery<'_> {
-    /// The request path of this page, the paging window aside.
-    pub(super) fn path(&self) -> String {
+    /// The request path of this page, the paging window aside: also the listing a play queue is asked of
+    /// ([`super::QueueOf::Directory`]), which the server orders and filters as this query does.
+    pub fn path(&self) -> String {
         let playlists = self.filters.iter().any(|(key, value)| key == "type" && *value == PLAYLIST_TYPE.to_string());
         let mut b = if playlists {
             super::client::QueryBuilder::new("/playlists".to_owned()).int("sectionID", self.section_key)

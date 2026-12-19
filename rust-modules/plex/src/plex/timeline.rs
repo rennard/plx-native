@@ -195,6 +195,12 @@ fn item_uri(machine_id: &str, rating_key: &str) -> String {
     format!("server://{machine_id}/com.plexapp.plugins.library/library/metadata/{rating_key}")
 }
 
+/// The `uri` naming a library listing on the server `machine_id`: the item form's library root with the listing's
+/// own path after it, its query included (the `uri` value is encoded whole by the query builder).
+fn directory_uri(machine_id: &str, path: &str) -> String {
+    format!("server://{machine_id}/com.plexapp.plugins.library{path}")
+}
+
 /// The `POST /playQueues` that builds an episode's queue from its SHOW: the show is the `uri`, the
 /// episode the `key` ("the key of the first item to play", `docs/plex-openapi.json`), no
 /// `continuous` (the queue already spans every episode, before and after the keyed one). Its own
@@ -209,22 +215,26 @@ fn show_queue_query(machine_id: &str, show_rk: &str, rating_key: &str, session: 
         .str("X-Plex-Session-Identifier", session)
 }
 
-/// **What a music queue is made of**: a library item (an album or an artist), named by its `uri`, or a playlist,
-/// named by its `playlistID` (`docs/plex-openapi.json`, `POST /playQueues`). `Nothing` asks for no server queue.
+/// **What a music queue is made of**: a library item (an album or an artist), named by its `uri`, a playlist,
+/// named by its `playlistID`, or a library listing (the Tracks listing as it is sorted and filtered), named by its
+/// path as the `uri` (`docs/plex-openapi.json`, `POST /playQueues`; `docs/pms-api.md` §11, "A listing's audio
+/// queue"). `Nothing` asks for no server queue.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum QueueOf {
     #[default]
     Nothing,
     Item(String),
     Playlist(String),
+    /// A listing's path on the server, `/library/sections/{key}/all?type=10&sort=…`, with no paging window.
+    Directory(String),
 }
 
 impl QueueOf {
-    /// The container's ratingKey, empty for none.
+    /// What names the container: its ratingKey, or a listing's path; empty for none.
     pub fn key(&self) -> &str {
         match self {
             Self::Nothing => "",
-            Self::Item(rk) | Self::Playlist(rk) => rk,
+            Self::Item(rk) | Self::Playlist(rk) | Self::Directory(rk) => rk,
         }
     }
 
@@ -234,7 +244,7 @@ impl QueueOf {
     }
 }
 
-/// The `POST /playQueues` of a music queue: the album or artist as the `uri` (a playlist as the `playlistID`), the
+/// The `POST /playQueues` of a music queue: the album, artist or listing as the `uri` (a playlist as the `playlistID`), the
 /// first track as the `key` when one is named, `type=audio`, the order shuffled or not, never `continuous` or `repeat`. Its own function so the
 /// wire shape is graded without a server.
 fn audio_queue_query(machine_id: &str, container: &QueueOf, start_rk: &str, shuffle: bool, session: &str) -> QueryBuilder {
@@ -242,6 +252,7 @@ fn audio_queue_query(machine_id: &str, container: &QueueOf, start_rk: &str, shuf
     let of = QueryBuilder::new("/playQueues").str("type", "audio");
     let of = match container {
         QueueOf::Playlist(id) => of.str("playlistID", id),
+        QueueOf::Directory(path) => of.str("uri", &directory_uri(machine_id, path)),
         QueueOf::Item(_) | QueueOf::Nothing => of.str("uri", &item_uri(machine_id, container.key())),
     };
     of
@@ -505,6 +516,21 @@ mod tests {
         let playlist = audio_queue_query("machine", &QueueOf::Playlist("938001".into()), "936041", false, "sess").build();
         assert!(playlist.contains("type=audio") && playlist.contains("playlistID=938001"), "{playlist}");
         assert!(!playlist.contains("uri=") && playlist.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{playlist}");
+    }
+
+    /// **A listing's queue is asked of the listing's own path**, under the library's root, its query (type, sort,
+    /// filters) encoded whole inside the `uri`, so the server queues the rows in the order the list shows them.
+    #[test]
+    fn a_listing_queue_names_the_listing_path_as_its_uri() {
+        let path = "/library/sections/4/all?type=10&sort=titleSort%3Aasc";
+        let listing = audio_queue_query("machine", &QueueOf::Directory(path.into()), "936041", false, "sess").build();
+        assert!(listing.starts_with("/playQueues?type=audio&"), "{listing}");
+        assert!(listing.contains(
+            "uri=server%3A%2F%2Fmachine%2Fcom.plexapp.plugins.library%2Flibrary%2Fsections%2F4%2Fall%3Ftype%3D10%26sort%3DtitleSort%253Aasc&"),
+            "{listing}");
+        assert!(listing.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{listing}");
+        assert_eq!(QueueOf::Directory(path.into()).key(), path);
+        assert!(QueueOf::Directory(String::new()).is_empty());
     }
 
     #[test]
