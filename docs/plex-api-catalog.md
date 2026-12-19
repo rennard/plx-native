@@ -232,12 +232,15 @@ and `Directory[].key` — **confirmed** (Directory items are `librarySection`, n
 ### 9. `transcodeDecision` — register/handshake a transcode session
 - **Method / canonical path:** `GET /{transcodeType}/:/transcode/universal/decision`
   with `transcodeType` ∈ {video, music, audio, subtitles}
-- **App calls:** `GET /video/:/transcode/universal/decision` (transcodeType=`video`) ✅
+- **App calls:** `GET /video/:/transcode/universal/decision` (transcodeType=`video`) ✅, and for a
+  music track's direct play `GET /music/:/transcode/universal/decision` (`Client::track_decision`:
+  `hasMDE=1&directPlay=1`, nothing offered to convert to); the latter is from the specification and
+  has not been measured against a real server.
 - **Documented params (subset the app touches):**
 
   | name | in | required | type | app sends | verdict |
   |---|---|---|---|---|---|
-  | `transcodeType` | path | yes | enum | `video` | ✅ |
+  | `transcodeType` | path | yes | enum | `video`; `music` for a track | ✅ |
   | `path` | query | no | string | `%2Flibrary%2Fmetadata%2F{rk}` | ✅ |
   | `mediaIndex` | query | no | integer | `0` | ✅ |
   | `partIndex` | query | no | integer | `0` | ✅ |
@@ -300,7 +303,7 @@ and `Directory[].key` — **confirmed** (Directory items are `librarySection`, n
   a decision and no decision could be inferred" — i.e. some server configs require a
   `transcodeDecision` call even for direct-play. PMS 1.43 logs that 503 as "Denying access due
   to session lacking permission to direct play" (or "due to terminated session" after
-  `/stop?closeResourceSession=1`). Every Original Part GET registers
+  `/stop?closeResourceSession=1`). Every video Original Part GET registers
   `GET /video/:/transcode/universal/decision?hasMDE=1&directPlay=1` first so the session is
   admitted; smart-DP names the chosen AAC/AC3/EAC3 track as `audioStreamID` on that query, and
   the decision always carries `subtitleStreamID` (an advertised embedded client-rendered
@@ -308,7 +311,9 @@ and `Directory[].key` — **confirmed** (Directory items are `librarySection`, n
   `subtitles=none` (PMS 1.43.4 400s `hasMDE`+`directPlay` with a selected subtitle and
   the default `auto`). If
   `/decision` is unreachable the app does **not**
-  return the Part URL (that would 503); it remuxes or re-encodes instead. An explicit MDE
+  return the Part URL (that would 503); it remuxes or re-encodes instead. A music track asks
+  `/music/` instead of `/video/` and has nothing to fall back on, so without a direct-play decision the
+  app still asks for its Part, on a fresh session. An explicit MDE
   `transcode` still remuxes when the video stream's own decision is `copy` or unnamed
   (`Part.decision` is a container change); only a video-stream `transcode` forbids the
   codec-copy. Remote Auto's Original probe then samples that remux `start.mkv` rather than
@@ -414,7 +419,7 @@ Documented operations currently exercised:
 5. `libraryMetadataGetRelated` — `GET /library/metadata/{ids}/related`
 6. `imageTranscode` — `GET /photo/:/transcode`
 7. `libraryPutPartsPart` — `PUT /library/parts/{partId}`
-8. `transcodeDecision` — `GET /video/:/transcode/universal/decision`
+8. `transcodeDecision` — `GET /video/:/transcode/universal/decision`, and `GET /music/:/transcode/universal/decision` for a track
 9. `transcodeStart` — `GET /video/:/transcode/universal/start.mkv`
 10. `libraryGetPartsPartChangestampFilename` — `GET /library/parts/{partId}/{changestamp}/{filename}`
 11. `timelinePostSlash` — `POST /:/timeline` (app issues GET)

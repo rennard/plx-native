@@ -2,8 +2,8 @@
 
 Status on 2026-12-09: **the first slices are written and one of them is proven: a track plays on a
 television** ("Tried on a set"). Since then an artist and an album have pages of their own
-(`screens/src/music/`, the plan's stage 2), which is what a music card opens now; nobody has seen
-them on a set. Since 2026-12-10 (the plan's stage 3) a track plays on the player page through the
+(`screens/src/music/`, the plan's stage 2), which is what a music card opens now; both have
+opened on a set (2026-12-18), where how they look and how fast they draw is still unchecked. Since 2026-12-10 (the plan's stage 3) a track plays on the player page through the
 common route and the URI engine, drawn with `builtin:music`; the first slices' audio driver and Now
 Playing sheet are gone, and nothing plays a track from another page. `docs/music-plan.md` is the plan
 in force; where the stage list below and that plan disagree, the plan wins. The work is on this fork's `main` since

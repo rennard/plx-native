@@ -340,7 +340,8 @@ impl Default for Presentation {
 }
 
 /// PURE: which surface owns the busy signal, given the playback state and whether this SESSION has
-/// ever presented a frame (`player::seen_frame` — NOT `frames() > 0`, see [`Busy`]).
+/// ever presented a frame (`player::begun`, which for a music track is that it has played — NOT `frames() > 0`,
+/// see [`Busy`]).
 ///
 /// **The rule: whichever surface owns the thing being waited for.** No picture yet → the wait is
 /// about the whole panel, so the whole panel says so. A picture is up and only the POSITION is in

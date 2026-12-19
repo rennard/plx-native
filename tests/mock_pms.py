@@ -4718,6 +4718,16 @@ class MockPms:
             # a PMS gives for a session it cannot serve — the app's route planner then lands on
             # its failure read-out, which is the player screen a simulator can reach
             return (404, "text/plain", b"mock_pms: no transcoder")
+        if p == "/music/:/transcode/universal/decision":
+            # A music track's direct-play ask: the file as it is, for any track the library holds.
+            wanted = q.get("path", "").rsplit("/", 1)[-1]
+            item = lib.items.get(int(wanted)) if wanted.isdigit() else None
+            if item is None or item.get("type") != "track":
+                return j({"error": "not found"}, 404)
+            row = json.loads(json.dumps(item))
+            row["Media"][0]["Part"][0]["decision"] = "directplay"
+            return j(self.container(generalDecisionCode=1000, mdeDecisionCode=1000,
+                                    generalDecisionText="Direct play OK", Metadata=[row]))
         if p == "/video/:/transcode/universal/decision":
             wanted = q.get("path", "").rsplit("/", 1)[-1]
             rk = int(wanted) if wanted.isdigit() else -1

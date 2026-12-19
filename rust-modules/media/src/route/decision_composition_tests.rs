@@ -304,7 +304,8 @@ fn track_carrier(request: &crate::route::uri_preflight::TrackRequest) -> Verdict
 /// does not admit): the middle track of an album resolves to a URI original with no picture, the
 /// adapter takes it without asking the driver to set up a display, the Start reaches the driver,
 /// Previous and Next both have a track. The album named here is the queue's rows with no container, so
-/// no play queue is asked for, and the track takes a timeline lease like a video (stage 5).
+/// no play queue is asked for, the server is asked once whether the track's file may be played as it is,
+/// and the track takes a timeline lease like a video (stage 5).
 #[test]
 fn a_track_plays_through_the_uri_driver_with_no_display_and_reports_its_timeline() {
     let mut ps = crate::route::PlaybackSession::IDLE;
@@ -350,10 +351,13 @@ fn a_track_plays_through_the_uri_driver_with_no_display_and_reports_its_timeline
     done.send(()).unwrap();
     let requests = server.join().unwrap();
     assert!(!requests.iter().any(|line| line.contains("/playQueues") || line.contains("/:/scrobble")
-        || line.contains("/decision") || line.contains("/library/metadata?")),
-        "no queue, no decision and no scrobble for an unfinished track with no container: {requests:?}");
+        || line.contains("GET /library/metadata")),
+        "no queue, no item read and no scrobble for an unfinished track with no container: {requests:?}");
+    assert_eq!(requests.iter().filter(|line| line.contains("/music/:/transcode/universal/decision")).count(), 1,
+        "its direct play is decided once: {requests:?}");
     // The test's stop names no final report, so the session's resource is released and nothing more.
-    assert!(requests.iter().all(|line| line.contains("/transcode/universal/stop?")), "{requests:?}");
+    assert!(requests.iter().all(|line| line.contains("/music/:/transcode/universal/decision")
+        || line.contains("/transcode/universal/stop?")), "{requests:?}");
     plx_plex::plex::reset_servers_for_test();
 }
 
@@ -380,6 +384,45 @@ fn a_track_the_composition_declines_is_refused_and_not_handed_to_feed() {
     assert!(!has_url(&ps), "no Feed source was planned");
     assert!(!request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "99"),
         "a key that is not one of the album's tracks starts nothing");
+    done.send(()).unwrap();
+    let _ = server.join().unwrap();
+    plx_plex::plex::reset_servers_for_test();
+}
+
+/// **A track whose play failed offers Try again, and Try again plays it.** The TV's player is a track's only way to
+/// play, so once its one recipe is spent the re-resolve lands on a file that could not be opened (no quality rung: that
+/// is a video conversion), and the viewer's retry gets the recipe back.
+#[test]
+fn a_failed_track_offers_try_again_and_the_retry_is_offered_the_player_afresh() {
+    use crate::player::{FailureAction, LiveOffers, RetryOverrides};
+    let mut ps = crate::route::PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    assert!(plx_net::net::global_init());
+    let _composed = compose_uri_only(&mut ps, None);
+    ps.install_uri_preflight_port(ResolvePort::new(ProductEvidence::unqualified_on(
+        plx_playback_contract::uri::DisplayEvidence::unavailable("fake")), Arc::new(TracksOnly(track_carrier))));
+    ps.install_backends(BackendSet::BOTH);
+    let (port, done, server) = versions_pms_with(ORDINARY_TITLE, MDE_DIRECTPLAY);
+    let sid = plx_plex::plex::register_for_test("music-again", "127.0.0.1", port, "token", "music-again-client");
+    let mut meta = plx_data::stores::metadata::MetadataStore::default();
+    assert!(request_track(&mut ps, &mut meta, plx_os::devcaps::caps(), album(sid), sid, "22"));
+    assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
+    let start = pump_play(&mut ps, &mut meta).expect("the track resolves");
+    let offer = start.uri_offer.as_ref().expect("to a URI offer").offer_id();
+    assert!(retry_declined_uri_source(&mut ps, &mut meta, start.route_start.expect("a route start"), offer), "the spent play resolves again");
+    assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
+    let again = pump_play(&mut ps, &mut meta);
+    assert!(again.is_none_or(|start| start.uri_offer.is_none()), "its one recipe is spent");
+    assert_eq!(ps.play_verdict, Some(PlayVerdict::TrackUnopened));
+    crate::player::observe_failure(&mut ps, crate::player::FailureTrigger { arm: None, armed: true }, 1);
+    let failure = crate::route::failure(&ps).expect("the failure is captured");
+    let live = LiveOffers { repair_idle: false, tracks_available: false, versions_available: false };
+    assert_eq!(crate::player::failure_actions(failure, live), [FailureAction::TryAgain, FailureAction::Back]);
+    assert!(retry_current_play(&mut ps, &mut meta, 0, RetryOverrides { direct_play: None, version: None,
+        origin: crate::player::report::AttemptOrigin::UserRetry }));
+    assert!(wait_resolve_workers_for_test(std::time::Duration::from_secs(15)));
+    let retried = pump_play(&mut ps, &mut meta).expect("the retry resolves");
+    assert!(retried.uri_offer.is_some(), "Try again is offered the TV's player again: {:?}", ps.play_verdict);
     done.send(()).unwrap();
     let _ = server.join().unwrap();
     plx_plex::plex::reset_servers_for_test();

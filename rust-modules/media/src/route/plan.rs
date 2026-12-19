@@ -1196,9 +1196,9 @@ impl DecisionCodes {
 /// **Why a plan leaves without a URL on purpose**, as a typed verdict rather than a sentence.
 ///
 /// The server's own refusal is quoted verbatim ([`PlayVerdict::Server`]: PMS wrote it, in the
-/// server's language, and it may be empty). Every other arm is the APP's policy decision, so it is
-/// stored as a variant and worded only where it is read ([`PlayVerdict::text`]) — a stored sentence
-/// would freeze one language into playback state that tests, logs and replays also read.
+/// server's language, and it may be empty). Every other arm is worded by the APP (a policy decision, a
+/// busy tuner, a track that would not open), so it is stored as a variant and worded only where it
+/// is read ([`PlayVerdict::text`]) — a stored sentence would freeze one language into playback state that tests, logs and replays also read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlayVerdict {
     /// `/decision`'s own sentence, quoted and never translated. `""` when it gave none. Beside it,
@@ -1218,6 +1218,9 @@ pub enum PlayVerdict {
     NoQualifiedBackend,
     /// The DVR refused the tune because no tuner was available.
     TunersBusy,
+    /// A music track's one way to play, the TV's own player on the track's file, was tried and failed. It reads as a
+    /// file that could not be opened, and a retry tries it afresh.
+    TrackUnopened,
 }
 
 /// The limitation a Force Direct Play verdict names. Each one carries the same recovery step.
@@ -1249,7 +1252,7 @@ impl PlayVerdict {
             Self::Server(sentence, _) => Borrowed(sentence),
             Self::DirectPlayDisabled => Borrowed(msg::widgets_verdict_direct_play_disabled()),
             Self::PreviewNeedsDirectPlay { .. } => Borrowed(msg::widgets_reason_open()),
-            Self::NoQualifiedBackend => Borrowed(msg::widgets_reason_open()),
+            Self::NoQualifiedBackend | Self::TrackUnopened => Borrowed(msg::widgets_reason_open()),
             Self::TunersBusy => Borrowed(msg::widgets_verdict_tuners_busy()),
             Self::Forced(why) => match why {
                 ForcedFailure::NoOriginal => Borrowed(msg::widgets_verdict_forced_no_original()),

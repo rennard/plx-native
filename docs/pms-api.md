@@ -2138,8 +2138,9 @@ a guest profile settles it (`docs/music-plan.md`, stage 5).
 
 `tests/mock_pms.py --music` serves section `4` with three artists (ratingKeys 930001+): a two-disc
 album, an EP, a live album, a single, a compilation whose tracks carry `originalTitle`, and one
-album of forty tracks. It answers every call above and nothing more; it is built from this
-section, so it shares every assumption in it. Its audio queue is the album's tracks (an artist's:
+album of forty tracks. It answers every call above, and a track's direct-play decision
+(`/music/:/transcode/universal/decision`, `docs/plex-api-catalog.md` §11), and nothing more; it is
+built from this section, so it shares every assumption in it. Its audio queue is the album's tracks (an artist's:
 every album's, oldest first), shuffled reproducibly with the keyed track first, and a reorder keeps
 the playing row first. A track whose `stopped` timeline is at 90 % or more of its duration counts as
 a play (`viewCount` + 1, no `viewOffset`).

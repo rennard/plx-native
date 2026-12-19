@@ -72,7 +72,7 @@ pub struct FrozenOffers {
     pub can_retry: bool,
     /// Some composed backend could carry a Quality rung the viewer picks
     /// ([`crate::route::PlaybackSession::quality_pick_carriable`]: a Feed, or a URI provider that certifies a
-    /// converted output) and the item is not a channel. Without one the ladder is withheld from the More menu and
+    /// converted output) and the item is neither a channel nor a music track. Without one the ladder is withheld from the More menu and
     /// a rung is refused, so the read-out's *Change quality* would open an empty ladder: it is not offered.
     pub quality_carriable: bool,
 }
@@ -232,7 +232,8 @@ fn derive_failure(ps: &crate::route::PlaybackSession, diagnostic: Option<&str>, 
         },
         offers: FrozenOffers {
             can_retry: crate::route::can_retry_current_play(ps),
-            quality_carriable: !crate::route::is_live(ps) && ps.quality_pick_carriable(),
+            // A rung is a video conversion: neither a channel nor a music track has one.
+            quality_carriable: !crate::route::is_live(ps) && !crate::route::is_music(ps) && ps.quality_pick_carriable(),
         },
     }
 }

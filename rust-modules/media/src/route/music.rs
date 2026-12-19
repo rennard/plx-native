@@ -9,6 +9,10 @@
 //! qualifier declines, or one whose URI play has already been spent, is refused with the typed
 //! reason, and a Feed handoff of it resolves to that refusal.
 //!
+//! **The server decides the track before its file is asked for** ([`admitted_session`]), on the session the file is asked
+//! for with, as every original film the Feed engine plays is: PMS may refuse a Part nothing decided, and the TV's
+//! player says no more of that than "network error".
+//!
 //! **A track plays from a server play queue** (`docs/music-plan.md`, stage 4): the album, artist or playlist it was
 //! started from ([`TrackQueue::container`]) is asked for an audio queue (`Client::create_audio_play_queue`), in the
 //! server's shuffled order when [`TrackQueue::shuffle`], and the queue's rows are the session's, so Previous, Next
@@ -219,11 +223,18 @@ pub(super) fn plan(off: &plx_base::task::OffFrame, rk: &str, part: &str, acodec:
         plan
     };
     if !env.uri_offers.original {
-        return refused(plan, UriDecline::NotOffered);
+        // This track's one way to play failed or was refused, and nothing it left says why (the TV's player names no
+        // status), so the server is asked for the file here and the event log gets its answer.
+        log_the_servers_answer(client, rk, part);
+        let mut plan = refused(plan, UriDecline::NotOffered);
+        plan.verdict = Some(PlayVerdict::TrackUnopened);
+        return plan;
     }
     let Some(port) = env.uri_preflight_port.as_ref() else {
         return refused(plan, UriDecline::NoPort);
     };
+    // The queue's own session, so the queue, the decision and the file are one play to the server.
+    let session = admitted_session(client, rk, session);
     let request = TrackRequest {
         selection,
         source_url: client.direct_play_url(part, &session).to_url(),
@@ -238,9 +249,66 @@ pub(super) fn plan(off: &plx_base::task::OffFrame, rk: &str, part: &str, acodec:
             plan.uri_source_ready = true;
             plan
         }
-        Verdict::Unknown(why) | Verdict::Refused(why) => refused(plan, why),
+        Verdict::Unknown(why) | Verdict::Refused(why) => {
+            close_session(client, &session);
+            refused(plan, why)
+        }
     }
 }
+
+/// Ask the server to direct-play `rk` on `session` ([`plx_plex::plex::Client::track_decision`]) and return the session
+/// its file is to be asked for with: `session` when the server admits it, else a fresh one. A server that would convert
+/// it, or gives no decision, leaves the play a session nothing was decided on, which PMS may still serve by a decision
+/// of its own: this can only admit a play, never end one.
+fn admitted_session(client: &plx_plex::plex::Client, rk: &str, session: String) -> String {
+    let answer = client.track_decision(rk, &session, std::time::Instant::now() + DECISION_BUDGET);
+    let verdict = answer.as_ref()
+        .and_then(|mc| mc.metadata.first()?.media.first()?.part.first())
+        .map(|part| part.decision.as_str());
+    if verdict == Some("directplay") {
+        return session;
+    }
+    // The server's own word is not quoted: only which of the three cases it was.
+    crate::player::log(&format!("music: no direct-play decision for the track ({})", match (&answer, verdict) {
+        (None, _) => "no answer",
+        (Some(_), None | Some("")) => "none stated",
+        (Some(_), Some(_)) => "it would convert",
+    }));
+    close_session(client, &session);
+    new_sess(rk)
+}
+
+/// Close the stream slot a decision or a read of the file may have opened on a session no play will use. It is asked
+/// for whatever came back, since a request whose answer was lost or late can still have opened one, and closing a
+/// session the server does not hold is a 404.
+fn close_session(client: &plx_plex::plex::Client, session: &str) {
+    let _ = client.transcode_resource_reconciled_until(session, std::time::Instant::now() + CLOSE_BUDGET);
+}
+
+/// Read the first bytes of the track's file as its play would have, and log what the server answered by its status.
+/// The plan this is asked for holds no session, so the one the file was read on is closed here: the read itself
+/// opens a stream slot.
+fn log_the_servers_answer(client: &plx_plex::plex::Client, rk: &str, part: &str) {
+    use crate::curlio::{OpenErr, ThroughputFailure};
+    let session = admitted_session(client, rk, new_sess(rk));
+    let url = client.direct_play_url(part, &session).to_url();
+    let read = crate::curlio::sample_throughput_result(&url, PROBE_BYTES, PROBE_BUDGET, PROBE_BUDGET);
+    let answer = match read {
+        Ok(_) => "it serves the file".to_owned(),
+        Err(ThroughputFailure::Open(OpenErr::Status(status))) => format!("HTTP {status}"),
+        Err(failure) => format!("{failure:?}"),
+    };
+    close_session(client, &session);
+    crate::player::log(&format!("music: the track's play is spent; asked for its file, the server answers: {answer}"));
+}
+
+/// How long a play waits for the server's decision before it goes ahead without one.
+const DECISION_BUDGET: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long closing an unused session may hold up what follows it.
+const CLOSE_BUDGET: std::time::Duration = std::time::Duration::from_secs(1);
+/// What [`log_the_servers_answer`] reads, and its budget for the headers and for the body, each.
+const PROBE_BYTES: usize = 4 * 1024;
+const PROBE_BUDGET: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// The server queue a track plays from: the queue a step continues, else the container's audio queue. `None` when
 /// the play names no container or the server refused, and the rows the track was started among stand.
@@ -304,7 +372,7 @@ mod tests {
     }
 
     /// Plan the second of three tracks (and one video row the queue drops) on a registered server.
-    /// The music branch asks the server nothing, so the address answers no one.
+    /// The address answers no one, so the server admits nothing and the play goes ahead undecided.
     fn plan_second(tweak: impl FnOnce(&mut ResolveEnv)) -> Plan {
         let _g = plx_base::testlock::serial();
         let sid = plx_plex::plex::register_for_test("music", "127.0.0.1", 9, "token", "music");
@@ -340,6 +408,126 @@ mod tests {
         assert!(plan.pq_id.is_empty(), "a queue with no container asks the server for none");
     }
 
+    /// A loopback server that answers each request with `answer` (a status and a body), for as long as the plan runs.
+    /// Returns what `tweaked` planned for track 12 and every request line, in order.
+    fn plan_against(answer: fn(&str) -> (u16, &'static str), tweak: impl FnOnce(&mut ResolveEnv)) -> (Plan, Vec<String>) {
+        use std::io::{BufRead, BufReader, Write};
+        let _g = plx_base::testlock::serial();
+        assert!(plx_net::net::global_init());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = i32::from(listener.local_addr().unwrap().port());
+        let (done, stop) = std::sync::mpsc::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let mut lines = Vec::new();
+            while matches!(stop.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+                let Ok((mut socket, _)) = listener.accept() else {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                    continue;
+                };
+                socket.set_nonblocking(false).unwrap();
+                let mut reader = BufReader::new(socket.try_clone().unwrap());
+                let mut line = String::new();
+                let _ = reader.read_line(&mut line);
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) { header.clear(); }
+                let (status, body) = answer(&line);
+                let _ = write!(socket, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                lines.push(line);
+            }
+            lines
+        });
+        let sid = plx_plex::plex::register_for_test("music-ask", "127.0.0.1", port, "token", "music-ask");
+        let ps = crate::route::PlaybackSession::IDLE;
+        let mut env = ResolveEnv::snapshot(&ps, plx_data::stores::metadata::MetadataStore::default().view(), sid, "12");
+        env.track = Some(TrackQueue::new(vec![row(sid, "11", "track"), row(sid, "12", "track")]));
+        env.uri_preflight_port = Some(port_without_display(carrier));
+        tweak(&mut env);
+        let plan = super::super::plan::build_stream(&plx_base::task::OffFrame::for_test(), "12",
+            "/library/parts/12/1/file.flac", "", "flac", &env);
+        done.send(()).unwrap();
+        let lines = server.join().unwrap();
+        plx_plex::plex::reset_servers_for_test();
+        (plan, lines)
+    }
+
+    const DIRECT: &str = r#"{"MediaContainer":{"Metadata":[{"Media":[{"Part":[{"decision":"directplay"}]}]}]}}"#;
+    const CONVERT: &str = r#"{"MediaContainer":{"Metadata":[{"Media":[{"Part":[{"decision":"transcode"}]}]}]}}"#;
+
+    fn session_of(text: &str) -> String {
+        text.split("X-Plex-Session-Identifier=").nth(1)
+            .map(|rest| rest.split(['&', ' ']).next().unwrap_or_default().to_owned()).unwrap_or_default()
+    }
+
+    /// **The server decides a track's direct play before its file is asked for, on the session the file is asked
+    /// for with.** PMS may answer 503 to a Part nothing decided (`docs/plex-api-catalog.md` section 11), which the
+    /// TV's player reports only as a network error.
+    #[test]
+    fn a_track_is_decided_on_the_session_its_file_is_asked_for_with() {
+        let (plan, lines) = plan_against(|_| (200, DIRECT), |_| {});
+        let asked: Vec<&String> = lines.iter().filter(|l| l.starts_with("GET /music/:/transcode/universal/decision?")).collect();
+        assert_eq!(asked.len(), 1, "one decision: {lines:?}");
+        assert!(asked[0].contains("hasMDE=1") && asked[0].contains("directPlay=1")
+            && asked[0].contains("path=%2Flibrary%2Fmetadata%2F12"), "{asked:?}");
+        assert_eq!(session_of(asked[0]), plan.sess, "the decided session is the plan's");
+        let known = plan.uri_original.expect("the track is carried");
+        let (url, _) = known.source.into_parts();
+        assert_eq!(session_of(&url), plan.sess, "and the one its file is asked for with");
+    }
+
+    /// The server queue of the album a track is started from is asked for on the session the track is then decided and
+    /// played on, so the three are one play to the server.
+    #[test]
+    fn the_queue_the_decision_and_the_file_share_a_session() {
+        let (plan, lines) = plan_against(|line| if line.contains("/playQueues") { (404, "") } else { (200, DIRECT) }, |env| {
+            env.machine_id = "machine".into();
+            let rows = env.track.as_ref().expect("the queue").rows().to_vec();
+            env.track = Some(TrackQueue::of_container(QueueOf::Item("10".into()), rows));
+        });
+        let queue = lines.iter().find(|l| l.contains("/playQueues")).expect("the container's queue is asked for");
+        let decision = lines.iter().find(|l| l.contains("/decision?")).expect("the decision is asked");
+        assert!(!plan.sess.is_empty() && plan.uri_original.is_some());
+        assert_eq!(session_of(queue), plan.sess, "{lines:?}");
+        assert_eq!(session_of(decision), plan.sess, "{lines:?}");
+    }
+
+    /// A server that would convert the track, or gives no decision, leaves the play as it was before it was asked:
+    /// the file on a session nothing was decided on, and the undecided one's resource closed.
+    #[test]
+    fn a_track_the_server_does_not_admit_plays_on_a_session_of_its_own() {
+        let (plan, lines) = plan_against(|_| (200, CONVERT), |_| {});
+        let asked = lines.iter().find(|l| l.contains("/decision?")).expect("the decision is asked");
+        assert!(plan.uri_original.is_some() && !plan.sess.is_empty());
+        assert_ne!(session_of(asked), plan.sess);
+        assert!(lines.iter().any(|l| l.contains("/status/sessions/close") && session_of(l) == session_of(asked)), "{lines:?}");
+        let (plan, lines) = plan_against(|_| (404, ""), |_| {});
+        let asked = lines.iter().find(|l| l.contains("/decision?")).expect("the decision is asked");
+        assert!(lines.iter().any(|l| l.contains("/status/sessions/close") && session_of(l) == session_of(asked)),
+            "a decision with no usable answer may still have opened a slot: {lines:?}");
+        assert!(plan.uri_original.is_some(), "an older server with no such endpoint still plays the track");
+    }
+
+    /// A track whose URI play is spent is a file that could not be opened, whatever the server says of it now, and
+    /// the server is asked for the file so the log has its answer. The session it was asked on is closed.
+    #[test]
+    fn a_spent_track_is_unopened_and_the_server_is_asked_why() {
+        let spent = |env: &mut ResolveEnv| env.uri_offers.original = false;
+        let refuse = |line: &str| if line.contains("/library/parts/") { (503, "") } else { (200, DIRECT) };
+        let (plan, lines) = plan_against(refuse, spent);
+        assert_eq!((plan.verdict, plan.uri_decline), (Some(PlayVerdict::TrackUnopened), Some(UriDecline::NotOffered)));
+        let read = lines.iter().find(|l| l.contains("/library/parts/")).expect("the file is asked for");
+        assert!(lines.iter().any(|l| l.contains("/status/sessions/close") && session_of(l) == session_of(read)), "{lines:?}");
+        assert!(plan.sess.is_empty() && plan.url.is_empty());
+        let serve = |line: &str| if line.contains("/library/parts/") { (200, "fLaC") } else { (200, DIRECT) };
+        let (plan, _) = plan_against(serve, spent);
+        assert_eq!(plan.verdict, Some(PlayVerdict::TrackUnopened));
+        // A server that never decides: the file is still read, on a session that is closed all the same.
+        let older = |line: &str| if line.contains("/decision") { (404, "") } else { (503, "") };
+        let (_, lines) = plan_against(older, spent);
+        let read = lines.iter().find(|l| l.contains("/library/parts/")).expect("the file is asked for");
+        assert!(lines.iter().any(|l| l.contains("/status/sessions/close") && session_of(l) == session_of(read)), "{lines:?}");
+    }
+
     #[test]
     fn a_track_the_qualifier_declines_is_refused_with_its_reason() {
         let plan = plan_second(|env| env.uri_preflight_port =
@@ -355,7 +543,7 @@ mod tests {
     fn a_track_whose_uri_play_was_spent_or_has_no_port_is_refused_and_never_handed_to_feed() {
         let spent = plan_second(|env| env.uri_offers.original = false);
         assert_eq!((spent.uri_decline, spent.verdict),
-            (Some(UriDecline::NotOffered), Some(PlayVerdict::NoQualifiedBackend)));
+            (Some(UriDecline::NotOffered), Some(PlayVerdict::TrackUnopened)));
         assert!(spent.url.is_empty(), "a Feed handoff of a track resolves to the refusal");
         let portless = plan_second(|env| env.uri_preflight_port = None);
         assert_eq!((portless.uri_decline, portless.verdict),

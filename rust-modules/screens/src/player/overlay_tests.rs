@@ -159,7 +159,7 @@ pub(super) fn presentation_fixture(ps: &plx_media::route::PlaybackSession) -> pl
             failure: Some(std::sync::Arc::new(failure_fixture(ps))) }
     } else {
         Presentation { busy: plx_appkit::player_hud::busy_surface_with(c"", state,
-            player::reported_frame(ps).unwrap_or(false), player::audio_switching()), failure: None }
+            player::begun(ps), player::audio_switching()), failure: None }
     }
 }
 

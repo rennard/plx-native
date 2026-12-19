@@ -371,6 +371,11 @@ fn profile_for(caps: &plx_os::devcaps::Caps) -> String {
     profile_with(caps, TranscodeDelivery::ProgressiveMkv, true)
 }
 
+/// The profile of a music track's direct-play ask ([`Client::track_decision`]): the codecs the product hands the
+/// TV's own player as a track (`app::adapters::backends::TRACK_CODECS`), in the files they come in.
+const TRACK_PROFILE: &str =
+    "add-direct-play-profile(type=musicProfile&container=flac,mp3,mp4,aac&audioCodec=flac,mp3,aac)";
+
 /// The forced-direct-play profile: the engine's own formats, no device limits, no transcode
 /// target. `vp9` and `av1` join the video list only when the device table lists their rows (issue
 /// #593); a forced start never widens the codec set past what the table says the panel decodes.
@@ -662,6 +667,39 @@ impl Client {
         }
     }
 
+    /// GET /music/:/transcode/universal/decision with hasMDE=1 + directPlay=1: [`Self::mde_decision`]'s ask for a
+    /// music track, registering `session` for the GET of its file. Nothing but the file is asked for (no direct
+    /// stream, no transcode target); a server that answers anything but `directplay` would refuse the file on this
+    /// session. `None` for no answer by `deadline` or a refused request, which logs its status.
+    #[track_caller]
+    pub fn track_decision(&self, rating_key: &str, session: &str, deadline: std::time::Instant) -> Option<MediaContainer> {
+        let q = QueryBuilder::new("/music/:/transcode/universal/decision")
+            .str("path", &format!("/library/metadata/{rating_key}"))
+            .int("mediaIndex", 0)
+            .int("partIndex", 0)
+            .str("protocol", "http")
+            .int("hasMDE", 1)
+            .int("directPlay", 1)
+            .int("directStream", 0)
+            .int("directStreamAudio", 0)
+            .str("session", session)
+            .str("X-Plex-Session-Identifier", session);
+        let q = self
+            .playback_identity(q)
+            .str("X-Plex-Client-Profile-Name", "Generic")
+            .str("X-Plex-Client-Profile-Extra", TRACK_PROFILE);
+        match self.get_json_with_headers_until(&q.build(), &[], deadline) {
+            JsonDeadlineOutcome::Response { parsed: Some(mc), .. } => Some(mc),
+            JsonDeadlineOutcome::Response { reply, parsed: None } => {
+                plx_base::eventlog::log(&format!(
+                    "pms: GET /music/:/transcode/universal/decision answered HTTP {}", reply.status
+                ));
+                None
+            }
+            JsonDeadlineOutcome::Deadline | JsonDeadlineOutcome::Transport => None,
+        }
+    }
+
     /// Register `spec` with the universal transcoder (the /decision GET — required before
     /// start.mkv will stream; just a query, it never cuts a live streaming connection) and
     /// return the decision body. Callers building a fresh Load payload MUST feed the body
@@ -790,6 +828,20 @@ impl Client {
         let q =
             QueryBuilder::new("/status/sessions/close").str("X-Plex-Session-Identifier", session);
         match self.post_status(&q.build())? {
+            200..=299 | 404 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// [`Client::transcode_resource_reconciled`] under an absolute `deadline`.
+    #[track_caller]
+    pub fn transcode_resource_reconciled_until(&self, session: &str, deadline: std::time::Instant) -> Option<bool> {
+        if session.is_empty() {
+            return None;
+        }
+        let q =
+            QueryBuilder::new("/status/sessions/close").str("X-Plex-Session-Identifier", session);
+        match self.post_status_until(&q.build(), deadline)? {
             200..=299 | 404 => Some(true),
             _ => None,
         }

@@ -44,7 +44,7 @@ pub(super) fn capture(ps: &route::PlaybackSession, meta: plx_data::metadata::Met
         debug_assert!(false, "the failure is captured (capture_failure) ahead of the presentation");
     }
     Presentation { busy: player_hud::busy_surface_with(c"", state,
-        player::reported_frame(ps).unwrap_or(false), player::audio_switching()), failure: None }
+        player::begun(ps), player::audio_switching()), failure: None }
 }
 
 #[cfg(all(test, feature = "devtriggers"))]

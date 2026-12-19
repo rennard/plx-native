@@ -9,7 +9,8 @@
 //!   (`hud_format::reach::Vocabulary::Music`), so the scrubber, the row, focus, pointer stops and accessibility
 //!   are the page's own, unchanged. The page holds both compiles and draws from the one the session asks for
 //!   ([`PlayerScreen::sync_hud`]), from the press on (`route::is_music` reads the request).
-//! - **The album art is the ground** (`plx_ui::art_ground`), the lowest layer, at full strength for as long as the
+//! - **The album art is the picture**: the cover itself ([`COVER`]), where a film's picture would be, over its own
+//!   blurred copy as the ground (`plx_ui::art_ground`), the lowest layer, at full strength for as long as the
 //!   track plays: a track has no picture to fade it out for. The transport stays up over it
 //!   ([`PlayerScreen::hud_up`]): with no picture there is nothing for it to uncover.
 //!
@@ -17,6 +18,21 @@
 //! is on; the album's own rows when the server refused one), with the
 //! shared queue transport; they come and go as a pair, exactly as an episode's do (`Controls::now`).
 use super::*;
+use plx_ui::widgets::Art;
+use plx_ui::Rect;
+
+/// The cover's side: what stands between the top safe margin and the music HUD's scrim, which starts at 610
+/// (`hud.json`, `scrim.height`), so nothing of the HUD is drawn over the cover.
+const COVER_SIDE: f32 = 480.0;
+/// Where the cover is drawn: centred, its bottom edge a step above the scrim.
+pub(super) const COVER: Rect = Rect::new((1920.0 - COVER_SIDE) * 0.5, 106.0, COVER_SIDE, COVER_SIDE);
+/// The size it is asked for at, its own.
+const COVER_RES: (std::os::raw::c_int, std::os::raw::c_int) = (COVER_SIDE as _, COVER_SIDE as _);
+
+/// The playing track's cover, the album's when the track has none of its own (`TrackRow::thumb`).
+pub(super) fn cover_art(row: &plx_plex::plex::QueueRow) -> Art<'_> {
+    Art::Thumb { sid: row.sid.raw(), key: &row.thumb, res: COVER_RES }
+}
 
 impl PlayerScreen {
     /// **The music mode's HUD** (`builtin:music`, `player_hud::loaded::load_music`), handed in at mount beside the
@@ -38,11 +54,21 @@ impl PlayerScreen {
         }
     }
 
-    /// Paint the album art as the ground: the lowest layer, under the transport and its scrim.
+    /// Paint the album art: its blurred copy as the ground, the lowest layer, and the cover over it, both under the
+    /// transport and its scrim. A track with no art, or whose art has not arrived, has the shared card's resting
+    /// tile on the app's own ground.
     pub(super) fn draw_music_art<H: PlayerLike>(&self, ps: &plx_media::route::PlaybackSession, f: &DrawFrame<'_, '_, H>) {
         match plx_media::route::playing_track(ps) {
-            Some(row) => plx_ui::art_ground::draw(f.painter, row.sid.raw(), &row.thumb, 1.0),
-            None => plx_ui::art_ground::draw(f.painter, 0, "", 1.0),
-        };
+            Some(row) => {
+                plx_ui::art_ground::draw(f.painter, row.sid.raw(), &row.thumb, 1.0);
+                // The centred read-out (loading, a failure) is drawn where the cover stands, so the cover waits for it.
+                if !matches!(self.busy, player_hud::Busy::Readout(..)) {
+                    plx_ui::widgets::card(f.painter, COVER, cover_art(row), plx_ui::theme::CARD_RING_RAD, false, 1.0, 0.0);
+                }
+            }
+            None => {
+                plx_ui::art_ground::draw(f.painter, 0, "", 1.0);
+            }
+        }
     }
 }

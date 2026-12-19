@@ -117,3 +117,50 @@ fn previous_and_next_follow_the_albums_tracks() {
         assert_eq!((controls.previous, controls.next), (previous, next), "track {rk}");
     }
 }
+
+/// What the page asked the picture source for: the path, the size, and whether a blurred copy was asked with it.
+static ASKED: std::sync::Mutex<Vec<(String, i32, i32, bool)>> = std::sync::Mutex::new(Vec::new());
+struct ArtSpy;
+impl plx_ui::tex::Source for ArtSpy {
+    fn probe(&self, _: u16, path: &str, w: i32, h: i32, _: bool, spec: Option<plx_ui::art_fit::Derive>)
+        -> Option<plx_machine::machine::PosterKey> {
+        ASKED.lock().unwrap().push((path.to_owned(), w, h, spec.is_some()));
+        None
+    }
+    fn warm(&self, _: u16, _: &str, _: i32, _: i32, _: bool, _: Option<plx_ui::art_fit::Derive>) -> plx_ui::tex::Warm {
+        plx_ui::tex::Warm::Known
+    }
+    fn logo(&self, _: u16, _: &str) -> Option<plx_machine::machine::PosterKey> { None }
+    fn logo_warm(&self, _: u16, _: &str) -> plx_ui::tex::Warm { plx_ui::tex::Warm::Known }
+    fn unresident(&self, _: plx_machine::machine::PosterKey, _: bool) {}
+    fn idle(&self) -> bool { true }
+}
+
+/// **The player shows the album's cover, and not only its blur**: the picture itself is asked for at the size it is
+/// drawn, square and centred, on the screen and clear of the music HUD's scrim and controls.
+#[test]
+fn a_track_shows_its_cover_over_the_blurred_ground() {
+    let _g = plx_base::testlock::serial();
+    let (ps, mut page) = music("22");
+    tick(&ps, &mut page, 0);
+    plx_ui::tex::install(&ArtSpy);
+    plx_ui::tex::reset_for_test(usize::MAX);
+    ASKED.lock().unwrap().clear();
+    let cx = cx_over(&ps, 16);
+    let f = DrawFrame::new(&cx, plx_ui::Painter::recording());
+    let cards = plx_ui::draw_census::capture_fits(|| page.draw_music_art(&ps, &f));
+    let cover = super::music::COVER;
+    let asked = ASKED.lock().unwrap().clone();
+    assert!(asked.iter().any(|(path, _, _, copy)| path == "/art/album" && *copy), "the blurred ground: {asked:?}");
+    assert_eq!(cards.len(), 1, "one card, the cover");
+    page.busy = player_hud::Busy::Readout(plx_ui::widgets::StatusKind::Working, c"Loading");
+    let cards = plx_ui::draw_census::capture_fits(|| page.draw_music_art(&ps, &f));
+    assert!(cards.is_empty(), "the loading read-out stands where the cover does, so the cover waits");
+    let row = plx_media::route::playing_track(&ps).expect("a track plays");
+    let art = super::music::cover_art(row);
+    let sharp = plx_ui::widgets::card_art_request(&art).expect("the cover has a picture");
+    assert_eq!((sharp.path, sharp.w, sharp.h, sharp.derive), ("/art/album", cover.w as i32, cover.h as i32, None),
+        "the picture itself, at the size it is drawn");
+    assert_eq!((cover.w, cover.x + cover.w * 0.5), (cover.h, 960.0), "square, in the middle");
+    assert!(cover.y >= 54.0 && cover.y + cover.h <= 1080.0 - 470.0, "between the safe margin and the HUD's scrim");
+}

@@ -691,6 +691,15 @@ pub fn observed_playable_buffer_ms(ps: &crate::route::PlaybackSession) -> Option
 pub fn reported_frame(ps: &crate::route::PlaybackSession) -> Option<bool> {
     ps.attempt_view().facts().reported_frame
 }
+/// **Has this attempt begun to play, as far as its viewer can tell**: what makes a later seek or rebuffer the
+/// transport's spinner and not the centred loading read-out (`player_hud::busy_surface_with`). A video has once a
+/// frame is reported. A music track has no frame to report, so for it the player's own Playing is the fact, but not
+/// while a track resolves: the attempt that stands until the next start is the previous track's.
+pub fn begun(ps: &crate::route::PlaybackSession) -> bool {
+    reported_frame(ps).unwrap_or(false)
+        || (crate::route::is_music(ps) && state(ps) != PlaybackState::Resolving
+            && ps.attempt_view().facts().playing_observed == Some(true))
+}
 pub fn frames(ps: &crate::route::PlaybackSession) -> Option<i32> {
     ps.attempt_view().facts().frames
 }
@@ -1374,6 +1383,7 @@ fn jail_error_shape() -> ErrorShape {
 ///   setting. The verdict sentence is the reason (it names the way out), as Force's is.
 /// * `NoQualifiedBackend`: [`NoQualifiedBackend`](FailureKind::NoQualifiedBackend), this build's. No detail:
 ///   there is nothing the server or the file said.
+/// * `TrackUnopened`: [`MediaSource`](FailureKind::MediaSource), a file that could not be opened, which a retry may.
 /// * `PreviewNeedsDirectPlay` and `TunersBusy`: [`cause_of`] catches both before it asks for a
 ///   shape, so they are unreachable from there; they map to the same shapes it returns, so the two
 ///   places cannot disagree.
@@ -1411,6 +1421,7 @@ fn verdict_shape(verdict: &crate::route::PlayVerdict) -> ErrorShape {
         },
         V::PreviewNeedsDirectPlay { .. } => preview_not_direct_shape(),
         V::TunersBusy => tuners_busy_shape(),
+        V::TrackUnopened => media_source_shape(),
     }
 }
 
@@ -1461,14 +1472,7 @@ fn error_shape(
         };
     }
     match runtime {
-        RuntimeFailure::MediaSource => ErrorShape {
-            kind: FailureKind::MediaSource,
-            caption: plx_os::i18n::msg::widgets_failure_open_c(),
-            panel: plx_os::i18n::msg::widgets_panel_open(),
-            readout: plx_os::i18n::msg::widgets_reason_open(),
-            detail: std::borrow::Cow::Borrowed(""),
-            no_pass: false,
-        },
+        RuntimeFailure::MediaSource => media_source_shape(),
         RuntimeFailure::PlaybackInterrupted => ErrorShape {
             kind: FailureKind::PlaybackInterrupted,
             caption: plx_os::i18n::msg::widgets_failure_stopped_c(),
@@ -1569,6 +1573,18 @@ fn with_forced_playback_context(mut shape: ErrorShape, forced: bool) -> ErrorSha
     }
     shape.no_pass = false;
     shape
+}
+
+/// The read-out for [`FailureKind::MediaSource`]: the file could not be opened.
+fn media_source_shape() -> ErrorShape {
+    ErrorShape {
+        kind: FailureKind::MediaSource,
+        caption: plx_os::i18n::msg::widgets_failure_open_c(),
+        panel: plx_os::i18n::msg::widgets_panel_open(),
+        readout: plx_os::i18n::msg::widgets_reason_open(),
+        detail: std::borrow::Cow::Borrowed(""),
+        no_pass: false,
+    }
 }
 
 /// The read-out for [`FailureKind::TunersBusy`]: the DVR had no tuner to give.
@@ -3197,6 +3213,42 @@ mod tests {
         assert_eq!(intended_pos_known_ns(&ps), Some(42_000_000_000));
     }
 
+    /// **A track that has played has begun, with no frame to show for it**, so its seek keeps the cover up; a film
+    /// on the same engine still waits for a frame.
+    #[test]
+    fn a_track_has_begun_once_it_plays_and_a_film_once_it_shows_a_frame() {
+        let _serial = plx_base::testlock::serial();
+        let sid = plx_plex::plex::ServerId::from_raw(0);
+        let seeking_after_play = || attempt_view::AttemptFacts {
+            status: Some(PlaybackState::Seeking), playing_observed: Some(true), ..Default::default() };
+        let attempt = crate::route::RouteStartAttempt::fixture();
+
+        let mut film = crate::route::PlaybackSession::IDLE;
+        film.begin_attempt_view(attempt, attempt_view::Backend::Uri);
+        assert!(film.ingest_attempt_facts(attempt, attempt_view::Backend::Uri, seeking_after_play()));
+        assert!(!begun(&film), "a film's Playing proves no picture");
+
+        let mut track = crate::route::PlaybackSession::IDLE;
+        let row = plx_plex::plex::QueueRow { sid, rk: "12".into(), kind: "track".into(),
+            part: "/library/parts/12/1/file.flac".into(), ..Default::default() };
+        crate::route::mark_track_for_test(&mut track, crate::route::TrackQueue::new(vec![row]), sid, "12");
+        track.begin_attempt_view(attempt, attempt_view::Backend::Uri);
+        assert!(!begun(&track), "a track still loading has not begun");
+        assert!(track.ingest_attempt_facts(attempt, attempt_view::Backend::Uri, seeking_after_play()));
+        assert!(begun(&track), "a track that played has begun, through a seek");
+
+        // The next track's resolve: the attempt still standing is the one before it.
+        let mut meta = plx_data::stores::metadata::MetadataStore::default();
+        let next = plx_plex::plex::QueueRow { sid, rk: "13".into(), kind: "track".into(),
+            part: "/library/parts/13/1/file.flac".into(), ..Default::default() };
+        assert!(crate::route::request_track(&mut track, &mut meta, plx_os::devcaps::caps(),
+            crate::route::TrackQueue::new(vec![next]), sid, "13"));
+        assert_eq!(state(&track), PlaybackState::Resolving);
+        assert_eq!(track.attempt_view().facts().playing_observed, Some(true), "the old attempt's fact stands");
+        assert!(!begun(&track), "a track still resolving has not begun, whatever the one before it did");
+        crate::route::cancel_play(&mut track);
+    }
+
     #[test]
     fn reported_uri_clock_supersedes_unpresented_resume_but_not_a_new_seek() {
         let _serial = plx_base::testlock::serial();
@@ -3570,6 +3622,7 @@ mod tests {
 
         // The two the resolver catches before it asks for a shape keep the shapes `verdict_shape` gives them.
         assert_eq!(shape_of(V::TunersBusy, auto).kind, FailureKind::TunersBusy);
+        assert_eq!(shape_of(V::TrackUnopened, auto).kind, FailureKind::MediaSource);
         let preview = V::PreviewNeedsDirectPlay { reason: plx_telemetry::telemetry::classes::PreviewRefusal::NotDirect };
         assert_eq!(shape_of(preview.clone(), auto).kind, FailureKind::PreviewNotDirect);
         for verdict in [V::TunersBusy, preview] {
