@@ -2134,6 +2134,22 @@ refuses, or answers a queue that does not select the keyed track, leaves the tra
 rows of the list the app had already read from it on (at most 200), with no server queue. The mock
 answers it for a `type=10` listing of its music section, in that listing's order.
 
+### Adding to a queue (assumed, from the spec; not read from a server)
+
+"Play next" and "Add to queue" on a track (`docs/music-plan.md`, stage 8; `route::queue_add`) add the
+item to the server queue the playing track is from, then read the queue again around its selected row
+(`Client::add_to_play_queue`):
+
+```
+PUT /playQueues/{id}?uri=server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{rk}&next=1
+```
+
+`next=1` puts the item straight after the selected row, `next=0` after the last (the spec's "Add a
+generator or playlist to a play queue"). The app shows the row at once and replaces its rows with the
+server's answer when it lands, if the same queue still plays the same row and the version moved; a
+refusal leaves the row the app added, which plays from its own file. The mock answers it, adding a
+track, or an album's or artist's tracks, each with a new `playQueueItemID`.
+
 ### Reordering a queue (assumed, from the spec)
 
 `PUT /playQueues/{id}/shuffle` and `PUT /playQueues/{id}/unshuffle` reorder an existing queue

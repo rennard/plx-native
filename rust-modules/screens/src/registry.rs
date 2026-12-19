@@ -680,6 +680,10 @@ pub enum ItemMenuKind {
     /// `delete` is the page's own item when the page offers deletion (`detail::hero::HeroSet::delete`):
     /// the menu's last row is then Delete, which confirms inside the menu (`item_menu::media_delete`).
     HeroOverflow { rows: Vec<HeroCtl>, opener: plx_machine::machine::InstanceId, page: String, delete: Option<HeroDelete> },
+    /// A music track's row (an album's or playlist's page, the Tracks listing): Play next and Add to queue
+    /// (`docs/music-plan.md`, stage 8). The row rides in the argument, captured when the menu opened, because the
+    /// add needs its file and the page under the menu may reload.
+    Track { row: Box<plx_data::music::TrackRow> },
 }
 
 /// The Detail page's own item as the hero's … menu's Delete row addresses it, captured by the page
@@ -711,6 +715,7 @@ impl PartialEq for ItemMenuKind {
             (Self::Season { mark: a, show_rk: sa, index: ia }, Self::Season { mark: b, show_rk: sb, index: ib }) =>
                 a == b && sa == sb && ia == ib,
             (Self::Catalog { state: a }, Self::Catalog { state: b }) => a == b,
+            (Self::Track { row: a }, Self::Track { row: b }) => a.rk == b.rk,
             _ => false,
         }
     }
@@ -740,6 +745,7 @@ impl plx_machine::machine::LogicalState for ItemMenuArg {
                 c.u32(6).seq(rows.len());
                 c.option(delete.as_ref(), |c, d| { c.u32(d.kind as u32).str(&d.rk).str(&d.title).str(&d.show_rk); });
             }
+            ItemMenuKind::Track { .. } => { c.u32(7); }
         }
         c.u32(self.host.0);
         c.option(self.focus, |c, key| { c.u32(key.entry.0).u32(key.elem); });
@@ -2680,7 +2686,7 @@ pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryC
      ChannelEntry{host:u32,digits:str,playing:Option<{sid:u32,dvr:str,channel:str}>},\
      LiveTvFilter{host:u32,chosen:u32,anchor:[u32;4],opener:{entry:u32,elem:u32}},\
      TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
-     ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},Catalog{state:u32},WatchlistAdd{hex:str},HeroOverflow{rows:len,delete:Option<{kind:u32,rk:str,title:str,show_rk:str}>}},\
+     ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},Catalog{state:u32},WatchlistAdd{hex:str},HeroOverflow{rows:len,delete:Option<{kind:u32,rk:str,title:str,show_rk:str}>},Track},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,catalog:Option<{guid:str}>},\
      WatchlistMenu{host:u32,options:{type:u32,sort:u32,descending:bool,show:u32},anchor:[u32;4]}}";
 
@@ -3581,7 +3587,10 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // `episodes:bool`. Previous pin: 0x22dd_4185_44a1_1e06.
 // Playlists: `ARG_SHAPE` gains `Content::Playlist` (canon tag 7), whose page is the album's (`AlbumScreen::SHAPE` gains
 // `of:u32`, whose track list it is). Previous pin: 0x79d1_e957_7969_ad97.
-const SCREEN_SHAPES_PIN: u64 = 0xa706_229f_bdaf_c9ff;
+// Music, stage 8: `ARG_SHAPE`'s item menu gains the `Track` kind (canon tag 7, a music track's Play next and Add to
+// queue); its two actions are `Action` tags 17 and 18, which write the tag and the track's key the recorded shape
+// already holds. Previous pin: 0xa706_229f_bdaf_c9ff.
+const SCREEN_SHAPES_PIN: u64 = 0x8456_844b_e37f_2e4c;
 
 #[cfg(test)]
 mod arg_tests {

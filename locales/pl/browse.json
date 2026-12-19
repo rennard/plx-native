@@ -369,6 +369,8 @@
   "browse.library.no_tracks": "Brak utworów w bibliotece {library}",
   "browse.library.no_playlists": "Brak playlist w bibliotece {library}",
   "browse.music.singles_eps": "Single i EP-ki",
+  "browse.menu.play_next": "Odtwórz jako następny",
+  "browse.menu.add_to_queue": "Dodaj do kolejki",
   "browse.music.live": "Albumy koncertowe",
   "browse.music.compilations": "Składanki",
   "browse.music.unavailable": "Ta muzyka nie jest dostępna na Twoim serwerze",

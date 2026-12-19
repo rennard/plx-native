@@ -352,6 +352,8 @@
   "browse.library.no_tracks": "No hay pistas en {library}",
   "browse.library.no_playlists": "No hay listas en {library}",
   "browse.music.singles_eps": "Sencillos y EP",
+  "browse.menu.play_next": "Reproducir a continuación",
+  "browse.menu.add_to_queue": "Añadir a la cola",
   "browse.music.live": "Álbumes en directo",
   "browse.music.compilations": "Recopilatorios",
   "browse.music.unavailable": "Esta música no está disponible en tu servidor",

@@ -160,6 +160,11 @@ pub enum Action {
     /// position: it is resolved against the item when it is played
     /// (`plx_plex::plex::Metadata::media_version`).
     SelectVersion { rk: String, media: plx_plex::plex::MediaId },
+    /// A music track to play straight after the one playing (`docs/music-plan.md`, stage 8), captured when the menu
+    /// opened. With no track playing it plays now. The app adds it (`plx_media::route::add_to_queue`).
+    QueueNext(Box<plx_data::music::TrackRow>),
+    /// …and to play after the last of the queue.
+    QueueLast(Box<plx_data::music::TrackRow>),
 }
 
 impl Action {
@@ -202,6 +207,7 @@ impl Action {
             | Action::ChooseVersion(rk) => rk,
             Action::SelectVersion { rk, .. } => rk,
             Action::PlayTrailer { rk, .. } => rk,
+            Action::QueueNext(track) | Action::QueueLast(track) => &track.rk,
             // No ratingKey: the subject is a catalog id, or (a hero control) the page that opened the menu.
             Action::WatchlistAdd { .. } | Action::Hero(_) | Action::Pick(_) => "",
         }
@@ -227,6 +233,8 @@ impl Action {
             Action::Hero(_) => 14,
             Action::Pick(_) => 15,
             Action::Delete(_) => 16,
+            Action::QueueNext(_) => 17,
+            Action::QueueLast(_) => 18,
         };
         c.u32(tag).str(self.rk());
         if let Action::WatchlistAdd { hex } = self {
@@ -275,6 +283,12 @@ pub fn has_actions(m: &PmsMovie) -> bool {
     m.kind != plx_data::pms::KIND_COLLECTION && !plx_data::pms::is_music_kind(m.kind) && !m.rk.is_empty()
 }
 
+/// **A music track's menu** ([`ItemMenuKind::Track`]): the track a listing row is, when it is a track with a file.
+/// The music rows [`has_actions`] refuses have this one menu, which a caller asks for beside it.
+pub fn track_menu_row(m: &PmsMovie) -> Option<plx_data::music::TrackRow> {
+    plx_data::music::listing_track_to_queue(m)
+}
+
 /// A menu row's identity: which of the seven rows it is. Hand-assigned keys, never a position —
 /// the row SET varies by item kind (three item kinds, an optional `Go to Show`, an optional deck
 /// row, a state group shared with two other entry points), so a position would name a different
@@ -305,6 +319,10 @@ pub enum ItemRow {
     Version(u16),
     /// A row of the Audio & Subtitles pages, by its identity there ([`PickRow`]).
     Pick(PickRow),
+    /// A music track's Play next.
+    PlayNext,
+    /// A music track's Add to queue.
+    AddToQueue,
 }
 
 impl ItemRow {
@@ -337,6 +355,8 @@ impl ItemRow {
             ItemRow::Version(_) => "version",
             ItemRow::Delete => "delete",
             ItemRow::Pick(_) => "pick",
+            ItemRow::PlayNext => "play_next",
+            ItemRow::AddToQueue => "add_to_queue",
         }
     }
 }
@@ -357,6 +377,8 @@ impl FormId for ItemRow {
             ItemRow::WatchlistRemove => 10,
             ItemRow::WatchlistAdd => 11,
             ItemRow::PlayVersion => 12,
+            ItemRow::PlayNext => 14,
+            ItemRow::AddToQueue => 15,
             ItemRow::Hero(ctl) => HERO_KEY_BASE + ctl.elem(),
             ItemRow::Version(n) => VERSION_KEY_BASE + u32::from(*n),
             ItemRow::Pick(row) => PICK_KEY_BASE + row.key().0,
@@ -704,6 +726,17 @@ fn build_catalog(
     Form::new().section(sec)
 }
 
+/// **A music track's menu** (`docs/music-plan.md`, stage 8): Play next, then Add to queue. Both act on the track
+/// captured when the menu opened.
+fn build_track(row: &plx_data::music::TrackRow) -> ItemForm {
+    let sec = FormSection::new("")
+        .item(ItemRow::PlayNext, RowKind::Button, Action::QueueNext(Box::new(row.clone())),
+            Row::new(plx_os::i18n::msg::browse_menu_play_next()).licon(Icon::Next))
+        .item(ItemRow::AddToQueue, RowKind::Button, Action::QueueLast(Box::new(row.clone())),
+            Row::new(plx_os::i18n::msg::browse_menu_add_to_queue()).licon(Icon::Collection));
+    Form::new().section(sec)
+}
+
 /// A catalog credit has no PMS actions; adding it is idempotent even when already listed.
 fn build_watchlist_add(hex: [u8; 12]) -> ItemForm {
     let (id, action, row) = watchlist::add_row(hex, false);
@@ -850,6 +883,7 @@ impl PageSource<'_> {
                 let member = self.face.map_or(plx_data::catalog::Membership::On, |f| f.member);
                 build_catalog(*state, kind, &arg.rk, guid, member)
             }
+            ItemMenuKind::Track { row } => build_track(row),
         };
         // Delete, when this menu offers it ([`media_delete::DeleteUi::capture`]), is the last row, in a
         // section of its own; the key it carries is the captured target's, never a hero menu's Play item.
@@ -1732,6 +1766,22 @@ pub(crate) mod tests {
         for kind in [KIND_MOVIE, KIND_SHOW, KIND_SEASON, KIND_EPISODE] {
             assert!(has_actions(&PmsMovie { rk: "42".into(), kind, ..Default::default() }), "{kind}");
         }
+    }
+
+    /// **A music track's menu** (stage 8): Play next, then Add to queue, each carrying the track it was opened on;
+    /// a listing row is offered it only when it is a track with a file.
+    #[test]
+    fn a_music_track_offers_play_next_then_add_to_queue() {
+        use plx_data::pms::{KIND_ALBUM, KIND_TRACK};
+        let track = plx_data::music::TrackRow { rk: "936041".into(), part: "/p".into(), ..Default::default() };
+        let menu = built(build_track(&track));
+        assert_eq!(menu.ids(), [ItemRow::PlayNext, ItemRow::AddToQueue]);
+        assert_eq!(menu.actions(), [Action::QueueNext(Box::new(track.clone())), Action::QueueLast(Box::new(track))]);
+        assert!(menu.actions().iter().all(|a| a.rk() == "936041" && a.has_subject()));
+        let row = |kind, part: &str| PmsMovie { rk: "42".into(), kind, part: part.into(), ..Default::default() };
+        assert!(track_menu_row(&row(KIND_TRACK, "/p")).is_some());
+        assert!(track_menu_row(&row(KIND_TRACK, "")).is_none(), "no file, no menu");
+        assert!(track_menu_row(&row(KIND_ALBUM, "/p")).is_none());
     }
 
     /// A show or season never offers *Play from Start* — there is no single part to start — and
@@ -2760,6 +2810,8 @@ pub(crate) mod tests {
         let all_menus = || {
             let mut menus: Vec<(String, Built)> = Vec::new();
             menus.push(("filmography watchlist".into(), built(build_watchlist_add([0xab; 12]))));
+            menus.push(("music track".into(), built(build_track(&plx_data::music::TrackRow {
+                rk: "936041".into(), part: "/p".into(), ..Default::default() }))));
             for kind in 0..=3 {
                 for mark in marks {
                     for from_deck in [false, true] {

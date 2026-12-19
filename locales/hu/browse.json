@@ -335,6 +335,8 @@
   "browse.library.no_tracks": "Nincs szám itt: {library}",
   "browse.library.no_playlists": "Nincs lejátszási lista itt: {library}",
   "browse.music.singles_eps": "Kislemezek és EP-k",
+  "browse.menu.play_next": "Lejátszás következőként",
+  "browse.menu.add_to_queue": "Hozzáadás a sorhoz",
   "browse.music.live": "Koncertalbumok",
   "browse.music.compilations": "Válogatások",
   "browse.music.unavailable": "Ez a zene nem érhető el a szervereden",

@@ -117,6 +117,8 @@ pub(crate) fn execute_resource_command(
                 plx_screens::registry::ItemMenuAction::Play(_)
                     | plx_screens::registry::ItemMenuAction::PlayFromStart(_)
                     | plx_screens::registry::ItemMenuAction::PlayTrailer { .. }
+                    | plx_screens::registry::ItemMenuAction::QueueNext(_)
+                    | plx_screens::registry::ItemMenuAction::QueueLast(_)
             ) {
                 app.theme_music.stop_immediate();
             }
@@ -1244,7 +1246,13 @@ pub(crate) unsafe fn library_page_request(
         }
         LibraryReq::ItemMenu { sid, rk, from_deck } => {
             let Some((item, opener)) = bridge.library_selection(pages, entry, ret.focus) else { return };
-            if item.sid != sid || item.rk != rk || !plx_screens::item_menu::has_actions(&item) { return; }
+            if item.sid != sid || item.rk != rk { return; }
+            // A track of the Tracks listing has the track's own menu (Play next, Add to queue).
+            if let Some(track) = plx_screens::item_menu::track_menu_row(&item) {
+                bridge::open_item_menu(pages, bridge::track_menu_arg(item.sid, track, entry, ret.focus, opener.rect));
+                return;
+            }
+            if !plx_screens::item_menu::has_actions(&item) { return; }
             let mut arg = bridge::card_menu_arg(&item, from_deck, false, entry, ret.focus, opener.rect);
             bridge.watchlist_open_if_idle();
             arg.watchlist = bridge.watchlist_card_face(&item);

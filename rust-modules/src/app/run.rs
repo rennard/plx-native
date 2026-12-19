@@ -3738,6 +3738,10 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
                 if plx_media::route::pump_queue_reorder(&mut app.player.session) {
                     app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
                 }
+                // …and a Play next or Add to queue the server answered: its numbered rows replace the ones added here.
+                if plx_media::route::pump_queue_add(&mut app.player.session) {
+                    app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
+                }
                 if let Some(r) = plx_media::route::pump_play(&mut app.player.session, app.runtime.metadata_mut()) {
                     // A live channel's plan landing joins the profile's Recent. `pump_play` hands back a
                     // start only for a plan the server admitted, so a refused tune (all tuners busy, a

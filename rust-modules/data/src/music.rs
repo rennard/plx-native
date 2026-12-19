@@ -62,7 +62,7 @@ pub struct AlbumRow {
 }
 
 /// One track as an album's page shows it, with what playing it needs.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TrackRow {
     pub rk: String,
     pub title: String,
@@ -182,6 +182,13 @@ pub fn track_row(it: &Metadata) -> Option<TrackRow> {
         container: container.to_string(),
         codec: media.map(|m| m.audio_codec.clone()).unwrap_or_default(),
     })
+}
+
+/// **A listing row's hold menu, when it has one**: the track a Tracks listing row is ([`listing_track`]), when it has a
+/// file to queue. A screen asks it to know a hold opens the track's menu (Play next, Add to queue), which the item
+/// menu's `has_actions` refuses for every music kind.
+pub fn listing_track_to_queue(m: &crate::pms::PmsMovie) -> Option<TrackRow> {
+    listing_track(m).filter(TrackRow::playable)
 }
 
 /// A track of the library's Tracks LISTING as a [`TrackRow`], for a queue started from the list: the row the

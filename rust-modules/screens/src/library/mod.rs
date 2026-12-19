@@ -972,7 +972,8 @@ impl LibraryScreen {
         }
         let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return none };
         if self.plaintext_alert.is_open()
-            || self.focused_item(Some(key), cx).is_none_or(|item| !crate::registry::item_has_menu(item))
+            || self.focused_item(Some(key), cx).is_none_or(|item| !crate::registry::item_has_menu(item)
+                && plx_data::music::listing_track_to_queue(item).is_none())
         {
             return none;
         }

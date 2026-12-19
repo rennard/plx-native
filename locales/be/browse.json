@@ -369,6 +369,8 @@
   "browse.library.no_tracks": "У бібліятэцы «{library}» няма трэкаў",
   "browse.library.no_playlists": "У бібліятэцы «{library}» няма плэйлістоў",
   "browse.music.singles_eps": "Сінглы і EP",
+  "browse.menu.play_next": "Прайграць наступным",
+  "browse.menu.add_to_queue": "Дадаць у чаргу",
   "browse.music.live": "Канцэртныя альбомы",
   "browse.music.compilations": "Зборнікі",
   "browse.music.unavailable": "Гэтая музыка недаступная на вашым серверы",

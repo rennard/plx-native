@@ -484,31 +484,27 @@ at 90 % or more as a play. The set check waits on point 4 below.
 | **Search.** | Not started. |
 | **On a server, and on the set.** | Not run. The playlist calls are the spec's (`docs/pms-api.md` §11, "Playlists"); the pages have been walked in the macOS simulator against the mock. `playlist-idle` is unmeasured. |
 
-## Stage 8: music while browsing, and a queue to add to (planned 2026-12-19, nothing written)
+## Stage 8: music while browsing, and a queue to add to (the queue written 2026-12-19, host-tested, not yet on the set; the bar next)
 
-Two asks of the owner's list of 2026-12-19 are one piece of work: the player minimised to a bar along the
-bottom, and adding a track to Up Next from another page while one plays. The second needs the first: to
-reach another track while one plays, the viewer has to leave the player page without stopping it. It
-reverses the decision of 2026-11-29 ("music plays full-screen, like a video"), so it waits for the owner's
-word that it does.
+Two asks of the owner's list of 2026-12-19: the player minimised to a bar along the bottom, and adding a
+track to Up Next from another page while one plays. The owner said build both (2026-12-19), and build the
+queue so it stands on its own if the bar is reverted. It reverses the decision of 2026-11-29 ("music
+plays full-screen, like a video") for BACK: STOP still ends the music.
 
-- **A playing session outlives its page.** Today BACK on the player stops the session
-  (`app::playback::exit_player`). For a track it would instead hand the session to the bar and pop the page:
-  the URI engine already plays a source with no picture on no display path (stage 3), so nothing on screen
-  holds the engine. A video, or a play of any other kind, still stops. Whether the set keeps the audio
-  playing while the app draws other pages is `docs/music.md`, "Not verified", point 4: the first thing to
-  try on the set, before any of the rest is written.
-- **The bar** is chrome, not a page: drawn by the app over every page while a track plays (the tab strip's
-  layer, the glass band rules of `ui/src/CLAUDE.md` apply), with the cover, title, artist, a progress line and
-  play/pause; a focus stop at the bottom of the focus graph (`FocusEngine`), and OK on it pushes the player
-  page back on the same session. The remote's play/pause and track keys act on it from any page.
-- **Add to Up Next**: a hold menu on a track (the album's and playlist's rows, the Tracks listing; a music
-  card has none today) with "Play next" and "Add to queue", which add to the server's queue
-  (`PUT /playQueues/{id}?uri=…&next=1`, read from the spec, to be checked against a server and the mock) and
-  install the answer through the queue reorder's path (`route::pump_queue_reorder`). With no track playing
-  they start one.
-- **Order:** the set check first; then the session that outlives its page and the bar; then the menu.
-  The bar alone is worth shipping without the menu.
+**The queue** (its own pieces, none of which names the bar):
+
+- `route::queue_add` (`add_to_queue`, `pump_queue_add`): Play next puts the track straight after the
+  playing row, Add to queue after the last, at once in the session's rows and the playing track's queue;
+  a server queue is asked too (`Client::add_to_play_queue`, `PUT /playQueues/{id}?uri=…&next=1|0`,
+  `docs/pms-api.md` §11, "Adding to a queue", read from the spec) and its answer replaces the rows under
+  the reorder's rules. A refusal keeps the row added here. The mock answers the add.
+- The item menu's `Track` kind (`ItemMenuKind::Track`, `item_menu::build_track`): "Play Next" and "Add to
+  Queue", on a hold of a track row of an album's or playlist's page (`AlbumScreen::focused_track`) and of
+  the Tracks listing (`item_menu::track_menu_row`). With no track playing, either plays the track now
+  (`app::input::queue_track`).
+
+**The bar** comes next: until it does, BACK on a music player still stops the music, so the queue's rows add to
+a queue only from a page drawn over a playing track, and otherwise play the track now.
 
 ## Stage 7: finished, and ready for upstream if it is offered
 

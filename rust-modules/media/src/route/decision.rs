@@ -12039,12 +12039,27 @@ pub fn request_track_again(
     request_track(ps, meta, caps, again, sid, "")
 }
 
+/// **The music track playing, as its queue row** (its title, who it is by, its cover): what the mini-player bar
+/// shows (`docs/music-plan.md`, stage 8). The row of the session's rows that plays, else the request's track row.
+/// `None` unless a music track is playing or resolving.
+pub fn playing_track_row(ps: &PlaybackSession) -> Option<plx_plex::plex::QueueRow> {
+    let request = ps.request.as_ref()?;
+    let queue = request.track.as_ref()?;
+    let (sid, rk) = if ps.cur_rk.is_empty() { (request.sid, request.rk.as_str()) } else { (ps.cur_sid, ps.cur_rk.as_str()) };
+    ps.queue.iter().find(|row| plx_plex::plex::same_item((row.sid, &row.rk), (sid, rk)))
+        .or_else(|| queue.row(sid, rk)).cloned()
+}
+
 /// **The playing queue's two modes**: shuffled or not, and its repeat. `None` unless a music track is playing or
 /// resolving: the music HUD's shuffle and repeat controls draw them.
 pub fn music_modes(ps: &PlaybackSession) -> Option<(bool, super::music::Repeat)> {
     let queue = ps.request.as_ref()?.track.as_ref()?;
     Some((queue.shuffle(), queue.repeat()))
 }
+
+#[path = "queue_add.rs"]
+mod queue_add;
+pub use queue_add::{add_to_queue, pump_queue_add, QueueAddAt, QueueAddOutcome};
 
 /// A reorder of the playing server queue that has been answered: the queue it was asked of, the row playing when it
 /// was asked, the shuffle it asked for, and the queue read again after the server reordered it (`None`: the server

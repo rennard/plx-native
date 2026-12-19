@@ -352,6 +352,8 @@
   "browse.library.no_tracks": "No hi ha pistes a {library}",
   "browse.library.no_playlists": "No hi ha llistes a {library}",
   "browse.music.singles_eps": "Senzills i EP",
+  "browse.menu.play_next": "Reprodueix a continuació",
+  "browse.menu.add_to_queue": "Afegeix a la cua",
   "browse.music.live": "Àlbums en directe",
   "browse.music.compilations": "Recopilatoris",
   "browse.music.unavailable": "Aquesta música no està disponible al teu servidor",

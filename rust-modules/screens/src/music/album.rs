@@ -540,6 +540,19 @@ impl AlbumScreen {
     }
 }
 
+impl AlbumScreen {
+    /// **The track a hold opens the menu on**: the focused row's track, with the server it is on, while the page
+    /// is shown and the row has a file. The application reads it to open the track's menu (Play next, Add to
+    /// queue: `docs/music-plan.md`, stage 8) and asks it again at the press, so a page that moved under the hold
+    /// opens nothing.
+    pub fn focused_track<H: MusicLike>(&self, focus: Option<FocusKey<u32>>, cx: &Cx<'_, H>)
+        -> Option<(plx_plex::plex::ServerId, TrackRow)> {
+        let key = focus.filter(|key| key.entry == self.page.entry)?;
+        let track = self.page.ready(cx)?.tracks.get(track_of(key.elem)?)?.clone();
+        track.playable().then_some((self.page.id.sid, track))
+    }
+}
+
 impl<H: ContentLike + MusicLike> Machine<H> for AlbumScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
@@ -562,6 +575,11 @@ impl<H: ContentLike + MusicLike> Machine<H> for AlbumScreen {
                 Some(key) => self.activate(key.elem, cx, fx),
                 None => Handled::No,
             },
+            // A held OK on a track opens its menu; the application reads which track from the page.
+            ScreenEvent::PressHold(_) if self.focused_track(cx.focus.current, cx).is_some() => {
+                fx.push(Fx::App(AppFx::Content(ContentReq::ItemMenu)));
+                Handled::Yes
+            }
             ScreenEvent::Input(InputEvent { kind: InputKind::Key { key: Key::Back, edge: Edge::Down, .. }, .. }) => {
                 fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
                 Handled::Yes

@@ -4672,6 +4672,29 @@ class MockPms:
             return j(self.container(Metadata=rows, playQueueID=queue_id, playQueueSelectedItemID=selected,
                                     playQueueSelectedItemOffset=0, playQueueTotalCount=len(rows),
                                     playQueueVersion=self.play_queue_versions[queue_id]))
+        if method == "PUT" and segs[:1] == ["playQueues"] and len(segs) == 2:
+            # An add (docs/pms-api.md section 11, "Adding to a queue"): the item the `uri` names (a track, or an
+            # album's tracks) goes straight after the selected row with `next=1`, else after the last, each a
+            # new playQueueItemID; the version moves. Answers the queue's container.
+            queue_id = int(segs[1]) if segs[1].isdigit() else 0
+            rk = q.get("uri", "").rsplit("/", 1)[-1]
+            it = lib.items.get(int(rk)) if rk.isdigit() else None
+            with self.lock:
+                rows = self.play_queues.get(queue_id)
+                if not rows or it is None:
+                    return j(self.container(), 404 if not rows else 400)
+                added = lib.music_tracks(it) if it.get("type") in ("album", "artist") else [it]
+                next_id = max(row["playQueueItemID"] for row in rows) + 1
+                added = [dict(x, playQueueItemID=next_id + n) for n, x in enumerate(added)]
+                selected = self.play_queue_selected.get(queue_id, 1)
+                at = next((n for n, row in enumerate(rows) if row["playQueueItemID"] == selected), len(rows) - 1)
+                place = at + 1 if q.get("next") == "1" else len(rows)
+                rows = rows[:place] + added + rows[place:]
+                self.play_queues[queue_id] = rows
+                self.play_queue_versions[queue_id] = self.play_queue_versions.get(queue_id, 1) + 1
+            return j(self.container(Metadata=rows, playQueueID=queue_id, playQueueSelectedItemID=selected,
+                                    playQueueSelectedItemOffset=at, playQueueTotalCount=len(rows),
+                                    playQueueVersion=self.play_queue_versions[queue_id]))
         if segs[:1] == ["playQueues"] and len(segs) == 2:
             queue_id = int(segs[1]) if segs[1].isdigit() else 1
             with self.lock:

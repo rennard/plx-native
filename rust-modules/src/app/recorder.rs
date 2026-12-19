@@ -2909,7 +2909,10 @@ mod tests {
         // 0x0fcd_7a55_4f3e_99cb.
         // Playlists: the playlist's page joins the argument shape and the album page's canon says whose list it is (only
         // the screen half moves): previously 0x6f69_d026_34ef_defa.
-        assert_eq!(state_fp(), 0x021c_711c_1351_83bc, "current V13 producer census");
+        // Music, stage 8: the item menu's argument gains the `Track` kind (`ItemMenuKind::Track`, Play next and Add to
+        // queue; only the screen half moves): previously 0x021c_711c_1351_83bc.
+        assert_eq!(state_fp(), 0xb861_3804_f9ab_f933, "current V13 producer census");
+        assert_ne!(state_fp(), 0x021c_711c_1351_83bc, "the census before a music track's hold menu");
         assert_ne!(state_fp(), 0x6f69_d026_34ef_defa, "the census before the playlist's page");
         assert_ne!(state_fp(), 0x0fcd_7a55_4f3e_99cb, "the census before the music pages and the Library's cover grid");
         assert_ne!(state_fp(), 0x8203_7c2e_b468_11a1, "the census before media deletion");

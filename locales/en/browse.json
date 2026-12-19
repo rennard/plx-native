@@ -311,6 +311,14 @@
     "value": "Go to Season",
     "description": "browse menu go_season"
   },
+  "browse.menu.play_next": {
+    "value": "Play Next",
+    "description": "Item menu row on a music track: play it straight after the track playing (or now, when none plays)"
+  },
+  "browse.menu.add_to_queue": {
+    "value": "Add to Queue",
+    "description": "Item menu row on a music track: play it after the last track of the playing queue (or now, when none plays)"
+  },
   "browse.menu.go_movie": {
     "value": "Go to Movie",
     "description": "browse menu go_movie"

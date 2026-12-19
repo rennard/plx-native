@@ -352,6 +352,8 @@
   "browse.library.no_tracks": "Nema pjesama u biblioteci {library}",
   "browse.library.no_playlists": "Nema playlista u biblioteci {library}",
   "browse.music.singles_eps": "Singlovi i EP-ovi",
+  "browse.menu.play_next": "Reproduciraj sljedeće",
+  "browse.menu.add_to_queue": "Dodaj u red",
   "browse.music.live": "Albumi uživo",
   "browse.music.compilations": "Kompilacije",
   "browse.music.unavailable": "Ova glazba nije dostupna na vašem poslužitelju",

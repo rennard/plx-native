@@ -1241,6 +1241,37 @@ impl<R: super::playback::PlaybackResources> LiveItemPlayback<'_, R> {
     }
 }
 
+/// **A track's Play next / Add to queue, performed.** Added to the playing queue at `at` while a music track plays;
+/// with none playing, the track plays now, as a queue of one, by the door a page's Play takes (the engine cleared
+/// first, the play held behind a preview). Its own function so the queue's one door into the app is one place.
+fn queue_track(
+    ps: &mut plx_media::route::PlaybackSession,
+    pa: &mut plx_media::player::adapter::PlayerAdapter,
+    sid: plx_plex::plex::ServerId,
+    track: plx_data::music::TrackRow,
+    at: plx_media::route::QueueAddAt,
+    pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    bridge: &mut super::bridge::Bridge,
+) {
+    use plx_media::route::QueueAddOutcome;
+    match plx_media::route::add_to_queue(ps, track.queue_row(sid), at) {
+        QueueAddOutcome::Added | QueueAddOutcome::AddedHere => {}
+        QueueAddOutcome::NotPlaying => {
+            let play = plx_screens::registry::PlayIntent::Tracks {
+                sid, tracks: vec![track], start: 0, container: plx_plex::plex::QueueOf::Nothing, shuffle: false,
+            };
+            let mounted = super::bridge::player(pages).is_some();
+            if !super::content::clear_engine_for_play(ps, pa, mounted) {
+                super::content::hold_feature(play, 0, None);
+                return;
+            }
+            if super::content::request_play_intent(ps, bridge.metadata_mut(), &play) {
+                super::playback::start_playback(ps, pa, 0, Origin::Here, HUD_LINGER_MS, None, pages, bridge);
+            }
+        }
+    }
+}
+
 /// The [`Scope`](plx_data::viewstate::Scope) of a Mark watched/unwatched row: the captured row's own
 /// ([`Scope::of_row`](plx_data::viewstate::Scope::of_row)), or the season tab the menu was opened
 /// on when the item is no catalog row. Anything else is the one leaf it names.
@@ -1304,6 +1335,10 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
     // The empty-rk guard the head of this function used to carry is the SURFACE's now
     // (`ItemMenuScreen::activate`): a row with no target never becomes a request at all.
     match act {
+        // A music track's Play next and Add to queue (`docs/music-plan.md`, stage 8): added to the playing queue
+        // when a track plays (`route::add_to_queue`), else played now, alone.
+        Action::QueueNext(track) => queue_track(ps, pa, sid, *track, plx_media::route::QueueAddAt::Next, pages, bridge),
+        Action::QueueLast(track) => queue_track(ps, pa, sid, *track, plx_media::route::QueueAddAt::Last, pages, bridge),
         Action::GoToItem(rk) => {
             let _ = from_home; // see the note below `apply_item_action`
             super::bridge::open_detail(pages, bridge, sid, &rk, None, None);

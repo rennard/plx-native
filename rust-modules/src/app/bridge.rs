@@ -2059,6 +2059,12 @@ impl Bridge<'_> {
             return Some(strip_menu_arg(plx_plex::plex::ServerId::UNSET, "",
                 ItemMenuKind::WatchlistAdd { hex }, entry, ret.focus, Some(rect)));
         }
+        if let Some(page) = screen.downcast_ref::<plx_screens::music::album::AlbumScreen>() {
+            let (sid, track) = page.focused_track(ret.focus, &cx)?;
+            let focus = ret.focus?;
+            let rect = Focusable::<AppHost>::place(page, &focus.elem, &cx, At::Drawn).map(|placed| placed.rect);
+            return Some(track_menu_arg(sid, track, entry, ret.focus, rect));
+        }
         if let Some(page) = screen.downcast_ref::<plx_screens::detail::DetailScreen>() {
             let sid = match &e.arg { AppArg::Content(ContentArg::Detail { sid, .. }) => *sid, _ => return None };
             let rect = page.focused_rect::<AppHost>(ret.focus, &cx, At::Drawn);
@@ -5172,6 +5178,29 @@ pub(crate) fn card_menu_arg(
         anchor: anchor_bits(rect),
         loaded_episode: false,
         from_home,
+        catalog: None,
+        watchlist: None,
+    }
+}
+
+/// The argument for a hold on a music TRACK (an album's or playlist's row, the Tracks listing): its menu of Play next
+/// and Add to queue ([`ItemMenuKind::Track`]), the track captured with it.
+pub(crate) fn track_menu_arg(
+    sid: plx_plex::plex::ServerId,
+    track: plx_data::music::TrackRow,
+    host: EntryId,
+    focus: Option<FocusKey<u32>>,
+    rect: Option<plx_ui::Rect>,
+) -> plx_screens::registry::ItemMenuArg {
+    plx_screens::registry::ItemMenuArg {
+        sid,
+        rk: track.rk.clone(),
+        kind: ItemMenuKind::Track { row: Box::new(track) },
+        host,
+        focus,
+        anchor: anchor_bits(rect),
+        loaded_episode: false,
+        from_home: false,
         catalog: None,
         watchlist: None,
     }

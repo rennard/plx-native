@@ -161,6 +161,19 @@ impl Client {
         self.adopt_play_queue(id, Some(playing_rk))
     }
 
+    /// **PUT /playQueues/{id}** with an item as the `uri`: the item (a track, or an album's tracks) added to the
+    /// queue, straight after the playing row (`next`) or at its end, then the queue read again around its selected
+    /// row (`docs/pms-api.md` §11, "Adding to a queue"). `None` when the server refused the add or the read, or the
+    /// read no longer selects `playing_rk`: the caller keeps the queue it had.
+    pub fn add_to_play_queue(&self, id: i64, machine_id: &str, rk: &str, next: bool, playing_rk: &str)
+        -> Option<PlayQueueResult> {
+        let q = add_query(id, machine_id, rk, next)?;
+        if !(200..300).contains(&self.put(&q.build())) {
+            return None;
+        }
+        self.adopt_play_queue(id, Some(playing_rk))
+    }
+
     /// A queue the server says has rows before the selected one, but whose answer OPENS on the
     /// selected row (a window that starts where playback does), is read again around its selected
     /// item with the existing window read ([`Client::play_queue_window`]), so Previous is not lost
@@ -260,6 +273,14 @@ fn audio_queue_query(machine_id: &str, container: &QueueOf, start_rk: &str, shuf
         .int("shuffle", i64::from(shuffle))
         .int("repeat", 0)
         .str("X-Plex-Session-Identifier", session)
+}
+
+/// The add `PUT`: `/playQueues/{id}` with the item's library `uri` and `next` (after the playing row, else at the
+/// end). `None` for no queue, no item or no machine.
+fn add_query(id: i64, machine_id: &str, rk: &str, next: bool) -> Option<QueryBuilder> {
+    (id > 0 && !machine_id.is_empty() && !rk.is_empty()).then(|| {
+        QueryBuilder::new(&format!("/playQueues/{id}")).str("uri", &item_uri(machine_id, rk)).int("next", i64::from(next))
+    })
 }
 
 /// The path of the reorder `PUT`: `/playQueues/{id}/shuffle` or `/unshuffle`. `None` for no queue.
@@ -516,6 +537,19 @@ mod tests {
         let playlist = audio_queue_query("machine", &QueueOf::Playlist("938001".into()), "936041", false, "sess").build();
         assert!(playlist.contains("type=audio") && playlist.contains("playlistID=938001"), "{playlist}");
         assert!(!playlist.contains("uri=") && playlist.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{playlist}");
+    }
+
+    /// **An add names the item under the library root and where it goes**: `next=1` after the playing row, `0` at the
+    /// end; nothing without a queue, an item or a machine.
+    #[test]
+    fn an_add_to_a_queue_names_the_item_and_where_it_goes() {
+        let next = add_query(7, "machine", "936041", true).expect("an add").build();
+        assert_eq!(next,
+            "/playQueues/7?uri=server%3A%2F%2Fmachine%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F936041&next=1");
+        assert!(add_query(7, "machine", "936041", false).expect("an add").build().ends_with("&next=0"));
+        assert!(add_query(0, "machine", "1", true).is_none());
+        assert!(add_query(7, "", "1", true).is_none());
+        assert!(add_query(7, "machine", "", true).is_none());
     }
 
     /// **A listing's queue is asked of the listing's own path**, under the library's root, its query (type, sort,
