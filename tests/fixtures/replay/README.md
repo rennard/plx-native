@@ -807,3 +807,8 @@ Music, stage 6 (this fork) declared the playlist's page (`ARG_SHAPE` gains `Cont
 were recorded afresh on a 120 Hz display with the shorter intervals that keep a take inside the loader's budget
 (`plxnative-rec rerecord`, `anchor: true` preserved; shape `152120852820886460`). They replay SAME in Targets and Resolve
 (1243 and 1180 frames, every difference counter zero). `docs/ui-replay-v13-anchor.md` has the record.
+
+Music, stage 8 (this fork) gave the item menu's argument a `Track` kind, which moved `SCREEN_SHAPES_PIN`
+(`0xa706_229f_bdaf_c9ff` -> `0x8456_844b_e37f_2e4c`), so the two current anchors were recorded afresh on the Linux
+simulator under Xvfb (`plxnative-rec rerecord`, `anchor: true` preserved; shape `13285961969739495731`). They replay SAME
+in Targets and Resolve (911 and 1264 frames, every difference counter zero). `docs/ui-replay-v13-anchor.md` has the record.
