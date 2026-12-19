@@ -477,11 +477,38 @@ at 90 % or more as a play. The set check waits on point 4 below.
 | **What the library lists, on its header.** | Written. A music library's header names it ("Artists" with a chevron, `toolbar::LISTS`) between Recommended and the sort, and OK opens the choice: Artists, Albums, Tracks, Playlists. Before this the choice was only inside the Sort & Filter menu, which still has it. A movie or TV library's header is as it was. |
 | **Playlists as a listing.** | Written. `LibraryType::Playlists` is the server's audio playlists as square covers, each over its title and how many tracks it has. This departs from the plan's "as Collections are": a listing beside the other three, not a page behind a second control. |
 | **The playlist's page.** | Written. `ContentArg::Playlist`, route word `playlist`, page id 38: the album page's own screen (`AlbumScreen::playlist`) over the playlist's order, its rows the same columns the Tracks listing has (next row). Play and Shuffle ask for a queue of the playlist (`QueueOf::Playlist`). The argument shape moved, so the two current replay anchors were recorded again. |
-| **Grids with every title showing, and tracks as a list** (the owner's call, 2026-12-19). | Written. Artists, Albums and Playlists, and the albums on an artist's page, are grids whose every cover stands over its name and second line whether or not it has focus (`plx_ui::cards::Under::Names`); movie and TV grids are as they were. The Tracks listing (`library::Tiles::Rows`) and a playlist's page are a list with the columns Track, Album artist, Album, Rating and Length under headings (`registry::track_columns`, one painter for both). The rating is the person's own (`userRating`, half stars) and an unrated track's column is empty. An album's page keeps its numbered rows. OK on a track in the listing still opens its album's page. |
-| **The letters rail** on Albums, Tracks and Playlists (2026-12-19). | Written (`data/src/browse/checked_letters.rs`). The server's per-letter counts are a proposal: each letter's first row, and the row before it, are read from the listing in the grid's own order, and counts that miss one letter are dropped. A listing of up to 2,000 rows without usable counts, and every playlist listing, is counted from its own titles. Otherwise no rail. Offered for a title order (the row's own, its album's or its artist's), ascending. Not run against a real server. |
+| **Grids with every title showing, and tracks as a list** (the owner's call, 2026-12-19). | Written. Artists, Albums and Playlists, and the albums on an artist's page, are grids whose every cover stands over its name and second line whether or not it has focus (`plx_ui::cards::Under::Names`); movie and TV grids are as they were. The Tracks listing (`library::Tiles::Rows`) and a playlist's page are a list with the columns Track, Album artist, Album, Rating and Length under headings (`registry::track_columns`, one painter for both). The rating is the person's own (`userRating`, half stars) and an unrated track's column is empty. An album's page keeps its numbered rows. OK on a track in the listing opened its album's page until the next row. |
+| **The letters rail** on Albums, Tracks and Playlists (2026-12-19). | Written (`data/src/browse/checked_letters.rs`). The server's per-letter counts are a proposal: each letter's first row, and the row before it, are read from the listing in the grid's own order, and counts that miss one letter are dropped. A listing of up to 2,000 rows without usable counts, and every playlist listing, is counted from its own titles; a longer one has its letters found by bisection (next row). Offered for a title order (the row's own, its album's or its artist's), ascending. Not run against a real server. |
+| **The owner's list of 2026-12-19, after a sitting on the set.** | Four written the same day, host-tested, not yet on the set. **OK on a track in the Tracks listing plays it** (it opened the album's page): the play is the server's audio queue of the listing as sorted and filtered (`QueueOf::Directory`, `docs/pms-api.md` §11, "A listing's audio queue", assumed), started at that track, with the rows of the list already read from it on (200 at most) until the server's lands or if it refuses (`LibraryScreen::play_from_track_list`). A track with no file keeps the old press. **The letters rail on a long listing** (every track of a library is past 2,000 rows, which had no rail when the server's counts did not land): each letter's first row is found by bisection in the listing itself, four rows a read, each run checked at three points inside it (`checked_letters::bisect`); no rail still when a letter comes back or more than 1,200 reads would be needed. **A playlist grows**: each window is shown as it lands and the page is Ready from its first rows, a failed read after that keeps them, and its window is 300 rows (`PLAYLIST_WINDOW`). **Covers are asked for larger**: a cover tile at 375 x 375 (was its 250 x 250), an artist's or album's head picture at 500 x 500, the player's cover at 720 x 720; whether that is what the owner saw as poor quality is a guess until the set shows it. |
 | **Found on the way.** | Right on Play did not reach Shuffle, on the album's page either: the page never answered a sideways move and the tests reached Shuffle by its id. Fixed for both (`music::tests::right_and_left_walk_between_play_and_shuffle`). |
 | **Search.** | Not started. |
 | **On a server, and on the set.** | Not run. The playlist calls are the spec's (`docs/pms-api.md` §11, "Playlists"); the pages have been walked in the macOS simulator against the mock. `playlist-idle` is unmeasured. |
+
+## Stage 8: music while browsing, and a queue to add to (planned 2026-12-19, nothing written)
+
+Two asks of the owner's list of 2026-12-19 are one piece of work: the player minimised to a bar along the
+bottom, and adding a track to Up Next from another page while one plays. The second needs the first: to
+reach another track while one plays, the viewer has to leave the player page without stopping it. It
+reverses the decision of 2026-11-29 ("music plays full-screen, like a video"), so it waits for the owner's
+word that it does.
+
+- **A playing session outlives its page.** Today BACK on the player stops the session
+  (`app::playback::exit_player`). For a track it would instead hand the session to the bar and pop the page:
+  the URI engine already plays a source with no picture on no display path (stage 3), so nothing on screen
+  holds the engine. A video, or a play of any other kind, still stops. Whether the set keeps the audio
+  playing while the app draws other pages is `docs/music.md`, "Not verified", point 4: the first thing to
+  try on the set, before any of the rest is written.
+- **The bar** is chrome, not a page: drawn by the app over every page while a track plays (the tab strip's
+  layer, the glass band rules of `ui/src/CLAUDE.md` apply), with the cover, title, artist, a progress line and
+  play/pause; a focus stop at the bottom of the focus graph (`FocusEngine`), and OK on it pushes the player
+  page back on the same session. The remote's play/pause and track keys act on it from any page.
+- **Add to Up Next**: a hold menu on a track (the album's and playlist's rows, the Tracks listing; a music
+  card has none today) with "Play next" and "Add to queue", which add to the server's queue
+  (`PUT /playQueues/{id}?uri=…&next=1`, read from the spec, to be checked against a server and the mock) and
+  install the answer through the queue reorder's path (`route::pump_queue_reorder`). With no track playing
+  they start one.
+- **Order:** the set check first; then the session that outlives its page and the bar; then the menu.
+  The bar alone is worth shipping without the menu.
 
 ## Stage 7: finished, and ready for upstream if it is offered
 
