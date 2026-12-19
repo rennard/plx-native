@@ -620,6 +620,7 @@ class SubjectBearing(unittest.TestCase):
         "screens/src/item_menu.rs": ("itemmenu.*",),
         "screens/src/item_menu/watchlist.rs": ("itemmenu.*",),   # a Catalog menu's rows have no key: unpressable
         "screens/src/registry.rs": ("itemmenu.*",),   # Filmography's add-only menu opens from a captured catalog ID.
+        "screens/src/library/mod.rs": ("*.card.*",),   # OK on a Tracks row plays it; the grid's card names the track
         "screens/src/library/recommended.rs": ("*.card.*",),
         "screens/src/livetv.rs": ("*.card.*",),
         "screens/src/player/mod.rs": PLAYER_WORDS,
