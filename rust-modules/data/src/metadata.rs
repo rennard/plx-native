@@ -1917,6 +1917,7 @@ impl Detail {
             artist: self.show_title.clone(),
             thumb: self.thumb.clone(),
             plays: 0,
+            rating: 0,
             part: self.part.clone(),
             container: self.container.clone(),
             codec: self.acodec.clone(),

@@ -111,13 +111,14 @@ impl<H: LibraryLike> plx_ui::master_detail::KeyRegion<H> for Regions {
 enum Readout { Loading, Empty, Failed, Grid }
 
 /// The shape of tile a section's listing is drawn in ([`Tiles`]): stills for a TV library's
-/// episodes, square covers for everything a music library lists (its artists, its albums and its
-/// tracks, whose tile is their album's cover, and its playlists), posters for the rest.
+/// episodes, square covers for a music library's artists, albums and playlists, a list's rows for its
+/// tracks, posters for the rest.
 fn tiles_of(kind: SecKind, listed: plx_data::browse::LibraryType) -> Tiles {
     use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Playlists, Primary, Seasons, Tracks};
     match (kind, listed) {
         (_, Episodes) => Tiles::Stills,
-        (_, Albums | Tracks | Playlists) | (SecKind::Artist, Primary) => Tiles::Covers,
+        (_, Tracks) => Tiles::Rows,
+        (_, Albums | Playlists) | (SecKind::Artist, Primary) => Tiles::Covers,
         (SecKind::Movie | SecKind::Show, Primary) | (_, Seasons | Collections) => Tiles::Posters,
     }
 }
@@ -579,7 +580,8 @@ impl LibraryScreen {
     /// surface (`registry::captions::still_label` words their 92 px block in the 114 px legacy band,
     /// which the policy's 80 / 40 px gap would run under the next row), and for a music library's
     /// listings, whose covers are not posters either: a cover does not carry its title the way
-    /// a poster does, so its block (`registry::captions::cover_label`) is shown under every setting.
+    /// a poster does, so its block (`registry::captions::cover_label`) stands under every one of them
+    /// under every setting (`Layout::under`), and a list of tracks has no caption at all.
     fn grid_policy(&self) -> Option<plx_ui::caption_policy::CaptionPolicy> {
         use plx_data::browse::LibraryType;
         // a grid lists ONE kind of tile, so its band is sized by that kind's own line (a TV shows
@@ -757,8 +759,8 @@ impl LibraryScreen {
         } else { rows };
         let tiles = self.layout.tiles();
         let values = self.values;
-        let band_h = if values { plx_ui::cards::SORT_VALUE_BAND_H }
-            else { self.grid_policy().as_ref().map_or(plx_ui::cards::LEGACY_BAND_H, plx_ui::caption_policy::band_h) };
+        let band_h = self.layout.with_value_line(values).under().band_h().unwrap_or_else(||
+            self.grid_policy().as_ref().map_or(plx_ui::cards::LEGACY_BAND_H, plx_ui::caption_policy::band_h));
         self.layout = if self.readout == Readout::Failed {
             Layout::failed(true)
         } else { Layout::new(true, rows) }.with_tiles(tiles).with_band_h(band_h).with_value_line(values)
@@ -1243,7 +1245,7 @@ impl LibraryScreen {
                 let Some((row, col)) = self.grid_position(cx.focus.current) else { return Handled::No };
                 let total = self.pair.detail.total();
                 let rows = total.div_ceil(self.layout.cols());
-                let next = row.saturating_add_signed(direction.signum() as isize * 2).min(rows.saturating_sub(1));
+                let next = row.saturating_add_signed(direction.signum() as isize * self.layout.page_rows() as isize).min(rows.saturating_sub(1));
                 if let Some(elem) = self.pair.detail.elem_for(cx, &mut self.keys,
                     (next * self.layout.cols() + col).min(total.saturating_sub(1)), self.layout.cols()) {
                     self.reseat(FocusTarget::Elem(self.key(elem)), fx);
@@ -1563,7 +1565,7 @@ impl LibraryScreen {
                     // fade or the held image of a route dip (the page arrives in its first poster).
                     // A page that returns is not put to sleep (`Grid::dormant`).
                     self.pair.detail.dormant(self.page_fade.is_arriving() || cx.page_image.is_held());
-                    self.handoff.step(dt, self.scroll.pos, self.scroll_target, self.layout.grid_pitch(), self.capsule_wanted());
+                    self.handoff.step(dt, self.scroll.pos, self.scroll_target, self.layout.chrome_gone_at(), self.capsule_wanted());
                     // The grid steps its pop and bands. A content landing that moved the focused
                     // element's row (`Landed`) comes back as the document shift that keeps the
                     // tile where it was on screen; the scroll and its target both take it, so the

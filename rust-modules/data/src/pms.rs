@@ -220,6 +220,28 @@ pub struct PmsMovie {
     /// row. It is a field of its own and not `show_title`, so no caption reads an album as a show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub byline: Option<String>,
+    /// What a list of tracks shows beside the title ([`TrackFacts`]). `None` on every other kind, and
+    /// on a track that names none of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<TrackFacts>,
+}
+
+/// A track's columns in a list (the library's Tracks listing): whose album it is on, the album, and
+/// the rating the person gave the track.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TrackFacts {
+    /// `grandparentTitle`: the ALBUM's artist, where [`PmsMovie::byline`] names the performer first.
+    pub album_artist: String,
+    /// `parentTitle`.
+    pub album: String,
+    /// `userRating` in half stars, 1 to 10; 0 for a track the person has not rated.
+    pub rating: u8,
+}
+
+/// A `userRating` as whole half stars, 1 to 10, and 0 for none. The wire's scale is ten points to
+/// five stars, so one point is half a star.
+pub fn half_stars(user_rating: f64) -> u8 {
+    if user_rating.is_finite() { user_rating.round().clamp(0.0, 10.0) as u8 } else { 0 }
 }
 
 // Remote derive keeps the field rules in one place while allowing non-inlined trait entry
@@ -682,6 +704,8 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
             m.show_rk = clean(&it.parent_rating_key);
             m.byline = [&it.original_title, &it.grandparent_title].into_iter().map(|name| clean(name))
                 .find(|name| !name.is_empty());
+            m.track = Some(TrackFacts { album_artist: clean(&it.grandparent_title), album: clean(&it.parent_title),
+                rating: half_stars(it.user_rating) }).filter(|facts| *facts != TrackFacts::default());
         }
         KIND_ALBUM => m.byline = Some(clean(&it.parent_title)).filter(|name| !name.is_empty()),
         _ => {}
@@ -5286,6 +5310,15 @@ mod sort_info_tests {
         assert_eq!(by(serde_json::json!({"type":"track","ratingKey":"1","grandparentTitle":"Various Artists",
             "originalTitle":"Performer"})).as_deref(), Some("Performer"));
         assert_eq!(by(serde_json::json!({"type":"episode","ratingKey":"1","parentTitle":"Season 1","grandparentTitle":"Show"})), None);
+        // The facts a list of tracks has columns for: the ALBUM's artist (not the performer), the album and
+        // the person's own rating. A track that names none of them, and every other kind, has none.
+        assert_eq!(track.track, Some(TrackFacts { album: "Album".into(), ..Default::default() }), "a fact the server left out is blank");
+        let facts = |json: serde_json::Value| row(json).track;
+        assert_eq!(facts(serde_json::json!({"type":"track","ratingKey":"1","parentTitle":"Album","grandparentTitle":"Various Artists",
+            "originalTitle":"Performer","userRating":7.0})),
+            Some(TrackFacts { album_artist: "Various Artists".into(), album: "Album".into(), rating: 7 }));
+        assert_eq!(facts(serde_json::json!({"type":"track","ratingKey":"1","parentTitle":"Album"})).map(|f| f.rating), Some(0));
+        assert_eq!(facts(serde_json::json!({"type":"episode","ratingKey":"1","parentTitle":"Season 1","grandparentTitle":"Show","userRating":7.0})), None);
         // What playing a track needs is still on the row.
         assert_eq!((track.part.as_str(), track.acodec.as_str(), track.dur_ns), ("/library/parts/1/file.flac", "flac", 201_000 * 1_000_000));
         // A kind this parser has never heard of is unchanged: it still reads as the movie.

@@ -356,5 +356,10 @@
   "browse.music.compilations": "Compilações",
   "browse.music.unavailable": "Esta música não está disponível no seu servidor",
   "browse.music.disc": "Disco {number}",
-  "browse.music.shuffle": "Aleatório"
+  "browse.music.shuffle": "Aleatório",
+  "browse.music.column.track": "Faixa",
+  "browse.music.column.album_artist": "Artista do álbum",
+  "browse.music.column.album": "Álbum",
+  "browse.music.column.rating": "Nota",
+  "browse.music.column.length": "Duração"
 }

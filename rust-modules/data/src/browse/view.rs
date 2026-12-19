@@ -342,7 +342,8 @@ impl<'a> ListingView<'a> {
     /// Is the A-Z LETTERS rail offered? The sort is the listing's Title entry
     /// ([`SortEntry::is_title_order`]: `titleSort` for the section's own listing, the server's declared
     /// composite for seasons and episodes), ascending (the order the counts sum in), and there are
-    /// letters of THIS listing to jump to. Before the menu has landed no sort is sent and the server's
+    /// letters of THIS listing to jump to (an album, track or playlist listing's are checked against its
+    /// rows before they land, [`super::checked_letters`]). Before the menu has landed no sort is sent and the server's
     /// default order is that Title order (measured for seasons and episodes), so it counts as one.
     /// Unwatched and a genre do not hide it: the letters are asked with the grid's own terms and shown
     /// only while they describe them ([`Self::letters`]). A value sort has no letters rail, whatever

@@ -339,5 +339,10 @@
   "browse.music.compilations": "Compilaties",
   "browse.music.unavailable": "Deze muziek is niet beschikbaar op je server",
   "browse.music.disc": "Schijf {number}",
-  "browse.music.shuffle": "Willekeurig"
+  "browse.music.shuffle": "Willekeurig",
+  "browse.music.column.track": "Nummer",
+  "browse.music.column.album_artist": "Albumartiest",
+  "browse.music.column.album": "Album",
+  "browse.music.column.rating": "Score",
+  "browse.music.column.length": "Duur"
 }

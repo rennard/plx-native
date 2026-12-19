@@ -307,7 +307,7 @@ pub trait StackPage<H: Host> {
     fn reveal_with(&self, _k: Self::Key) -> Option<Self::Key> {
         None
     }
-    /// The band of focusable `Custom` section `k` the scroll brings on screen while its element `n`
+    /// The band of a focusable `Custom` or a grid section `k` the scroll brings on screen while its element `n`
     /// has focus, as `(top, height)` from the section's own top. `None` (the default) is the whole
     /// section, which suits a section that fits a screen. A list taller than one names the focused
     /// row's band, with whatever stands over the row and belongs to it (a heading): the page then
@@ -954,7 +954,8 @@ impl<K: Copy + Eq> Stack<K> {
     /// names, [`StackPage::reveal_with`]) otherwise.
     /// The scroll that shows section `i` with focus on its element at position `at`.
     fn wanted<H: Host, P: StackPage<H, Key = K>>(&self, p: &P, cx: &Cx<'_, H>, i: usize, at: usize) -> f32 {
-        if let Body::Grid(g) = &self.bodies[i] {
+        let named = p.reveal_band(cx, self.specs[i].key, at);
+        if let (Body::Grid(g), None) = (&self.bodies[i], named) {
             // a resting grid's row rests where the first row does, held by the document's end
             let want = if g.rests() { g.rest_target(self.max_with_focus(p, cx, i)) } else { g.reveal_target() };
             return want.unwrap_or(self.target);
@@ -965,10 +966,10 @@ impl<K: Copy + Eq> Stack<K> {
         let j = p.reveal_with(self.specs[i].key).and_then(|k| self.index(k)).unwrap_or(i);
         let h = |n: usize| self.settled_height(p, cx, n, i);
         let (top, height) = ((0..j).map(h).sum::<f32>(), h(j));
-        // a plain section that names the focused element's band is revealed by that band, held
-        // inside the screen's margins at both ends (`StackPage::reveal_band`)
-        let band = (j == i && matches!(self.bodies[i], Body::Plain)).then(|| p.reveal_band(cx, self.specs[i].key, at)).flatten();
-        if let Some((dy, band_h)) = band {
+        // a section that names the focused element's band (a plain one, or a grid that is not the page's
+        // only one) is revealed by that band, held inside the screen's margins at both ends
+        // (`StackPage::reveal_band`)
+        if let Some((dy, band_h)) = named.filter(|_| j == i && !matches!(self.bodies[i], Body::Shelf(_))) {
             let from = if self.on_move { self.target } else { self.scroll.pos };
             let band_top = top + dy;
             return card_row::reveal(from, band_top + band_h - (SCR_H - MARGIN_Y), band_top - MARGIN_Y, self.max_with_focus(p, cx, i));

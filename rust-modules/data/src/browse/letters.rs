@@ -56,6 +56,10 @@ use super::{Arc, BrowseState, DirectoryResult, SecKind, SecState};
 pub(super) struct LettersKey {
     /// The band family the counts are of; `None` for the title letters.
     pub(super) family: Option<BandFamily>,
+    /// The sort the letters of a CHECKED listing were read in ([`super::checked_letters`]): which title
+    /// they are of depends on it. `None` for every other key: the letters of those listings are of
+    /// one order, whatever the sort.
+    pub(super) order: Option<String>,
     /// Today's date for a calendar family (its edges and its bands are this day's), `None` for every
     /// other key: a day turn is a new key and asks once more.
     pub(super) today: Option<Day>,
@@ -70,8 +74,8 @@ pub(super) struct LettersKey {
 }
 
 impl LettersKey {
-    fn is(&self, family: Option<BandFamily>, today: Option<Day>, unwatched: bool, genre: Option<&str>, gen: u32) -> bool {
-        self.family == family && self.today == today && self.unwatched == unwatched
+    fn is(&self, family: Option<BandFamily>, order: Option<&str>, today: Option<Day>, unwatched: bool, genre: Option<&str>, gen: u32) -> bool {
+        self.family == family && self.order.as_deref() == order && self.today == today && self.unwatched == unwatched
             && self.genre.as_deref() == genre && self.gen == gen
     }
 
@@ -84,7 +88,7 @@ impl LettersKey {
     /// Is this the count [`Self::is`] describes, asked on ANOTHER day: the same family, terms and
     /// generation, and a calendar family's `today` the only difference?
     fn is_but_for_the_day(&self, family: Option<BandFamily>, today: Option<Day>, unwatched: bool, genre: Option<&str>, gen: u32) -> bool {
-        self.today.is_some() && today.is_some() && self.today != today && self.is(family, self.today, unwatched, genre, gen)
+        self.today.is_some() && today.is_some() && self.today != today && self.is(family, None, self.today, unwatched, genre, gen)
     }
 
     /// [`Self::is_but_for_the_day`] against another key.
@@ -119,10 +123,27 @@ impl SecState {
         if viewing { self.letters_gen.wrapping_add(self.viewing_gen) } else { self.letters_gen }
     }
 
+    /// The sort a checked listing's letters are read in, as the menu's key (empty before the menu has
+    /// landed); `None` for a listing whose letters need no check.
+    fn letters_order(&self) -> Option<&str> {
+        self.library_type.letters_are_checked()
+            .then(|| self.sorts.get(self.sort_idx).map_or("", |sort| sort.key.as_str()))
+    }
+
+    /// Can the letters of the listing as it is sorted be asked for? Always, but for a checked listing:
+    /// those are read in the listing's order, so the first page must have landed (its menu comes with
+    /// it), and the order must be a title's.
+    fn letters_askable(&self) -> bool {
+        self.letters_order().is_none_or(|order| self.total >= 0 && super::checked_letters::titled_by(self.library_type, order).is_some())
+    }
+
     /// The key a letters read asked NOW would carry.
     pub(super) fn letters_key(&self) -> LettersKey {
         let (unwatched, genre) = self.applied_terms();
-        LettersKey { family: None, today: None, unwatched, genre: genre.map(str::to_owned), gen: self.key_gen(unwatched) }
+        LettersKey {
+            family: None, order: self.letters_order().map(str::to_owned), today: None, unwatched,
+            genre: genre.map(str::to_owned), gen: self.key_gen(unwatched),
+        }
     }
 
     /// The day a key for `family` is of: today for a calendar family, nothing for a fixed ladder (its
@@ -135,7 +156,7 @@ impl SecState {
     pub(super) fn bands_key(&self, family: BandFamily) -> LettersKey {
         let (unwatched, genre) = self.applied_terms();
         LettersKey {
-            family: Some(family), today: self.key_today(family), unwatched, genre: genre.map(str::to_owned),
+            family: Some(family), order: None, today: self.key_today(family), unwatched, genre: genre.map(str::to_owned),
             gen: self.key_gen(sensitive(Some(family), unwatched)),
         }
     }
@@ -147,12 +168,12 @@ impl SecState {
     pub(super) fn shown_letters(&self) -> Option<&Arc<Vec<(String, i64)>>> {
         let (unwatched, genre) = self.applied_terms();
         let gen = self.key_gen(unwatched);
-        if self.letters_for.as_ref().is_some_and(|key| key.is(None, None, unwatched, genre, gen)) {
+        if self.letters_for.as_ref().is_some_and(|key| key.is(None, self.letters_order(), None, unwatched, genre, gen)) {
             return Some(&self.letters);
         }
         self.letters_kept
             .as_ref()
-            .filter(|(key, _)| key.is(None, None, unwatched, genre, gen))
+            .filter(|(key, _)| key.is(None, self.letters_order(), None, unwatched, genre, gen))
             .map(|(_, list)| list)
     }
 
@@ -164,12 +185,12 @@ impl SecState {
     /// Is a letters read owed: the list is not current, and a failed read of THIS key is not
     /// holding the next one back?
     pub(super) fn letters_owed(&self) -> bool {
-        if self.letters_current() {
+        if self.letters_current() || !self.letters_askable() {
             return false;
         }
         let (unwatched, genre) = self.applied_terms();
         let gen = self.key_gen(unwatched);
-        !self.letters_backoff.as_ref().is_some_and(|(key, steps)| *steps > 0 && key.is(None, None, unwatched, genre, gen))
+        !self.letters_backoff.as_ref().is_some_and(|(key, steps)| *steps > 0 && key.is(None, self.letters_order(), None, unwatched, genre, gen))
     }
 
     /// Is a back-off counting down? The store must be stepped while it is, as for `retry_cd`.
@@ -305,7 +326,7 @@ impl SecState {
         let gen = self.key_gen(sensitive(Some(family), unwatched));
         let today = self.key_today(family);
         self.bands_slots()
-            .find(|(key, _)| key.is(Some(family), today, unwatched, genre, gen))
+            .find(|(key, _)| key.is(Some(family), None, today, unwatched, genre, gen))
             .map(|(_, verdict)| verdict)
     }
 
@@ -335,7 +356,7 @@ impl SecState {
         let (unwatched, genre) = self.applied_terms();
         let gen = self.key_gen(sensitive(Some(family), unwatched));
         let today = self.key_today(family);
-        !self.bands_backoff.as_ref().is_some_and(|(key, steps)| *steps > 0 && key.is(Some(family), today, unwatched, genre, gen))
+        !self.bands_backoff.as_ref().is_some_and(|(key, steps)| *steps > 0 && key.is(Some(family), None, today, unwatched, genre, gen))
     }
 
     /// Is a bands back-off counting down? The store must be stepped while it is.

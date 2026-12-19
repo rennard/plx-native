@@ -2026,8 +2026,10 @@ as it does for every other type, and offer none it was not sent.
 
 The app asks all three (`LibraryType::Primary`, `Albums` and `Tracks` in a music library). *Not
 known:* which order `firstCharacter?type=9` and `type=10` count their letters in (an album's own
-title, or its artist's, as seasons and episodes count by their show's), so the app shows no letters
-rail on either listing; and whether `unwatched=1` and `genre=` filter a music listing, which the app
+title, or its artist's, as seasons and episodes count by their show's), so the app checks the counts
+against the listing before it shows a letters rail (`data/src/browse/checked_letters.rs`: one two-row
+read of `/all`, or `/playlists`, per letter; up to 2,000 rows in pages of 500 where the counts cannot
+be used); and whether `unwatched=1` and `genre=` filter a music listing, which the app
 sends as it does for video.
 
 ### The rows (assumed field sets)

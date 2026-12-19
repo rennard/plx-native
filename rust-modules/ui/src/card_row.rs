@@ -1486,6 +1486,65 @@ pub const SORT_VALUE_BAND_H: f32 = COLLAPSED_GAP + SORT_VALUE_OPEN;
 /// Room under an UNSCALED poster bottom a value line can reach (the lifted card's shift, the focused
 /// gap and the box), what the grid culls and reveals with.
 pub const SORT_VALUE_REACH: f32 = 56.0;
+
+/// **What a grid keeps under its cards**: the one answer its row pitch, its cull reach and its
+/// under-card draw are all read from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Under {
+    /// Nothing at rest; the focused row opens a caption band (the Under posters setting, or the
+    /// legacy two-line band).
+    #[default]
+    Caption,
+    /// Every card's sort value, one line ([`draw_sort_value`]); the focused row opens
+    /// [`SORT_VALUE_OPEN`].
+    Value,
+    /// Every card's title over its second line, focused or not ([`draw_tile_names`]): a wall of
+    /// covers, which do not carry their names the way a poster does. No band opens.
+    Names,
+    /// Nothing, and no air either: the cards are the rows of a list.
+    Flush,
+}
+
+impl Under {
+    /// The distance between a collapsed row's cards and the next row's.
+    pub const fn row_gap(self) -> f32 {
+        match self {
+            Under::Caption => LABEL_BAND_COLLAPSED + crate::consts::UNDER_LABEL_AIR,
+            Under::Value => SORT_VALUE_ROW_GAP,
+            Under::Names => NAMES_ROW_GAP,
+            Under::Flush => 0.0,
+        }
+    }
+
+    /// How far below a card's unscaled bottom its own ink reaches, `None` where the focused row's
+    /// band decides it.
+    pub const fn reach(self) -> Option<f32> {
+        match self {
+            Under::Caption => None,
+            Under::Value => Some(SORT_VALUE_REACH),
+            Under::Names => Some(NAMES_REACH),
+            Under::Flush => Some(0.0),
+        }
+    }
+
+    /// The focused row's band height, `None` where the caption policy decides it. The collapsed
+    /// height opens nothing: the rows stand still as focus walks them.
+    pub const fn band_h(self) -> Option<f32> {
+        match self {
+            Under::Caption => None,
+            Under::Value => Some(SORT_VALUE_BAND_H),
+            Under::Names | Under::Flush => Some(COLLAPSED_GAP),
+        }
+    }
+}
+
+/// From a cover's drawn bottom to the cap top of its title ([`Under::Names`]).
+pub const NAMES_GAP: f32 = 14.0;
+/// The rows' distance in an [`Under::Names`] grid: the title, the line under it and the focus pop of
+/// the card above and below, with air left over.
+pub const NAMES_ROW_GAP: f32 = 96.0;
+/// The cull reach of the two lines under a lifted cover.
+pub const NAMES_REACH: f32 = 88.0;
 /// The rating mark beside a value: a 20 px box, the board's size, hung [`SORT_VALUE_MARK_GAP`] to the
 /// left of the number. A tomato is drawn past its box by `icons::mark_zoom` so its body is the board's
 /// 15 px disc (its viewBox leaves room for the stem), centred in the same box.
@@ -2298,6 +2357,28 @@ pub fn draw_credit_label(
             let Ok(c) = std::ffi::CString::new(shown) else { continue };
             style(Label::new(c.as_ptr(), sz, col)).h(HAlign::Center).v(VAlign::CapTop).draw(p, frame);
         }
+    }
+}
+
+/// **A cover's two lines in an [`Under::Names`] grid**: `label`'s title over its caption, under the
+/// card as it is drawn (`rect`), so they ride its pop. The look is [`draw_credit_label`]'s, the app's one
+/// label every tile wears: elided and still at rest, gliding under the focus. A resting line goes
+/// through the memoised fit, because a wall of them is on screen at once.
+pub(crate) fn draw_tile_names(
+    p: Painter, rect: Rect, label: &TileLabel, focused: bool, measure: &dyn plx_machine::machine::Measure,
+) {
+    use crate::label::{HAlign, Label, VAlign};
+    let text = |line: &Option<std::ffi::CString>| line.as_ref().map(|l| l.to_string_lossy().into_owned()).unwrap_or_default();
+    let (title, caption) = (text(&label.title), text(&label.caption));
+    let at = Rect::new(rect.x, rect.y + rect.h + NAMES_GAP, rect.w, 0.0);
+    if focused {
+        return TITLE_CLOCK.with(|clock| draw_credit_label(p, clock, at, &title, &caption, true, measure));
+    }
+    for (line, size, ink, y) in [(&title, theme::size::LABEL, theme::TEXT_SECONDARY, at.y),
+        (&caption, theme::size::CAPTION, theme::TEXT_TERTIARY, at.y + credit_role_dy(measure))] {
+        if line.is_empty() { continue; }
+        let run = measure.fit_line(line, at.w, size, false);
+        Label::new(run.as_ptr(), size, ink).h(HAlign::Center).v(VAlign::CapTop).draw(p, Rect::new(at.x, y, at.w, 0.0));
     }
 }
 

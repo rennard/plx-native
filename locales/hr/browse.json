@@ -356,5 +356,10 @@
   "browse.music.compilations": "Kompilacije",
   "browse.music.unavailable": "Ova glazba nije dostupna na vašem poslužitelju",
   "browse.music.disc": "Disk {number}",
-  "browse.music.shuffle": "Nasumično"
+  "browse.music.shuffle": "Nasumično",
+  "browse.music.column.track": "Pjesma",
+  "browse.music.column.album_artist": "Izvođač albuma",
+  "browse.music.column.album": "Album",
+  "browse.music.column.rating": "Ocjena",
+  "browse.music.column.length": "Trajanje"
 }

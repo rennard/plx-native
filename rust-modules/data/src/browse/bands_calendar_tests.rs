@@ -537,7 +537,7 @@ fn a_calendar_request_lands_under_the_key_it_was_asked_with() {
     let server = Server::new(items(&edges, 50, 6), field(family), 1);
     Directory::Bands.claim(&browse.adapter, 1);
     let req = BrowseDirectoryReq::new(sid, plx_plex::plex::ClientKey::of(client), browse.state.table_epoch(), 0,
-        browse.state.sections[0].key, LibraryType::Primary, Vec::new(), Some(key), Directory::Bands);
+        browse.state.sections[0].key, LibraryType::Primary, Vec::new(), String::new(), Some(key), Directory::Bands);
     let port = BrowseDirectoryPort::of(&browse.adapter, Directory::Bands);
     finish_bands_with(&port, listing_addr(1), client, req, flat_zone(), |terms| server.count(terms),
         |terms, _| Some(oldest_of(family, &server, terms)));

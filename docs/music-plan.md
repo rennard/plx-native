@@ -154,7 +154,7 @@ A music row is no longer a movie to anything that asks. In the order a viewer wo
   track's Play names its kind (`PlayIntent::Tracks`), from the album's page and from a track's own
   Detail page alike.
 
-Since stage 2 a music row is a square cover in the Library's grid, on a row of music on the
+Since stage 2 a music row is a square cover in the Library's grid (a track is a row of a list since stage 6), on a row of music on the
 Library's Recommended page and on Home's `home.music.recent` shelf (`tile_facts::cover`). It is
 still a portrait poster on a Home hub under any other identifier.
 
@@ -175,11 +175,10 @@ No tile reads "Movie". Two things stage 2's tile has to answer:
 
 ### What the library types left open
 
-- **No letters rail and no band rail on an album or a track listing.** Which order a server counts
-  `firstCharacter?type=9` and `type=10` in is not known, and seasons and episodes show it is not
-  always the listing's own title. A wrong guess draws a rail whose jumps land on the wrong row, so
-  `SortEntry::is_title_order` answers no for both until a server is read (`docs/pms-api.md` §11, "To
-  turn the assumptions into observations"). An artist listing keeps the letters it had.
+- **No band rail on an album, track or playlist listing** (a value sort has no ruler there). The letters
+  rail was left out too until stage 6: which order a server counts `firstCharacter?type=9` and
+  `type=10` in is not known, and a wrong guess draws a rail whose jumps land on the wrong row. The app
+  now settles it at runtime instead (stage 6, "The letters rail").
 - **The Unwatched and Genre filters are offered on all three listings**, as they already were on
   artists, and send what a video listing sends (`unwatched=1`, `genre=`). Whether a server honours
   either for music is not known.
@@ -260,8 +259,8 @@ is left of stage 2".
 | Part | State |
 |---|---|
 | **Music scenes for the capture job.** Done first, so every later part can be looked at: `tools/screenshots.py` runs against the demo catalog, which has no music, so the driver learned to run a scene against the seeded mock with its music library (a scene's `mock: music`) and to read another manifest (`--scenes`). The fork's scenes are `tests/screenshots/music-scenes.json`, and the capture job renders all of them on every push, beside the three existing screens. The triggers that reach them: `plxnative-library=2` opens the music library, `plxnative-libtype` takes `artists`, `albums` and `tracks`, and `plxnative-artist=<rk>` / `plxnative-album=<rk>` mount the two pages (the album's over the artist's when both are set). The seeded mock's art is flat tiles, so these captures show layout, focus and wording, not artwork. | Written. |
-| **Square tiles** as a shared style: `RowStyle::SQUARE` (`ui/src/card_row.rs`, re-exported from `plx_ui::cards`), HOME's motion at 250 x 250. | Written, and used by the artist page's shelves, the Library's grid for a music library (`library::Tiles::Covers`, the layout's third tile shape) Home's `home.music.recent` shelf and a row of music on the Recommended page (`section_hubs::Shelf::covers`, decided from the row's items as `landscape` is). A cover is titled under every Under posters setting (`captions::cover_label`). A music hub Home receives under any other identifier is still a poster shelf. |
-| **Artist page** (`screens/src/music/artist.rs`, `ContentArg::Artist`, route word `artist`, page id 36): a `cards::Stack` page. The artist's picture, name and a facts line (how many albums, two genres), then one shelf of square covers per kind of album the artist has, in `AlbumKind`'s order, newest first. A cover is captioned with its title over its year whatever the Under posters setting says, because a cover does not carry its title the way a poster does (`captions::still_block`, the block every tile that is not a poster wears). OK on a cover opens that album's page. | Written. |
+| **Square tiles** as a shared style: `RowStyle::SQUARE` (`ui/src/card_row.rs`, re-exported from `plx_ui::cards`), HOME's motion at 250 x 250. | Written, and used by the artist page's grids, the Library's grid for a music library (`library::Tiles::Covers`, the layout's third tile shape) Home's `home.music.recent` shelf and a row of music on the Recommended page (`section_hubs::Shelf::covers`, decided from the row's items as `landscape` is). A cover is titled under every Under posters setting (`captions::cover_label`). A music hub Home receives under any other identifier is still a poster shelf. |
+| **Artist page** (`screens/src/music/artist.rs`, `ContentArg::Artist`, route word `artist`, page id 36): a `cards::Stack` page. The artist's picture, name and a facts line (how many albums, two genres), then one grid of square covers per kind of album the artist has (a shelf until stage 6), in `AlbumKind`'s order, newest first. Every cover, focused or not, is captioned with its title over its year whatever the Under posters setting says, because a cover does not carry its title the way a poster does (`captions::still_block`, the block every tile that is not a poster wears). OK on a cover opens that album's page. | Written. |
 | **Album page** (`screens/src/music/album.rs`, `ContentArg::Album`, route word `album`, page id 37): a `cards::Stack` page. The cover, the title, the artist, a facts line (year, track count, running time), Play, then the tracks in playing order: number, title, length (`3:07`), under a heading per disc when there is more than one. A track with no file is listed in the quiet ink and asks for nothing. | Written, with one departure and Shuffle beside Play since stage 4: see "Where the album page departs from this plan". |
 | **A press opens these, never the Detail page.** `app::input::activate_card` sends an artist card to the artist's page, an album card to the album's, and a track card to the page of the album that lists it (a track's row carries its album's key in `show_rk`). A track whose row names no album still opens the Detail page. | Written. |
 | **The request names its kind** (the first point of stage 3, written here because the album page needs something to ask for): `PlayIntent::Tracks { sid, tracks, start }` (since stage 4 also `container` and `shuffle`), the album's tracks in playing order and the place to start. Until stage 3 the app's audio driver took it; since stage 3 the common route does (`plx_media::route::request_track`). | Written. |
@@ -323,7 +322,7 @@ not show. Each was fixed under a test that failed first (`screens/src/music/test
   also why no key-driven capture scene could settle before.
 - **Right on the last cover of a shelf moved focus to another shelf.** A shelf's group spans the
   page's width and its sideways rule was the geometric search, so every other shelf read as lying
-  to the right of a cover left of the screen's centre. The artist's shelves now stop sideways, as
+  to the right of a cover left of the screen's centre. The artist's shelves (grids since) now stop sideways, as
   Search's do. Upstream's Person page declares its shelves the same way the artist's page did; it
   was not walked here, so whether a short filmography shelf does the same is not determined.
 - **A track past the fold was focused and unseen.** The stack revealed the focused *section*, and
@@ -475,8 +474,10 @@ at 90 % or more as a play. The set check waits on point 4 below.
 | Part | State |
 |---|---|
 | **What the library lists, on its header.** | Written. A music library's header names it ("Artists" with a chevron, `toolbar::LISTS`) between Recommended and the sort, and OK opens the choice: Artists, Albums, Tracks, Playlists. Before this the choice was only inside the Sort & Filter menu, which still has it. A movie or TV library's header is as it was. |
-| **Playlists as a listing.** | Written. `LibraryType::Playlists` is the server's audio playlists as square covers, each captioned with its title over how many tracks it has. This departs from the plan's "as Collections are": a listing beside the other three, not a page behind a second control. |
-| **The playlist's page.** | Written. `ContentArg::Playlist`, route word `playlist`, page id 38: the album page's own screen (`AlbumScreen::playlist`) over the playlist's order, its rows numbered by place with the track's artist beside the title. Play and Shuffle ask for a queue of the playlist (`QueueOf::Playlist`). The argument shape moved, so the two current replay anchors were recorded again. |
+| **Playlists as a listing.** | Written. `LibraryType::Playlists` is the server's audio playlists as square covers, each over its title and how many tracks it has. This departs from the plan's "as Collections are": a listing beside the other three, not a page behind a second control. |
+| **The playlist's page.** | Written. `ContentArg::Playlist`, route word `playlist`, page id 38: the album page's own screen (`AlbumScreen::playlist`) over the playlist's order, its rows the same columns the Tracks listing has (next row). Play and Shuffle ask for a queue of the playlist (`QueueOf::Playlist`). The argument shape moved, so the two current replay anchors were recorded again. |
+| **Grids with every title showing, and tracks as a list** (the owner's call, 2026-12-19). | Written. Artists, Albums and Playlists, and the albums on an artist's page, are grids whose every cover stands over its name and second line whether or not it has focus (`plx_ui::cards::Under::Names`); movie and TV grids are as they were. The Tracks listing (`library::Tiles::Rows`) and a playlist's page are a list with the columns Track, Album artist, Album, Rating and Length under headings (`registry::track_columns`, one painter for both). The rating is the person's own (`userRating`, half stars) and an unrated track's column is empty. An album's page keeps its numbered rows. OK on a track in the listing still opens its album's page. |
+| **The letters rail** on Albums, Tracks and Playlists (2026-12-19). | Written (`data/src/browse/checked_letters.rs`). The server's per-letter counts are a proposal: each letter's first row, and the row before it, are read from the listing in the grid's own order, and counts that miss one letter are dropped. A listing of up to 2,000 rows without usable counts, and every playlist listing, is counted from its own titles. Otherwise no rail. Offered for a title order (the row's own, its album's or its artist's), ascending. Not run against a real server. |
 | **Found on the way.** | Right on Play did not reach Shuffle, on the album's page either: the page never answered a sideways move and the tests reached Shuffle by its id. Fixed for both (`music::tests::right_and_left_walk_between_play_and_shuffle`). |
 | **Search.** | Not started. |
 | **On a server, and on the set.** | Not run. The playlist calls are the spec's (`docs/pms-api.md` §11, "Playlists"); the pages have been walked in the macOS simulator against the mock. `playlist-idle` is unmeasured. |

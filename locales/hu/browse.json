@@ -339,5 +339,10 @@
   "browse.music.compilations": "Válogatások",
   "browse.music.unavailable": "Ez a zene nem érhető el a szervereden",
   "browse.music.disc": "{number}. lemez",
-  "browse.music.shuffle": "Keverés"
+  "browse.music.shuffle": "Keverés",
+  "browse.music.column.track": "Szám",
+  "browse.music.column.album_artist": "Albumelőadó",
+  "browse.music.column.album": "Album",
+  "browse.music.column.rating": "Értékelés",
+  "browse.music.column.length": "Hossz"
 }

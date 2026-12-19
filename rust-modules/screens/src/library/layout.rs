@@ -1,7 +1,7 @@
 //! Pure geometry for the owned Library's single vertical document.
 
 use plx_ui::consts::{CARD_W, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
-use plx_ui::cards::RowStyle;
+use plx_ui::cards::{RowStyle, Under};
 use plx_ui::theme;
 
 pub(super) const COLS: usize = 6;
@@ -39,15 +39,26 @@ pub(super) enum Block {
     Status,
 }
 
+/// The left edge of a list row: its text starts on the page's margin, past the row's own inset.
+const LIST_X: f32 = MARGIN_X - plx_ui::table::CONTENT_X;
+/// How many rows of a list the page shows before it scrolls at all.
+const LIST_STILL_ROWS: usize = 10;
+/// The scroll the first row past them brings, and so how far under the grid's top every later row
+/// rests: past the point the header row and the top bar leave at ([`Layout::chrome_gone_at`]), so the two
+/// go in one step and no row rests with them half way.
+const LIST_STEP: f32 = 4.0 * crate::registry::track_columns::LINE_H;
+
 /// The shape of the grid's tiles, which is the kind of thing the listing holds: a poster for a
 /// film, a show, a season or a collection; a landscape still for an episode; a square cover for an
-/// artist, an album or a track (a cover is square, and a poster's 2:3 crops it).
+/// artist, an album or a playlist (a cover is square, and a poster's 2:3 crops it), with its name always
+/// under it; and for a track no tile at all but a row of a list ([`crate::registry::track_columns`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Tiles {
     #[default]
     Posters,
     Stills,
     Covers,
+    Rows,
 }
 
 impl Tiles {
@@ -57,6 +68,7 @@ impl Tiles {
             Tiles::Posters => 0,
             Tiles::Stills => 1,
             Tiles::Covers => 2,
+            Tiles::Rows => 3,
         }
     }
 }
@@ -118,6 +130,20 @@ impl Layout {
 
     pub(super) fn value_line(&self) -> bool { self.value_line }
 
+    /// What stands under each card: the sort value line when the listing shows one, else what its kind of
+    /// tile wears. A cover's name is always there, because a cover does not carry it the way a poster does.
+    pub(super) fn under(&self) -> Under {
+        if self.value_line { return Under::Value; }
+        match self.tiles {
+            Tiles::Posters | Tiles::Stills => Under::Caption,
+            Tiles::Covers => Under::Names,
+            Tiles::Rows => Under::Flush,
+        }
+    }
+
+    /// The left edge of the first column.
+    pub(super) fn left(&self) -> f32 { if self.tiles == Tiles::Rows { LIST_X } else { MARGIN_X } }
+
     pub(super) fn with_band_h(self, band_h: f32) -> Self { Self { band_h, ..self } }
 
     pub(super) fn with_grid_bands(mut self, bands: [GridBand; MAX_GRID_BANDS]) -> Self {
@@ -144,7 +170,13 @@ impl Layout {
         self.grid_top() + row as f32 * self.grid_pitch() + self.band_growth_before(row)
     }
 
-    pub(super) fn cols(&self) -> usize { if self.tiles == Tiles::Stills { EPISODE_COLS } else { COLS } }
+    pub(super) fn cols(&self) -> usize {
+        match self.tiles {
+            Tiles::Stills => EPISODE_COLS,
+            Tiles::Rows => 1,
+            Tiles::Posters | Tiles::Covers => COLS,
+        }
+    }
 
     /// The grid keeps the shared episode treatment and gap, fitting four stills in the band
     /// before the alphabet rail. Its height follows the shared aspect, so the grid's hit boxes,
@@ -160,6 +192,9 @@ impl Layout {
             }
             Tiles::Posters => RowStyle { gap: GRID_GAP, ..RowStyle::HOME },
             Tiles::Covers => RowStyle { gap: GRID_GAP, ..RowStyle::SQUARE },
+            // A row's focus is its pill, not a lift.
+            Tiles::Rows => RowStyle { w: GRID_RIGHT - LIST_X, h: crate::registry::track_columns::LINE_H, gap: 0.0,
+                focus_scale: 1.0, ..RowStyle::SQUARE },
         };
         style.with_right_reserve(SCR_W - GRID_RIGHT)
     }
@@ -169,13 +204,24 @@ impl Layout {
     pub(super) fn card_h(&self) -> f32 { self.style().h }
 
     pub(super) fn grid_pitch(&self) -> f32 {
-        self.card_h() + if self.value_line { plx_ui::cards::SORT_VALUE_ROW_GAP }
-            else { plx_ui::cards::LABEL_BAND_COLLAPSED + plx_ui::consts::UNDER_LABEL_AIR }
+        self.card_h() + self.under().row_gap()
+    }
+
+    /// The scroll by which the header has left the screen and the top bar gives way to the capsule
+    /// (`scroll_chrome::Handoff::step`): a row of tiles, and for a list, whose rows are far shorter than
+    /// the header, the step its scroll starts with.
+    pub(super) fn chrome_gone_at(&self) -> f32 {
+        if self.tiles == Tiles::Rows { LIST_STEP } else { self.grid_pitch() }
+    }
+
+    /// How many rows one press of a paging key moves: two rows of tiles, and about a screen of a list.
+    pub(super) fn page_rows(&self) -> usize {
+        if self.tiles == Tiles::Rows { LIST_STILL_ROWS } else { 2 }
     }
 
     pub(super) fn cell_x(&self, col: usize) -> f32 {
         let style = self.style();
-        MARGIN_X + col as f32 * (style.w + style.gap)
+        self.left() + col as f32 * (style.w + style.gap)
     }
 
     pub(super) fn library_h(&self) -> f32 {
@@ -202,7 +248,16 @@ impl Layout {
     /// top, y 244), so focus reads on one line whether you are at the top of the library or deep in
     /// it. Never below 0 and never past the end of the document: the last rows of a list settle
     /// lower. The Library's grid and the Collections page's are this one layout.
+    ///
+    /// A list keeps still while focus walks the rows its first screen shows, then follows the focused
+    /// row with the rows before it in view ([`LIST_STEP`]).
     pub(super) fn row_reveal(&self, row: usize) -> f32 {
+        if self.tiles == Tiles::Rows {
+            return match row.checked_sub(LIST_STILL_ROWS) {
+                None => 0.0,
+                Some(past) => (LIST_STEP + past as f32 * self.grid_pitch()).min(self.max_scroll()),
+            };
+        }
         plx_ui::cards::grid_rest_scroll(row, self.grid_pitch(), self.band_growth_before(row), self.max_scroll())
     }
 

@@ -245,11 +245,14 @@ impl Block {
     /// [`Clock::release`]s the shared clock, so the block focused again later starts from its rest
     /// beat instead of resuming mid-glide.
     pub fn of(a: (&str, Option<f32>), b: (&str, Option<f32>)) -> Option<Block> {
-        let cycle_w = match (a.1, b.1) {
-            (None, None) => return None,
-            (x, y) => x.unwrap_or(0.0).max(y.unwrap_or(0.0)),
-        };
-        Some(Block { key: format!("{}\u{1}{}", a.0, b.0), cycle_w })
+        Self::of_runs(&[a, b])
+    }
+
+    /// [`of`](Self::of) for any number of runs: the columns of one focused row.
+    pub fn of_runs(runs: &[(&str, Option<f32>)]) -> Option<Block> {
+        let cycle_w = runs.iter().filter_map(|&(_, w)| w).reduce(f32::max)?;
+        let key = runs.iter().map(|&(text, _)| text).collect::<Vec<_>>().join("\u{1}");
+        Some(Block { key, cycle_w })
     }
 }
 

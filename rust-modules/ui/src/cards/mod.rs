@@ -111,7 +111,7 @@ pub use avatars::AvatarRow;
 // those modules can stay `pub(crate)`).
 pub use crate::card_row::{
     column_near_x, credit_role_dy, draw_credit_label, draw_heading, draw_heading_c, draw_label, heading_ink_drop, HEADING_LINE_BOX, cw_caption, heading_flow, heading_parts, HeadingPart, HEADING_SOURCE_PAD, heading_lift_max, heading_lift_of, label_band, paint_visible,
-    most_painted_at_rest, resume_bar, reveal, scroll_into_view, settled_top, settled_top_by, settled_top_for, tile_rect, under_band, under_band_for, LabelFace, Rim, RowStyle, SortValue, TileLabel,
+    most_painted_at_rest, resume_bar, reveal, scroll_into_view, settled_top, settled_top_by, settled_top_for, tile_rect, under_band, under_band_for, LabelFace, Rim, RowStyle, SortValue, TileLabel, Under,
     band_open_for, BAND_OPEN, CREDIT_ROLE_LEADING, LABEL_BAND_COLLAPSED, LABEL_EDGE_FADE, LEGACY_BAND_H, MAX_ROW_ITEMS, ROW_PITCH_FIXED, SORT_VALUE_BAND_H, SORT_VALUE_PLUS, SORT_VALUE_REACH, SORT_VALUE_ROW_GAP, UNDER_LABEL_H,
 };
 pub use crate::poster_grid::{
@@ -278,6 +278,11 @@ pub trait CardSource<H: Host> {
     /// The amber resume fraction of card `i`, if it is partly watched.
     fn progress(&self, _i: usize) -> Option<f32> {
         None
+    }
+    /// The cards hold no picture: [`overlay`](Self::overlay) paints each one whole, its ground and its focus
+    /// included (a [`Grid`] of list rows, [`Under::Flush`]). The grid then draws no tile and asks for no art.
+    fn paints_whole(&self) -> bool {
+        false
     }
     /// Anything drawn on EVERY card after its body (a persistent poster label, a cast name).
     /// `tile` is where the card was drawn, press and pop included.

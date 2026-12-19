@@ -1,6 +1,6 @@
 //! Meaningful legacy caption and landscape assertions, on the owned production helpers.
 use plx_data::pms::PmsMovie;
-use plx_ui::cards::{self as ui_cards, RowStyle};
+use plx_ui::cards::{self as ui_cards, RowStyle, Under};
 use plx_ui::consts::{self, CARD_H, CARD_W, MARGIN_X};
 use plx_ui::fixture::FixtureMeasure;
 use plx_machine::machine::{EntryId, InstanceId};
@@ -9,7 +9,7 @@ use std::os::raw::c_int;
 use plx_data::stores::browse::SecKind;
 use super::recommended::shelf_label;
 use super::layout::{self, Layout, COLS, CONTENT_TOP, GRID_RIGHT,
-    RAIL_TRACK_W};
+    LIBRARY_GRID_TOP, RAIL_TRACK_W};
 
 /// Title over the default year line: the shape the legacy grid caption had.
 const POLICY: plx_ui::caption_policy::CaptionPolicy = plx_ui::caption_policy::CaptionPolicy { title: true, ..plx_ui::caption_policy::CaptionPolicy::DEFAULT };
@@ -95,15 +95,17 @@ fn episode_grid_art_and_focus_labels_use_the_landscape_card_contract() {
     assert!(matches!(super::parts::grid_art(&season), plx_ui::widgets::Art::Poster(Some(_))));
 }
 
-/// A music library's listings are grids of square covers: six columns at the posters'
+/// A music library's artists, albums and playlists are grids of square covers: six columns at the posters'
 /// pitch, each tile its row's cover asked for square (never as a 2:3 poster, which crops it), and
-/// the focused tile captioned with its title over who it is by (a playlist: how many tracks), whatever the Under posters setting.
+/// every tile captioned with its title over who it is by (a playlist: how many tracks), focused or not, whatever the
+/// Under posters setting. Its tracks are a list.
 #[test]
 fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
     use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Playlists, Primary, Seasons, Tracks};
     use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_PLAYLIST, KIND_TRACK};
     use super::layout::Tiles;
-    for listed in [Primary, Albums, Tracks, Playlists] {
+    assert_eq!(super::tiles_of(SecKind::Artist, Tracks), Tiles::Rows);
+    for listed in [Primary, Albums, Playlists] {
         assert_eq!(super::tiles_of(SecKind::Artist, listed), Tiles::Covers, "{listed:?}");
     }
     for kind in [SecKind::Movie, SecKind::Show] {
@@ -114,7 +116,10 @@ fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
     let posters = Layout::new(true, 4);
     assert_eq!((covers.cols(), covers.card_w(), covers.card_h()), (COLS, CARD_W, CARD_W), "a cover is square");
     assert_eq!(covers.cell_x(COLS - 1), posters.cell_x(COLS - 1), "in the posters' columns");
-    assert_eq!(posters.grid_pitch() - covers.grid_pitch(), CARD_H - CARD_W, "rows closer by what a cover is shorter");
+    assert_eq!((covers.under(), posters.under()), (Under::Names, Under::Caption), "every cover is named, a poster only under the focus");
+    assert_eq!(covers.grid_pitch(), CARD_W + Under::Names.row_gap(), "room for the two lines under every cover");
+    assert_eq!(covers.under().band_h().map(|h| plx_ui::cards::under_band_for(h, 1.0)),
+        Some(plx_ui::cards::under_band_for(0.0, 0.0)), "and no row moves when focus lands on one");
     assert_eq!(covers.style().focus_scale, RowStyle::SQUARE.focus_scale);
     // No setting takes a cover's title away: the caption is not on the Under posters policy.
     let nothing = plx_ui::caption_policy::CaptionPolicy { title: false, ..POLICY };
@@ -132,6 +137,28 @@ fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
             assert_eq!(label.caption.as_deref().map(|t| t.to_str().unwrap()), line, "{kind}");
         }
     }
+}
+
+/// A list of tracks is one column of table rows whose text starts on the page's margin and ends clear of the
+/// rail. It stands still while focus walks its first screen; the next row brings the header off in one step, so no row
+/// rests with the header half way under the top bar.
+#[test]
+fn a_track_listing_is_a_list_of_rows_that_scrolls_the_header_away_in_one_step() {
+    use super::layout::Tiles;
+    let list = Layout::new(true, 400).with_tiles(Tiles::Rows);
+    assert_eq!((list.cols(), list.card_h(), list.grid_pitch()), (1, plx_ui::table::ROW_H, plx_ui::table::ROW_H));
+    assert_eq!(list.style().focus_scale, 1.0, "a row's focus is its pill");
+    let cols = crate::registry::track_columns::columns(Rect::new(list.cell_x(0), 0.0, list.card_w(), list.card_h()));
+    assert_eq!(cols[0].x, MARGIN_X);
+    assert!(cols[4].x + cols[4].w <= GRID_RIGHT);
+    assert_eq!(list.row_y(0, 0.0), LIBRARY_GRID_TOP, "the headings stand in the 40 px over it");
+    let rests: Vec<f32> = (0..400).map(|row| list.row_reveal(row)).collect();
+    let first = rests.iter().position(|&y| y > 0.0).expect("a long list scrolls");
+    assert!(list.row_y(first - 1, 0.0) + list.card_h() <= plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y, "every row it stands still for is whole");
+    assert!(rests[first] >= CONTENT_TOP + plx_ui::page_header::HEIGHT, "the header has left by the first rest: {}", rests[first]);
+    assert!(rests[first] >= list.chrome_gone_at() - plx_ui::scroll_chrome::TUCK_AT, "and the top bar has tucked");
+    assert_eq!(rests[first + 1] - rests[first], list.grid_pitch(), "then a row at a time");
+    assert_eq!(rests[399], list.max_scroll());
 }
 
 #[test]

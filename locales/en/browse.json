@@ -2545,5 +2545,25 @@
   "browse.music.shuffle": {
     "value": "Shuffle",
     "description": "Album page button beside Play: plays the album's tracks in a shuffled order. One short word or phrase; it sits on a pill."
+  },
+  "browse.music.column.track": {
+    "value": "Track",
+    "description": "Column heading of a list of music tracks: the track's title."
+  },
+  "browse.music.column.album_artist": {
+    "value": "Album artist",
+    "description": "Column heading of a list of music tracks: the artist of the album the track is on (Plex's album artist)."
+  },
+  "browse.music.column.album": {
+    "value": "Album",
+    "description": "Column heading of a list of music tracks: the album the track is on."
+  },
+  "browse.music.column.rating": {
+    "value": "Rating",
+    "description": "Column heading of a list of music tracks: the person's own rating, drawn as stars; at most about 125 px wide, so one short word."
+  },
+  "browse.music.column.length": {
+    "value": "Length",
+    "description": "Column heading of a list of music tracks: how long the track runs (3:07); at most about 115 px wide, so one short word."
   }
 }

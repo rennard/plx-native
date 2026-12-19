@@ -1,5 +1,6 @@
 //! Library paint consumes the same placement queries as keyboard and pointer navigation.
 use super::*;
+use crate::registry::track_columns;
 use plx_ui::screen::{Activate, Hover, Stop};
 use plx_ui::theme;
 use plx_ui::{Env, View, on_axis};
@@ -156,6 +157,14 @@ impl LibraryScreen {
     fn draw_document<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
         let env = Env::inert();
         self.draw_header(f);
+        if self.readout == Readout::Grid && self.layout.tiles() == Tiles::Rows {
+            // In the air between the header row and the first track, scrolling with both. It fades with the
+            // rows it heads, and keeps out of the top bar's band as the header row does.
+            let top = self.layout.row_y(0, self.scroll.pos) - track_columns::HEAD_H;
+            let alpha = f.page_alpha * self.page_fade.alpha() * self.grid_fade.alpha() * self.handoff.clearance(top);
+            let band = Rect::new(self.layout.left(), top, self.layout.card_w(), track_columns::HEAD_H);
+            track_columns::draw_heads(f.painter.alpha(alpha), band);
+        }
         if self.readout == Readout::Loading {
             // Preserve the Library's standalone loading spinner, outside either content fade.
             plx_ui::placeholder::note(f.painter, plx_ui::placeholder::Reason::LibrarySpinner, "");

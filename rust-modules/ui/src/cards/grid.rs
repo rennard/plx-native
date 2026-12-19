@@ -14,7 +14,7 @@ use super::landing::{Landing, Occupancy, Scene};
 use super::{CardEvent, CardSource, Landed, Retry, Seen, Tile};
 use crate::card_row;
 use crate::consts::{K_SCROLL, MARGIN_X, SCR_H};
-use crate::card_row::RowStyle;
+use crate::card_row::{RowStyle, Under};
 use super::pool::{self, Drawn, LetGoCards};
 use crate::poster_grid::{self, Card, Geom, GridBand, GridBands, GridPop, COLS, MAX_GRID_BANDS, STYLE};
 use crate::screen::{
@@ -81,15 +81,15 @@ pub struct GridSpec {
     pub landings: bool,
     /// Rows REST rather than snap (see [`resting`](Self::resting)).
     pub rests: bool,
-    /// Every visible cell carries its sort value line ([`card_row::SortValue`]) and the grid's
-    /// rows are [`card_row::SORT_VALUE_ROW_GAP`] apart, opening [`card_row::SORT_VALUE_OPEN`] on focus.
-    pub value_line: bool,
+    /// What stands under the cards: the focused row's caption band, a line or two under every card,
+    /// or nothing ([`Under`]). The rows' distance follows it.
+    pub under: Under,
 }
 
 impl GridSpec {
     /// A grid that scrolls home when focus leaves it.
     pub const fn new(top: f32, edge: f32) -> Self {
-        Self { top, edge, home_when_unfocused: true, cols: COLS, style: STYLE, left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false, value_line: false }
+        Self { top, edge, home_when_unfocused: true, cols: COLS, style: STYLE, left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false, under: Under::Caption }
     }
 
     /// **A grid whose rows rest where the first row does** (the Library's rule, `poster_grid::rest_scroll`):
@@ -113,6 +113,11 @@ impl GridSpec {
     /// four episode stills across).
     pub const fn columns(self, cols: usize, style: RowStyle, left: f32) -> Self {
         Self { cols, style, left, ..self }
+    }
+
+    /// What stands under the cards ([`Under`]).
+    pub const fn under(self, under: Under) -> Self {
+        Self { under, ..self }
     }
 
     /// A grid whose page scroll another owner drives ([`ScrollMode::External`]); it also stays
@@ -139,7 +144,7 @@ impl GridSpec {
     }
 
     fn geom(&self) -> Geom {
-        Geom { value_line: self.value_line, ..Geom::of(self.cols, self.left, &self.style) }
+        Geom { under: self.under, ..Geom::of(self.cols, self.left, &self.style) }
     }
 }
 
@@ -297,12 +302,15 @@ impl Grid {
     }
 
     /// Draw every tile's sort value line, and space the rows for it.
-    pub fn set_value_line(&mut self, on: bool) { self.spec.value_line = on; }
+    pub fn set_value_line(&mut self, on: bool) { self.set_under(if on { Under::Value } else { Under::Caption }); }
 
-    /// The focused band's height: [`card_row::SORT_VALUE_BAND_H`] while value lines show, else the
+    /// What stands under the cards ([`Under`]), and with it the rows' distance.
+    pub fn set_under(&mut self, under: Under) { self.spec.under = under; }
+
+    /// The focused band's height: what stands under the cards fixes it ([`Under::band_h`]), else the
     /// policy's (0 / 80 / 112) or the legacy band.
     pub fn band_h(&self) -> f32 {
-        if self.spec.value_line { return card_row::SORT_VALUE_BAND_H; }
+        if let Some(h) = self.spec.under.band_h() { return h; }
         self.caption_policy.as_ref().map_or(card_row::LEGACY_BAND_H, crate::caption_policy::band_h)
     }
 
@@ -872,7 +880,7 @@ impl Grid {
     /// the leaving copies of the cards a landing moved to another row (over the owner's ghosts,
     /// which it paints before this), every caption (beneath every tile, so a line still arriving
     /// never covers the poster tops of the row under it), the non-focused cards, the focused one,
-    /// then every sort-value line above all of them; only the cards the scroll can show are touched.
+    /// then every line the cards wear under them ([`Under`]) above all of them; only the cards the scroll can show are touched.
     pub fn draw<H: Host, S: CardSource<H>>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, src: &S) {
         let focus = super::focused_index(&f.focus, self.entry, src);
         let pressed = super::pressed_index(f.cx, self.entry, src);
@@ -892,7 +900,7 @@ impl Grid {
         // (`card_row::lead_focused`). It still resolves once; the draw below reuses the answer.
         let lead = paints.last().filter(|&&(.., focused, _)| focused).and_then(|(i, s, _, paint)| {
             let CardPaint { rect, p, .. } = paint.as_ref()?;
-            Some(card_row::lead_focused(*p, &src.art(*i), *rect, *s, &self.spec.style))
+            (!src.paints_whole()).then(|| card_row::lead_focused(*p, &src.art(*i), *rect, *s, &self.spec.style))
         });
         // Captions BENEATH the tiles: every caption of the frame is painted before any tile, so a
         // line that is still arriving (the band opening under the focused row) never paints over
@@ -907,14 +915,14 @@ impl Grid {
                 self.draw_card(f, src, *i, *s, *focused, paint, lead.filter(|_| *focused));
             }
         }
-        // A value line is the OPPOSITE of a band: it has a fixed place under its poster (never over
-        // the row below: `SORT_VALUE_REACH` is inside the 60 px row gap), so it goes ABOVE every
+        // A line every card wears is the OPPOSITE of a band: it has a fixed place under its card (never over
+        // the row below: `Under::reach` is inside `Under::row_gap`), so it goes ABOVE every
         // tile. The lifted card's drop shadow is folded into its composite quad, which reaches 64 px
         // past the poster: a value drawn before the tiles sat UNDER that shadow and read at 86% of
         // its ink.
         for (i, s, focused, paint) in &paints {
             if let Some(paint) = paint {
-                self.draw_value(f, src, *i, paint, *s, *focused);
+                self.draw_under(f, src, *i, paint, *s, *focused);
             }
         }
         self.record_stops(f, p, src);
@@ -1011,7 +1019,7 @@ impl Grid {
         let Some(paint) = self.card_paint(f, p, src, cards, i, s, true, &self.bands.geometry()) else { return };
         self.draw_caption(f, src, i, &paint, s, true);
         self.draw_card(f, src, i, s, true, &paint, None);
-        self.draw_value(f, src, i, &paint, s, true);
+        self.draw_under(f, src, i, &paint, s, true);
     }
 
     /// What card `i` is painted with, decided apart from the GL calls so that [`draw_card`](Self::draw_card)
@@ -1046,13 +1054,14 @@ impl Grid {
                 .map(|(_, _, open)| open)
         };
         let rect = super::to_local(p, self.slot(i, src.len(), bands)).scaled(s);
-        let visible = if self.spec.value_line {
-            card_row::paint_visible_with_label_h(p, rect, s, card_row::SORT_VALUE_REACH)
-        } else { card_row::paint_visible(p, rect, s, open.is_some()) };
+        let visible = match self.spec.under.reach() {
+            Some(reach) => card_row::paint_visible_with_label_h(p, rect, s, reach),
+            None => card_row::paint_visible(p, rect, s, open.is_some()),
+        };
         if !visible { return None; }
-        // A value line's words stay in the source cache until draw_caption borrows them. Legacy bands
-        // retain their per-frame reveal, including the focused ghost's held caption.
-        let label = if self.spec.value_line { None } else {
+        // The words under every card stay in the source's cache until `draw_under` borrows them. Caption
+        // bands retain their per-frame reveal, including the focused ghost's held caption.
+        let label = if self.spec.under != Under::Caption { None } else {
             open.map(|open| {
                 let label = if focused && self.caption_held() { super::TileLabel::default() } else { src.label(i) };
                 label.revealed(self.band_h(), open, self.rise_below(cards, f.cx, src, i, bands))
@@ -1072,14 +1081,17 @@ impl Grid {
     fn with_caption<H: Host, S: CardSource<H> + ?Sized, R>(
         &self, src: &S, i: usize, paint: &CardPaint, read: impl FnOnce(&super::TileLabel) -> R,
     ) -> Option<R> {
-        if self.spec.value_line { Some(src.with_label(i, read)) }
-        else { paint.label.as_ref().map(read) }
+        match self.spec.under {
+            Under::Caption => paint.label.as_ref().map(read),
+            Under::Value | Under::Names => Some(src.with_label(i, read)),
+            Under::Flush => None,
+        }
     }
 
     /// The caption block under card `paint` ([`with_caption`](Self::with_caption)'s label), painted
     /// ahead of every tile ([`draw`](Self::draw)). `focused` marks the lifted card: it opens the
-    /// `devtriggers` card probe. A grid in value-line mode paints no block here
-    /// ([`draw_value`](Self::draw_value) paints its line after the tiles).
+    /// `devtriggers` card probe. A grid with a line under every card paints no block here
+    /// ([`draw_under`](Self::draw_under) paints it after the tiles).
     fn draw_caption<H: Host, S: CardSource<H> + ?Sized>(
         &self, f: &DrawFrame<'_, '_, H>, src: &S, i: usize, paint: &CardPaint, s: f32, focused: bool,
     ) {
@@ -1087,23 +1099,27 @@ impl Grid {
         if focused { crate::card_probe::begin_card(); }
         #[cfg(not(feature = "devtriggers"))]
         let _ = focused;
-        if self.spec.value_line { return; }
+        if self.spec.under != Under::Caption { return; }
         self.with_caption(src, i, paint, |label| {
             card_row::draw_label(paint.p, paint.rect, s, &self.spec.style, label, f.measure);
         });
     }
 
-    /// The sort value line under card `paint` (the source's cached label), painted AFTER every
-    /// tile ([`draw`](Self::draw)): `focused` marks the lifted card, whose value is drawn bold.
-    fn draw_value<H: Host, S: CardSource<H> + ?Sized>(
+    /// What every card wears under it (the source's cached label): its sort value or its name lines
+    /// ([`Under`]), painted AFTER every tile ([`draw`](Self::draw)). `focused` marks the lifted card,
+    /// whose words are drawn bold.
+    fn draw_under<H: Host, S: CardSource<H> + ?Sized>(
         &self, f: &DrawFrame<'_, '_, H>, src: &S, i: usize, paint: &CardPaint, s: f32, focused: bool,
     ) {
-        if !self.spec.value_line { return; }
-        src.with_label(i, |label| {
-            if let Some(value) = &label.value {
-                card_row::draw_sort_value(paint.p, paint.rect, s, &self.spec.style, value, f.measure, focused);
-            }
-        });
+        match self.spec.under {
+            Under::Caption | Under::Flush => {}
+            Under::Value => src.with_label(i, |label| {
+                if let Some(value) = &label.value {
+                    card_row::draw_sort_value(paint.p, paint.rect, s, &self.spec.style, value, f.measure, focused);
+                }
+            }),
+            Under::Names => src.with_label(i, |label| card_row::draw_tile_names(paint.p, paint.rect, label, focused, f.measure)),
+        }
     }
 
     /// The tile of card `i`, drawn after the captions: the art, its lift, its resume bar and the
@@ -1120,7 +1136,9 @@ impl Grid {
         led: Option<crate::widgets::ArtImage>,
     ) {
         let (rect, p) = (paint.rect, paint.p);
-        if focused {
+        if src.paints_whole() {
+            // the source's own `overlay` below is the whole card
+        } else if focused {
             #[cfg(feature = "devtriggers")]
             crate::card_probe::begin_art();
             card_row::draw_focused_tile_led(p, src.art(i), rect, s, &self.spec.style, src.progress(i), led);
@@ -1211,7 +1229,7 @@ impl Grid {
                 continue;
             }
             let pr = p.alpha(a);
-            card_row::draw_tile(pr, src.art(i), rect, 1.0, &self.spec.style, src.progress(i));
+            if !src.paints_whole() { card_row::draw_tile(pr, src.art(i), rect, 1.0, &self.spec.style, src.progress(i)); }
             src.overlay(pr, i, &Tile { rect, scale: 1.0, radius: self.spec.style.tile_radius(rect, 1.0), focused: false, pop: 0.0 }, f.measure);
         }
     }
@@ -1332,12 +1350,12 @@ impl Grid {
                 continue;
             }
             let pr = p.alpha(a);
-            card_row::draw_tile(pr, ghosts.art(j), rect, s, &self.spec.style, ghosts.progress(j));
+            if !ghosts.paints_whole() { card_row::draw_tile(pr, ghosts.art(j), rect, s, &self.spec.style, ghosts.progress(j)); }
             let tile = Tile { rect, scale: s, radius: self.spec.style.tile_radius(rect, s), focused: g.focused, pop: crate::widgets::pop_factor(s, self.spec.style.focus_scale) };
             ghosts.overlay(pr, j, &tile, f.measure);
-            // In value-line mode every ghost keeps its own value line while it fades.
-            if self.spec.value_line {
-                self.draw_value(f, ghosts, j, &CardPaint { rect, p: pr, label: None }, s, false);
+            // Where every card wears its words, every ghost keeps its own while it fades.
+            if self.spec.under != Under::Caption {
+                self.draw_under(f, ghosts, j, &CardPaint { rect, p: pr, label: None }, s, false);
                 continue;
             }
             // The focused card's caption stays as drawn until the landing steps: from then on it is
@@ -1359,7 +1377,8 @@ impl Grid {
             .map_or(Step::Edge, |j| Step::Move(FocusKey { entry: self.entry, elem: src.elem(j) }))
     }
 
-    /// The first-row card a vertical move into the grid lands on: the column nearest `from`.
+    /// The card a vertical move into the grid lands on: the column nearest `from`, in the first row from above
+    /// and the last from below.
     pub fn seat<H: Host, S: CardSource<H>>(&self, src: &S, from: Placed) -> Option<FocusKey<H::Elem>> {
         let n = src.len();
         if n == 0 {
@@ -1370,7 +1389,11 @@ impl Grid {
             let d = |c: usize| (self.cell(c, &bands).cx() - from.rect.cx()).abs();
             d(a).total_cmp(&d(b))
         })?;
-        Some(FocusKey { entry: self.entry, elem: src.elem(col.min(n - 1)) })
+        // a move up from under the grid (another grid below it in the document) enters by its last row
+        let last = (n - 1) / self.spec.cols;
+        let end = self.cell(last * self.spec.cols, &bands);
+        let row = if from.rect.y >= end.y + end.h { last } else { 0 };
+        Some(FocusKey { entry: self.entry, elem: src.elem((row * self.spec.cols + col).min(n - 1)) })
     }
 
     /// The group this grid registers with the focus engine.

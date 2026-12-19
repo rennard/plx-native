@@ -280,7 +280,7 @@ card when focused (a two-texture crossfade on the lift's own pop factor, so it s
 does), rows 60 px apart (40 otherwise) with the focused row opening 26 px. The Library reads the
 switch and the sort in `sync` (`LibraryScreen::values`, from `shows_sort_values(kind, listed, ..)`: the section kind and the
 listing map to the row kind the listing holds, `value_row_kind`) and gives the layout and the grid the same
-answer (`Layout::with_value_line`, `Grid::set_value_line`); with the switch Off, or a Title/Random
+answer (`Layout::with_value_line`, read through `Layout::under` into `Grid::set_under`); with the switch Off, or a Title/Random
 sort, the grid draws as it did before (an Episodes view keeps its legacy two-line caption and 114 px band). The Title switch does not change a value's band: the
 value replaces the title and the details line, and the focused row opens 26 px whatever the Title switch says. Other poster surfaces keep the Title/Details policy
 above. The values are Plex's own facts from the listing (no request is added): ratings as a
@@ -314,12 +314,22 @@ live info keeps the guide's raw begin and end and the HUD words the airing at dr
 illustrates the mode as a library sorted by Year while the Sort value row has focus: each sample's own year
 (through `registry::sort_info::year_value`, the Year sort's own wording) replaces its caption lines (`RootPicture::sorted`; the details pickers never preview it). The picture never adds sort choices.
 
+## Music: titled grids, and tracks as a list
+
+A music library's artists, albums and playlists, and the albums on an artist's page, are grids of square covers with the
+title and second line under EVERY cover (`Under::Names`): a cover does not carry its name the way a poster does, so this
+follows neither the Under posters setting nor the focus. Tracks are not tiles anywhere they are listed on their own: the
+library's Tracks listing (`Tiles::Rows`) and a playlist's page draw `registry::track_columns`, the ONE track-row painter
+(Track, Album artist, Album, Rating, Length, under headings), so a column is added or resized there, for both. The list
+keeps still while focus walks its first screen, then scrolls the header away in one step (`Layout::row_reveal`).
+
 ## The Library's rail: letters for a title sort, bands for a value sort
 
 `library/rail.rs` (`RailPart`) is ONE rail with one logic: an element is a place in the listing (`starts`, the index
 of its first item), an element no item starts is dimmed and skipped by focus, moving focus inside the rail scrolls the
 grid to the element's first card at once (`LibraryScreen::follow`, no OK), the grid has no focus while the rail has it,
-and Left returns to the grid. A title sort (ascending) has the A-Z letters (`ListingView::rail_available`); a sort with
+and Left returns to the grid. A title sort (ascending) has the A-Z letters (`ListingView::rail_available`; an album, track or playlist
+listing's are checked against its rows before they land, `data/src/browse/checked_letters.rs`); a sort with
 a value ladder has its BANDS (`ListingView::bands_available`: rating `95% 90% 85% 80% 75% <75%`, duration `3h+ 2½h 2h
 1½h 1h <1h`, unplayed `12+ 10 8 6 4 2 1`, plays `10+ 5 3 2 1`, and the CALENDAR sorts: date added, date viewed and
 last episode added (newest first only) read `Today Oct Sep ... Jan 2025 2024 ...`, release date reads `2026 2020s

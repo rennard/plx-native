@@ -1,6 +1,6 @@
 //! An artist's page (`AppArg::Content(ContentArg::Artist)`): the artist's picture, name and a
-//! line of facts, then one shelf of square covers per kind of album (albums, singles and EPs, live
-//! albums, compilations), each newest first. The Music store owns the read and the grouping
+//! line of facts, then one grid of square covers per kind of album (albums, singles and EPs, live
+//! albums, compilations), each newest first under its heading, every cover over its title and year. The Music store owns the read and the grouping
 //! (`plx_data::stores::music`, `plx_data::music::group_albums`); this screen owns presentation.
 //!
 //! OK on a cover opens that album's page. A cover has no hold menu: every row the item menu builds
@@ -13,7 +13,7 @@ use plx_data::stores::music::{ArtistPage, MusicRef, MusicSlot, MusicStatus};
 use plx_machine::machine::{Canon, Cx, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, Host, InputEvent,
     InputKind, Key, Leave, LogicalState, Machine, Measure};
 use plx_machine::present::Provenance;
-use plx_ui::cards::{CardEvent, CardSource, Kind, RowStyle, SectionSpec, Stack, StackEvent, StackPage, TileLabel};
+use plx_ui::cards::{CardEvent, CardSource, GridSpec, Kind, RowStyle, SectionSpec, Stack, StackEvent, StackPage, TileLabel, Under};
 use plx_ui::consts::*;
 use plx_ui::label::{Label, VAlign};
 use plx_ui::route_screen;
@@ -30,7 +30,7 @@ use crate::registry::{AppFx, ContentArg, ContentLike, ContentReq, MusicLike};
 #[cfg(test)]
 pub(crate) mod cards_harness; // Tier 2 card conformance (cards_conformance_tests.rs)
 
-/// The kinds of album in the order the page lists their shelves, which is `AlbumKind`'s own.
+/// The kinds of album in the order the page lists their grids, which is `AlbumKind`'s own.
 const KINDS: [AlbumKind; 4] = [AlbumKind::Album, AlbumKind::SingleEp, AlbumKind::Live, AlbumKind::Compilation];
 
 fn kind_ix(kind: AlbumKind) -> usize {
@@ -42,7 +42,7 @@ fn kind_ix(kind: AlbumKind) -> usize {
     }
 }
 
-/// A shelf's heading.
+/// A grid's heading.
 fn kind_title(ix: usize) -> &'static std::ffi::CStr {
     use plx_os::i18n::msg;
     match KINDS[ix] {
@@ -59,49 +59,59 @@ pub(crate) enum Sec {
     /// The artist's picture, name and facts line, drawn by the page. It is the page's one focus
     /// element while the albums are still being read ([`SEAT_ELEM`]) and none once they are.
     Head,
-    /// The shelf of one kind of album, by its place in [`KINDS`].
-    Shelf(usize),
+    /// The heading over a kind's grid. Not a stop.
+    Heading(usize),
+    /// The grid of one kind of album, by its place in [`KINDS`].
+    Albums(usize),
     /// The quiet read-outs, and *Try again* for a failed read.
     Status,
 }
 
 /// The head's group is `GroupId(0)`, the group a fresh mount seats: the page enters before its
-/// albums are read, when no shelf exists, and a page that enters with nothing to seat is left with
-/// no focus at all when the shelves land (the engine reconciles the focus it holds and seats none
+/// albums are read, when no grid exists, and a page that enters with nothing to seat is left with
+/// no focus at all when the grids land (the engine reconciles the focus it holds and seats none
 /// it does not). So the head holds the seat while the listing is read, and the landing moves it:
 /// the head stops being an element, and `reconcile` falls back to the first cover (`fallback`), or
 /// to *Try again* for a read that failed.
 const HEAD_GROUP: GroupId = GroupId(0);
-/// A shelf's group is its kind's place, so a remembered cover keeps its group whichever shelves
+/// A grid's group is its kind's place, so a remembered cover keeps its group whichever grids
 /// are present.
-const SHELF_GROUP: [GroupId; 4] = [GroupId(1), GroupId(2), GroupId(3), GroupId(4)];
+const GRID_GROUP: [GroupId; 4] = [GroupId(1), GroupId(2), GroupId(3), GroupId(4)];
 const STATUS_GROUP: GroupId = GroupId(9);
+/// The headings hold no element.
+const HEADING_GROUP: GroupId = GroupId(10);
 
 /// The head as a focus element: the seat a loading page holds. It draws no focus and OK on it does
 /// nothing.
 const SEAT_ELEM: u32 = 0;
 const RETRY_ELEM: u32 = 1;
-/// A cover's element is its shelf and its place on it: `FIRST_CARD_ELEM + (kind << 16) + index`.
+/// A cover's element is its grid and its place in it: `FIRST_CARD_ELEM + (kind << 16) + index`.
 /// The store publishes an artist's albums once, whole and in a fixed order, and does not re-read
 /// them while the page is open, so a place names one album for the page's life.
 const FIRST_CARD_ELEM: u32 = 0x1000;
-const SHELF_SPAN: u32 = 0x1_0000;
+const KIND_SPAN: u32 = 0x1_0000;
 
 fn card_elem(kind: usize, index: usize) -> u32 {
-    FIRST_CARD_ELEM + kind as u32 * SHELF_SPAN + (index as u32).min(SHELF_SPAN - 1)
+    FIRST_CARD_ELEM + kind as u32 * KIND_SPAN + (index as u32).min(KIND_SPAN - 1)
 }
 
-/// The shelf and place a cover's element names.
+/// The kind and place a cover's element names.
 fn card_of(elem: u32) -> Option<(usize, usize)> {
     let at = elem.checked_sub(FIRST_CARD_ELEM)?;
-    let kind = (at / SHELF_SPAN) as usize;
-    (kind < KINDS.len()).then_some((kind, (at % SHELF_SPAN) as usize))
+    let kind = (at / KIND_SPAN) as usize;
+    (kind < KINDS.len()).then_some((kind, (at % KIND_SPAN) as usize))
 }
 
-const SHELF_LABEL_H: f32 = TITLE_DY + CARD_DY;
-/// The air under a shelf that has another under it: the label band's, as on Home.
-const SHELF_GAP: f32 = UNDER_LABEL_AIR;
-const SHELF_STYLE: RowStyle = RowStyle::SQUARE;
+/// A heading's band, down to its covers' top edge: a shelf's own.
+const HEADING_H: f32 = TITLE_DY + CARD_DY;
+/// Six covers across the page, each over its title and its year whether or not it has focus.
+const GRID_COLS: usize = 6;
+const GRID_STYLE: RowStyle = RowStyle {
+    gap: (SCR_W - 2.0 * MARGIN_X - GRID_COLS as f32 * RowStyle::SQUARE.w) / (GRID_COLS - 1) as f32,
+    ..RowStyle::SQUARE
+};
+/// The stack places each grid and drives its scroll, so the spec's own top and edge are never read.
+const GRID: GridSpec = GridSpec::new(0.0, 0.0).columns(GRID_COLS, GRID_STYLE, MARGIN_X).under(Under::Names);
 
 /// A cover's two lines: the album's title over its year. The block every tile that is not a
 /// poster wears (`captions::still_block`): a cover does not carry its title the way a poster does,
@@ -111,7 +121,7 @@ pub(crate) fn album_label(album: &AlbumRow) -> TileLabel {
     crate::registry::captions::still_block(&album.title, &year)
 }
 
-/// One shelf's covers (`CardSource`): the albums of one kind, as the store grouped them.
+/// One grid's covers (`CardSource`): the albums of one kind, as the store grouped them.
 pub(crate) struct Albums<'a> {
     sid: plx_plex::plex::ServerId,
     kind: usize,
@@ -208,28 +218,26 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         H::music(cx).revision() << 3 | status_bits(self.artist(cx).map(ArtistPage::status))
     }
 
-    /// A remembered cover whose artist is still being read: the shelves are not there yet.
+    /// A remembered cover whose artist is still being read: the grids are not there yet.
     fn pending(&self, cx: &Cx<'_, H>, want: &u32) -> bool {
         card_of(*want).is_some() && self.artist(cx).is_none_or(|a| a.status() == MusicStatus::Loading)
     }
 
     fn sections(&self, cx: &Cx<'_, H>, out: &mut Vec<SectionSpec<Sec>>) {
         let artist = self.artist(cx);
-        // Named for what they are (the accessibility ids: `shelf.<kind>.card.<i>`, `status.0`): a
-        // shelf's position moves with the kinds the artist has, its kind does not.
+        // Named for what they are (the accessibility ids: `albums.<kind>.card.<i>`, `status.0`): a
+        // grid's position moves with the kinds the artist has, its kind does not.
         let loading = artist.is_none_or(|a| a.status() == MusicStatus::Loading);
         out.push(SectionSpec::new(Sec::Head, Kind::Custom { height: HEAD_H, focusable: loading }, HEAD_GROUP).named("head"));
         if let Some(artist) = artist.filter(|a| a.status() == MusicStatus::Ready) {
             for group in &artist.groups {
                 let kind = kind_ix(group.kind);
-                // A sideways move stops at a shelf's end. With the kind's own rules it is a geometric
-                // search, and a shelf's group spans the page's width: every other shelf then reads as
-                // lying to the right of a cover left of the screen's centre, and an artist's shelves
-                // are short. Up and Down travel between shelves.
-                out.push(SectionSpec::new(Sec::Shelf(kind), Kind::Shelf { style: &SHELF_STYLE, heading: SHELF_LABEL_H },
-                    SHELF_GROUP[kind])
+                out.push(SectionSpec::new(Sec::Heading(kind), Kind::Custom { height: HEADING_H, focusable: false }, HEADING_GROUP)
+                    .named_at("heading", kind));
+                // A sideways move stops at a row's end: the covers of another grid are above or below.
+                out.push(SectionSpec::new(Sec::Albums(kind), Kind::Grid { spec: GRID }, GRID_GROUP[kind])
                     .edges([EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop])
-                    .named_at("shelf", kind));
+                    .named_at("albums", kind));
             }
         }
         let failed = artist.is_some_and(|a| a.status() == MusicStatus::Failed);
@@ -241,14 +249,14 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     }
 
     fn fallback(&self, _cx: &Cx<'_, H>, out: &mut Vec<Sec>) {
-        out.extend((0..KINDS.len()).map(Sec::Shelf));
+        out.extend((0..KINDS.len()).map(Sec::Albums));
         out.extend([Sec::Status, Sec::Head]);
     }
 
     fn cards<'a>(&'a self, cx: &'a Cx<'_, H>, k: Sec) -> Option<Albums<'a>> {
         match k {
-            Sec::Shelf(kind) => self.group(cx, kind).map(|group| Albums { sid: self.id.sid, kind, group }),
-            Sec::Head | Sec::Status => None,
+            Sec::Albums(kind) => self.group(cx, kind).map(|group| Albums { sid: self.id.sid, kind, group }),
+            Sec::Head | Sec::Heading(_) | Sec::Status => None,
         }
     }
 
@@ -256,7 +264,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         match k {
             Sec::Head => Some(SEAT_ELEM),
             Sec::Status => Some(RETRY_ELEM),
-            Sec::Shelf(_) => None,
+            Sec::Heading(_) | Sec::Albums(_) => None,
         }
     }
 
@@ -264,33 +272,26 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     fn focus_rect(&self, _cx: &Cx<'_, H>, k: Sec, section: Rect) -> Rect {
         match k {
             Sec::Head => art_rect(section.y),
-            Sec::Shelf(_) | Sec::Status => section,
+            Sec::Heading(_) | Sec::Albums(_) | Sec::Status => section,
         }
     }
 
     /// A cover has no hold menu (the module doc).
     fn card_has_menu(&self, _cx: &Cx<'_, H>, _k: Sec, _elem: &u32) -> bool { false }
 
-    /// Every shelf but the last keeps the label band's air under it, so the next stands at Home's
-    /// pitch.
-    fn shelf_foot(&self, cx: &Cx<'_, H>, k: Sec) -> f32 {
-        let last = self.ready(cx).and_then(|a| a.groups.last()).map(|g| kind_ix(g.kind));
-        match k {
-            Sec::Shelf(kind) if last != Some(kind) => SHELF_GAP,
-            _ => 0.0,
-        }
+    /// The page follows the focused row of covers: its tiles and the names under them, with the heading over
+    /// a grid's first row.
+    fn reveal_band(&self, _cx: &Cx<'_, H>, k: Sec, n: usize) -> Option<(f32, f32)> {
+        if !matches!(k, Sec::Albums(_)) { return None; }
+        let (row, air) = ((n / GRID_COLS) as f32, Under::Names.row_gap());
+        let top = row * (GRID_STYLE.h + air);
+        let over = if row == 0.0 { HEADING_H } else { 0.0 };
+        Some((top - over, over + GRID_STYLE.h + air))
     }
 
     fn plain_group(&self, _cx: &Cx<'_, H>, _k: Sec, id: GroupId, extent: Rect) -> GroupSpec {
         GroupSpec { id, kind: GroupKind::Free, seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
             extent, len: 1, elem: ElemKind::Bare }
-    }
-
-    fn draw_heading(&self, k: Sec, f: &mut DrawFrame<'_, '_, H>, r: Rect, lift: f32) {
-        if let Sec::Shelf(kind) = k {
-            let p = f.painter.alpha(f.page_alpha).translate(0.0, r.y);
-            plx_ui::cards::draw_heading_c(p, kind_title(kind), c"", c"", MARGIN_X, -lift, 1.0, f.measure);
-        }
     }
 
     fn custom_draw(&self, k: Sec, f: &mut DrawFrame<'_, '_, H>, r: Rect, _scroll: f32) {
@@ -305,14 +306,17 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
                 let focused = f.focus.current.is_some_and(|key| key.entry == self.entry && key.elem == RETRY_ELEM);
                 status_overlay(status, &self.empty, f.cx.tick.ms).focused(focused).draw_measured(&Env::inert(), p, f.measure);
             },
-            Sec::Shelf(_) => {}
+            Sec::Heading(kind) => if plx_ui::on_axis(r.y, HEADING_H, SCR_H, 0.0) {
+                plx_ui::cards::draw_heading_c(p.translate(0.0, r.y), kind_title(kind), c"", c"", MARGIN_X, 0.0, 1.0, f.measure);
+            },
+            Sec::Albums(_) => {}
         }
     }
 }
 
 pub struct ArtistScreen {
     page: Page,
-    /// The page's layout, one scroll, groups, reconcile and the shelves. Presentation, not logical
+    /// The page's layout, one scroll, groups, reconcile and the grids. Presentation, not logical
     /// state: its motion is in the canon, its content is the store's.
     stack: Stack<Sec>,
 }

@@ -1861,6 +1861,8 @@ pub fn draw_card_peaked(
 /// heavier focus program ([`plx_gfx::gfx::wants_focus_program`]) and out of the resting card split,
 /// so a tile at rest must yield EXACTLY `0.0` (the pop springs land there: [`crate::Spring::land`]).
 pub fn pop_factor(scale: f32, peak: f32) -> f32 {
+    // A card that does not grow on focus (a list's row) has no pop to be part-way through.
+    if peak <= 1.0 { return 0.0; }
     ((scale - 1.0) / (peak - 1.0)).clamp(0.0, 1.0)
 }
 

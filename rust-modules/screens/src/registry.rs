@@ -47,6 +47,8 @@ pub mod tile_facts;
 
 /// The Under posters setting read once, and the one builder of a focused poster's caption.
 pub mod captions;
+/// A list of tracks as columns: the library's Tracks listing and a playlist's page.
+pub mod track_columns;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 pub enum AppFx {

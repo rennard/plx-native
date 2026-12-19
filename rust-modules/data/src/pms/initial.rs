@@ -205,6 +205,8 @@ fn movie(m: &PmsMovie, w: &mut impl Sink) {
         leaf_count: _, viewed_leaf_count: _, added_at: _,
         // a music row's byline is a caption fact too (the line under its cover), under the same freeze
         byline: _,
+        // and so are the columns of a list of tracks
+        track: _,
         // a listing's versions only feed the item menu's row, which the menu captures at open
         versions: _, edition: _, sort_info: _,
         // The logo version is paint state. Keep the canonical hash of existing recordings.

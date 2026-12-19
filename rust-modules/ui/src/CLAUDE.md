@@ -211,6 +211,9 @@ collection takes its previews — does not stand there as a screenful of skeleto
 focuses it. A row whose `more()` is gated on focus (Home, the Library) keeps `near(After)` false
 unfocused and so still asks only from focus; Detail's Related and Search's rows are not gated.
 
+**A grid can be a list of rows** (the Library's Tracks listing): one column, `Under::Flush` (no air between the rows) and a source that answers
+`CardSource::paints_whole`, whose `overlay` then paints each row whole and for which the grid asks for no art.
+
 `GridSpec::new(top, edge)` is the six-column `cards::GRID_STYLE` grid from `MARGIN_X`;
 `.columns(cols, style, left)` sets the column count, card style and left edge (a rail-aware or
 episode grid), and `.external()` selects `ScrollMode::External`, for a grid inside a document whose page scroll
@@ -881,7 +884,8 @@ screen's members; `Shelf::set_caption_policy(Some(policy))` sizes the band a she
 `caption_policy::band_h`, and a `Stack` page hands it to a shelf or grid section through `StackPage::caption_policy`; a shelf or grid with
 no policy (`None`: a landscape still row or a headshot row, and the Library's Episodes listing, a grid of stills) keeps the legacy 114 px
 band and its two-line block, under every setting; the band must follow the label, never the setting):
-only the focused row opens its caption (the one exception: the Library's Movies, TV Shows, Seasons and Episodes grids while they show their
+only the focused row opens its caption (two exceptions, both an `Under` the grid is given with `Grid::set_under` / `GridSpec::under`, which fixes its row gap, cull reach and band: `Under::Names`,
+a music grid's covers, each over its title and second line at all times, `card_row::draw_tile_names`; and `Under::Value`, the Library's Movies, TV Shows, Seasons and Episodes grids while they show their
 sort value, Sort value On, draw one value line under EVERY card, a poster or an episode still, `card_row::draw_sort_value`, in place of the caption, whatever the grid's policy, the
 Episodes view's `None` included); a bounded set of springs closes rows left behind, and
 each LINE of a row's caption is drawn only once the room under its card holds the line's box, and

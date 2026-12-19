@@ -83,6 +83,9 @@ pub struct TrackRow {
     pub thumb: String,
     /// `viewCount`: how many times it has been played.
     pub plays: u32,
+    /// The person's own rating in half stars ([`crate::pms::half_stars`]), 0 for none.
+    #[serde(default)]
+    pub rating: u8,
     /// The default version's first `Part.key`, empty when the row carries no file. A track with no
     /// part is listed and cannot be played.
     pub part: String,
@@ -174,6 +177,7 @@ pub fn track_row(it: &Metadata) -> Option<TrackRow> {
         artist: clean(&it.grandparent_title),
         thumb: if it.thumb.is_empty() { it.parent_thumb.clone() } else { it.thumb.clone() },
         plays: count(it.view_count),
+        rating: crate::pms::half_stars(it.user_rating),
         part: part.map(|p| p.key.clone()).unwrap_or_default(),
         container: container.to_string(),
         codec: media.map(|m| m.audio_codec.clone()).unwrap_or_default(),
@@ -263,7 +267,7 @@ mod tests {
     fn track(rk: &str, disc: u32, index: u32, dur_ms: i64) -> TrackRow {
         TrackRow { rk: rk.into(), title: rk.into(), index, disc, dur_ms, performer: String::new(),
             album_rk: "2".into(), album: "b".into(), artist_rk: "1".into(), artist: "a".into(),
-            thumb: String::new(), plays: 0, part: format!("/library/parts/{rk}/1/file.flac"),
+            thumb: String::new(), plays: 0, rating: 0, part: format!("/library/parts/{rk}/1/file.flac"),
             container: "flac".into(), codec: "flac".into() }
     }
 
@@ -316,11 +320,11 @@ mod tests {
         let it = &rows(r#"{"type":"track","ratingKey":"935123","title":"s00000003","index":7,"parentIndex":2,
             "duration":245000,"originalTitle":"s00000004","parentRatingKey":"931101","parentTitle":"s00000001",
             "parentThumb":"/library/metadata/931101/thumb/1","grandparentRatingKey":"930001",
-            "grandparentTitle":"s00000002","viewCount":5,
+            "grandparentTitle":"s00000002","viewCount":5,"userRating":7.0,
             "Media":[{"id":935123,"audioCodec":"flac","container":"flac","Part":[
                 {"id":932007,"key":"/library/parts/932007/1700932007/file.flac","container":"flac"}]}]}"#)[0];
         let row = track_row(it).expect("a track");
-        assert_eq!((row.disc, row.index, row.dur_ms, row.plays), (2, 7, 245_000, 5));
+        assert_eq!((row.disc, row.index, row.dur_ms, row.plays, row.rating), (2, 7, 245_000, 5, 7));
         assert_eq!((row.album_rk.as_str(), row.album.as_str()), ("931101", "s00000001"));
         assert_eq!((row.artist_rk.as_str(), row.artist.as_str()), ("930001", "s00000002"));
         assert_eq!(row.performer, "s00000004");

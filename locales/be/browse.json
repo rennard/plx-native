@@ -373,5 +373,10 @@
   "browse.music.compilations": "Зборнікі",
   "browse.music.unavailable": "Гэтая музыка недаступная на вашым серверы",
   "browse.music.disc": "Дыск {number}",
-  "browse.music.shuffle": "Перамяшаць"
+  "browse.music.shuffle": "Перамяшаць",
+  "browse.music.column.track": "Трэк",
+  "browse.music.column.album_artist": "Выканаўца",
+  "browse.music.column.album": "Альбом",
+  "browse.music.column.rating": "Ацэнка",
+  "browse.music.column.length": "Час"
 }

@@ -52,7 +52,7 @@ fn tv_values(listed: LibraryType, n: usize, sort: &str) -> Fixture {
 }
 
 fn tv_screen(fixture: &Fixture) -> LibraryScreen {
-    let mut page = LibraryScreen::new(ENTRY, InstanceId(19), SecKind::Show);
+    let mut page = LibraryScreen::new(ENTRY, InstanceId(19), fixture.directory.view().sections()[0].kind);
     page.sync(&fixture.cx(None));
     page.initial = false;
     page
@@ -230,4 +230,62 @@ fn every_episode_and_season_value_fits_its_card_in_every_shipped_language() {
         }
     }
     assert!(too_wide.is_empty(), "{too_wide:#?}");
+}
+
+/// A music section listed as `listed`.
+fn music(listed: LibraryType, rows: Vec<Option<PmsMovie>>) -> Fixture {
+    let sid = plx_plex::plex::ServerId::from_raw(0);
+    let mut fixture = Fixture::new();
+    let n = rows.len() as i64;
+    fixture.listing = plx_data::browse::view::ListingSnapshot::fixture(sid, rows, vec![("A".into(), n)])
+        .with_library_type(listed).with_sort_key("titleSort");
+    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, vec![
+        plx_data::browse::view::SectionView { sid: Some(sid), key: 1, kind: SecKind::Artist,
+            row: plx_data::browse::SrcRow { section: 0, title: "Music".into(), pinned: true, current: true, ..Default::default() } },
+    ]);
+    fixture
+}
+
+/// **Every cover is named**, with focus on one of them, and no row moves for it.
+#[test]
+fn a_music_grid_names_every_visible_cover() {
+    let _guard = plx_base::testlock::serial();
+    let rows = (0..30).map(|i| Some(PmsMovie { rk: (i + 1).to_string(), kind: plx_data::pms::KIND_ALBUM, title: format!("Album {i}"),
+        byline: Some("Artist".into()), year: 1990 + i, ..Default::default() })).collect();
+    let fixture = music(LibraryType::Albums, rows);
+    let rest = tv_screen(&fixture).layout.row_y(1, 0.0);
+    let (mut page, engine) = focused(&fixture, 1);
+    assert_eq!(page.layout.row_y(1, 0.0), rest, "the rows stand still");
+    let runs = drawn(&fixture, &mut page, &engine);
+    for i in 0..6 {
+        for text in [format!("Album {i}"), format!("Artist · {}", 1990 + i)] {
+            let run: Vec<_> = runs.iter().filter(|run| run.text == text && run.ink[3] > 0.0).collect();
+            assert!(!run.is_empty(), "{text}");
+        }
+        let bold = runs.iter().any(|run| run.text == format!("Album {i}") && run.bold && run.ink[3] > 0.0);
+        assert_eq!(bold, i == 1, "only the focused name is bold");
+    }
+}
+
+/// **The Tracks listing is a list**: a heading per column, then a row per track with its album's artist, its album
+/// and its length. A row whose page has not landed is there, with no words.
+#[test]
+fn a_track_listing_paints_a_row_of_columns_per_track() {
+    let _guard = plx_base::testlock::serial();
+    let _english = plx_os::i18n::language_on_this_thread_for_test(plx_os::i18n::Preference::En);
+    let mut rows: Vec<_> = (0..3).map(|i| Some(PmsMovie { rk: (i + 1).to_string(), kind: plx_data::pms::KIND_TRACK, title: format!("Song {i}"),
+        dur_ns: 187_000 * 1_000_000, part: "/p".into(), byline: Some("Guest".into()),
+        track: Some(plx_data::pms::TrackFacts { album_artist: format!("Band {i}"), album: format!("Record {i}"), rating: 8 }),
+        ..Default::default() })).collect();
+    rows.push(None);
+    let fixture = music(LibraryType::Tracks, rows);
+    let (mut page, engine) = focused(&fixture, 1);
+    assert_eq!(page.layout.cols(), 1);
+    let runs = drawn(&fixture, &mut page, &engine);
+    let said: Vec<&str> = runs.iter().filter(|run| run.ink[3] > 0.5).map(|run| run.text.as_str()).collect();
+    for text in ["Track", "Album artist", "Album", "Rating", "Length", "Song 0", "Band 0", "Record 0", "Song 1", "Band 2", "Record 2"] {
+        assert!(said.contains(&text), "{text} in {said:?}");
+    }
+    assert_eq!(said.iter().filter(|s| **s == "3:07").count(), 3);
+    assert!(!said.contains(&"Guest"), "the album's artist, not the performer");
 }

@@ -266,6 +266,11 @@ pub enum Icon {
     RepeatOn,
     /// [`Icon::RepeatOn`] with a 1 in the loop: repeat the playing track.
     RepeatOne,
+    // ---- A person's own rating (the track list's Rating column) ----
+    /// A filled five-pointed star.
+    Star,
+    /// The left half of [`Icon::Star`], on the same points: drawn over a faint whole one for a half star.
+    StarHalf,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -394,6 +399,8 @@ fn src(id: Icon) -> &'static str {
         Icon::Repeat => include_str!("../../../assets/icons/repeat.svg"),
         Icon::RepeatOn => include_str!("../../../assets/icons/repeat-on.svg"),
         Icon::RepeatOne => include_str!("../../../assets/icons/repeat-one.svg"),
+        Icon::Star => include_str!("../../../assets/icons/star.svg"),
+        Icon::StarHalf => include_str!("../../../assets/icons/star-half.svg"),
     }
 }
 

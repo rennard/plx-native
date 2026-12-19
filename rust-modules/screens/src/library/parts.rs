@@ -27,6 +27,8 @@ use plx_ui::widgets::Art;
 use plx_ui::{Painter, Rect};
 
 use super::identity::KeyRegistry;
+use crate::registry::track_columns;
+use plx_ui::cards::Under;
 use super::layout::{GridBand, Layout, CONTENT_TOP, GRID_RIGHT, MAX_GRID_BANDS};
 
 pub(super) const GRID_GROUP: GroupId = GroupId(0x4c49_4201);
@@ -46,8 +48,8 @@ pub(super) fn caption_policy() -> CaptionPolicy { crate::registry::captions::pol
 /// A grid card's label under `policy`: the focused caption band shows exactly what the Under
 /// posters setting chose, for every POSTER (a season is named for its show by the one builder, like
 /// a season on Home; a collection's details line is its size, and a name its face cuts rides it). An episode is a landscape still, not a poster, and keeps its own block in the
-/// legacy band ([`captions::still_label`](crate::registry::captions::still_label)), and so does a
-/// music row, whose square cover is not a poster either
+/// legacy band ([`captions::still_label`](crate::registry::captions::still_label)), and a
+/// music row, whose square cover is not a poster either, has its name and second line under it at all times
 /// ([`captions::cover_label`](crate::registry::captions::cover_label)).
 pub(super) fn grid_label(item: &plx_data::pms::PmsMovie, policy: &CaptionPolicy) -> ui_cards::TileLabel {
     if item.kind == 3 { return crate::registry::captions::still_label(item, ""); }
@@ -249,7 +251,7 @@ impl GridPart {
     pub(super) fn on<H: LibraryLike>(&mut self, ev: &ScreenEvent<H>, cx: &Cx<'_, H>,
         fx: &mut Effects<'_, H>, scroll: f32) -> f32 {
         self.grid.set_page(CONTENT_TOP + self.layout.grid_top(), scroll);
-        let src = GridSrc { total: self.total, windows: &self.windows, indexes: &self.indexes, view: H::listing(cx), policy: crate::registry::captions::policy_for(H::screen_inputs(cx)), values: self.layout.value_line(), today: H::today(cx), captions: &self.captions };
+        let src = GridSrc { total: self.total, windows: &self.windows, indexes: &self.indexes, view: H::listing(cx), policy: crate::registry::captions::policy_for(H::screen_inputs(cx)), under: self.layout.under(), today: H::today(cx), captions: &self.captions };
         let _ = self.grid.on(ev, cx, &src, fx);
         if !matches!(ev, ScreenEvent::Tick(_)) { return 0.0; }
         // The re-list's landing started on this tick or has ended: once it is no longer playing
@@ -303,8 +305,8 @@ impl GridPart {
         self.scroll = scroll;
         self.target_layout = target_layout;
         self.scroll_target = scroll_target;
-        self.grid.set_columns(layout.cols(), layout.style(), MARGIN_X);
-        self.grid.set_value_line(layout.value_line());
+        self.grid.set_columns(layout.cols(), layout.style(), layout.left());
+        self.grid.set_under(layout.under());
         // The owner supplies the frame's band policy through set_band_policy below.
         self.grid.set_page(CONTENT_TOP + layout.grid_top(), scroll);
     }
@@ -484,7 +486,8 @@ impl GridPart {
     /// first, through the key the card's own draw resolves, so a later draw is a hit.
     pub(super) fn prepare_ahead<H: LibraryLike>(&mut self, ahead: usize, cx: &Cx<'_, H>) {
         use plx_ui::tex::Warm;
-        if ahead == 0 { return; }
+        // A list's rows show no art.
+        if ahead == 0 || self.layout.under() == Under::Flush { return; }
         let resting = self.rest.observe(self.scroll, self.scroll_target);
         if !resting || self.total == 0 || !plx_ui::tex::source_idle() { return; }
         let view = H::listing(cx);
@@ -534,7 +537,7 @@ impl GridPart {
 
     /// The grid's content, read off the published items. O(1) to build: borrows, no copy.
     fn source<'a, 'v, H: LibraryLike>(&'a self, cx: &Cx<'v, H>) -> GridSrc<'a, 'v> {
-        GridSrc { total: self.total, windows: &self.windows, indexes: &self.indexes, view: H::listing(cx), policy: crate::registry::captions::policy_for(H::screen_inputs(cx)), values: self.layout.value_line(), today: H::today(cx), captions: &self.captions }
+        GridSrc { total: self.total, windows: &self.windows, indexes: &self.indexes, view: H::listing(cx), policy: crate::registry::captions::policy_for(H::screen_inputs(cx)), under: self.layout.under(), today: H::today(cx), captions: &self.captions }
     }
 
     /// The painter the grid draws and registers stops through: the page's alpha, and the stops
@@ -610,9 +613,9 @@ struct GridSrc<'a, 'v> {
     indexes: &'a GridIndexes,
     view: plx_data::stores::browse::ListingView<'v>,
     policy: CaptionPolicy,
-    /// The grid draws a sort value line under every card rather than the Title/Details caption (an
-    /// Episodes view's legacy two-line caption included).
-    values: bool,
+    /// What the grid draws under its cards: the focused card's caption, a line or two under every card
+    /// (its sort value, or a cover's name), or nothing under a list's rows.
+    under: Under,
     /// The calendar date the application handed in (`LibraryLike::today`).
     today: Option<[i32; 3]>,
     captions: &'a std::cell::RefCell<CaptionCache>,
@@ -626,8 +629,11 @@ impl GridSrc<'_, '_> {
     /// The label the grid draws under tile `i`: the one [`CardSource::label`] answers.
     fn with_tile_label<R>(&self, i: usize, read: impl FnOnce(&ui_cards::TileLabel) -> R) -> R {
         let Some(item) = self.view.item(i) else { return read(&ui_cards::TileLabel::default()) };
-        if self.values {
-            let key = sort_key(&self.view);
+        // Words every card wears are on screen by the dozen each frame, so they are kept.
+        if self.under != Under::Caption {
+            let key = if self.under == Under::Value { sort_key(&self.view) } else { "" };
+            let word = || if self.under == Under::Value { crate::registry::sort_info::label(item, key, self.today) }
+                else { grid_label(item, &self.policy) };
             let locale = plx_os::i18n::current();
             let mut cache = self.captions.borrow_mut();
             if cache.language != Some(locale.language()) || cache.format != locale.format_locale() || cache.sort != key
@@ -640,8 +646,8 @@ impl GridSrc<'_, '_> {
             if let Some((_, label)) = cache.labels.get(&i).filter(|(old, _)| *old == owner) {
                 return read(label);
             }
-            let entry = cache.labels.entry(i).or_insert_with(|| (owner, crate::registry::sort_info::label(item, key, self.today)));
-            if entry.0 != owner { *entry = (owner, crate::registry::sort_info::label(item, key, self.today)); }
+            let entry = cache.labels.entry(i).or_insert_with(|| (owner, word()));
+            if entry.0 != owner { *entry = (owner, word()); }
             return read(&entry.1);
         }
         read(&grid_label(item, &self.policy))
@@ -672,7 +678,9 @@ impl<H: Host<Elem = u32>> CardSource<H> for GridSrc<'_, '_> {
     fn subject(&self, i: usize) -> Option<std::borrow::Cow<'_, str>> {
         self.view.item(i).filter(|item| !item.rk.is_empty()).map(|item| std::borrow::Cow::Borrowed(item.rk.as_str()))
     }
+    fn paints_whole(&self) -> bool { self.under == Under::Flush }
     fn overlay(&self, p: Painter, i: usize, tile: &Tile, measure: &dyn Measure) {
+        if self.under == Under::Flush { return draw_list_row(p, tile, self.view.item(i), measure); }
         #[cfg(test)] OVERLAID.with(|seen| seen.borrow_mut().push((i, tile.scale)));
         if let Some(item) = self.view.item(i).filter(|item| item.kind == 3) {
             plx_ui::widgets::still_overlay(p, &tile_facts::of(item), tile.rect, tile.radius, plx_ui::widgets::StillFooter::Shelf, measure);
@@ -685,6 +693,16 @@ impl<H: Host<Elem = u32>> CardSource<H> for GridSrc<'_, '_> {
     // Metadata still pages ahead via `LibraryWork::Want`; a slot whose page has not landed draws
     // the skeleton of a card whose poster has not loaded (`art` is `Poster(None)`), because the
     // listing's `total` says the item exists: a hole in the grid reads as "nothing there".
+}
+
+/// A row of a list of tracks, or its skeleton while its page has not landed. Drawn on its resting rect: a
+/// list row does not dip under a press.
+fn draw_list_row(p: Painter, tile: &Tile, item: Option<&plx_data::pms::PmsMovie>, measure: &dyn Measure) {
+    let row = tile.rect.scaled(1.0 / tile.scale.max(0.01));
+    match item {
+        Some(item) => track_columns::draw_row(p, row, &track_columns::TrackLine::of_item(item), tile.focused, measure),
+        None => track_columns::draw_waiting(p, row, tile.focused),
+    }
 }
 
 fn window_elem(windows: &[Window], index: usize) -> Option<u32> {
@@ -721,7 +739,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Geometric; 4],
-            extent: Rect::new(MARGIN_X, self.target_layout.row_y(0, self.scroll_target), GRID_RIGHT - MARGIN_X, self.target_layout.card_h()),
+            extent: Rect::new(self.target_layout.left(), self.target_layout.row_y(0, self.scroll_target), GRID_RIGHT - self.target_layout.left(), self.target_layout.card_h()),
             len: self.total,
             elem: ElemKind::Card,
         });
@@ -833,7 +851,7 @@ impl<H: LibraryLike> Part<H> for GridPart {
             // Under the cards that slide over their cells.
             let view = H::listing(f.cx);
             let sort = self.layout.value_line().then(|| sort_key(&view));
-            let ghosts = GhostSrc { items: self.grid.ghost_keys().map(|key| self.ghosts.get(&key)).collect(), policy: crate::registry::captions::policy_for(H::screen_inputs(f.cx)), sort, today: H::today(f.cx) };
+            let ghosts = GhostSrc { rows: self.layout.under() == Under::Flush, items: self.grid.ghost_keys().map(|key| self.ghosts.get(&key)).collect(), policy: crate::registry::captions::policy_for(H::screen_inputs(f.cx)), sort, today: H::today(f.cx) };
             self.grid.paint_ghosts(f, p, &ghosts);
         }
         let src = self.source(f.cx);
@@ -856,7 +874,7 @@ mod caption_cache_review_tests {
         let cache = std::cell::RefCell::new(CaptionCache::default());
         let indexes = GridIndexes::default();
         let mut src = GridSrc { total: 1, windows: &[], indexes: &indexes, view: listing.view(),
-            policy: CaptionPolicy::default(), values: true, today: Some([2026, 10, 30]), captions: &cache };
+            policy: CaptionPolicy::default(), under: Under::Value, today: Some([2026, 10, 30]), captions: &cache };
         let pointer = |label: &ui_cards::TileLabel| label.value.as_ref().unwrap().text.as_ptr() as usize;
         let first = src.with_tile_label(0, pointer);
         assert_eq!(first, pointer(&cache.borrow().labels[&0].1), "read the cached CString itself");
@@ -893,7 +911,7 @@ mod caption_cache_review_tests {
         let _guard = plx_base::testlock::serial();
         let _locale = language_on_this_thread_for_test(Preference::En);
         let item = PmsMovie { title: "Gone".into(), year: 1997, rating: "PG-13".into(), ..Default::default() };
-        let label = |sort| GhostSrc { items: vec![Some(&item)], policy: CaptionPolicy::default(), sort, today: None }.ghost_label(0);
+        let label = |sort| GhostSrc { rows: false, items: vec![Some(&item)], policy: CaptionPolicy::default(), sort, today: None }.ghost_label(0);
         let sort_info = |l: ui_cards::TileLabel| l.value.map(|v| v.text);
         assert_eq!(sort_info(label(Some("contentRating"))).as_deref(), Some("PG-13"), "the value line every card wears");
         assert_eq!(sort_info(label(None)), None, "without value lines, the focused band's label");
@@ -903,6 +921,8 @@ mod caption_cache_review_tests {
 /// The cards a re-list removed, in [`Grid::ghost_keys`] order; one not kept is `None` and is not
 /// drawn. A ghost is never focused, pressed or registered.
 struct GhostSrc<'a> {
+    /// The cards are a list's rows.
+    rows: bool,
     items: Vec<Option<&'a plx_data::pms::PmsMovie>>,
     policy: CaptionPolicy,
     /// The listing's sort key while the grid shows value lines: every ghost then keeps
@@ -936,7 +956,9 @@ impl<H: Host<Elem = u32>> CardSource<H> for GhostSrc<'_> {
     fn progress(&self, i: usize) -> Option<f32> {
         self.item(i).filter(|item| item.kind != 3).and_then(|item| item.resume_frac())
     }
+    fn paints_whole(&self) -> bool { self.rows }
     fn overlay(&self, p: Painter, i: usize, tile: &Tile, measure: &dyn Measure) {
+        if self.rows { return draw_list_row(p, tile, self.item(i), measure); }
         if let Some(item) = self.item(i).filter(|item| item.kind == 3) {
             plx_ui::widgets::still_overlay(p, &tile_facts::of(item), tile.rect, tile.radius, plx_ui::widgets::StillFooter::Shelf, measure);
         }

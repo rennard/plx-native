@@ -125,7 +125,7 @@ impl CardHarness for Harness {
         card_of(elem)?;
         self.screen.stack.view(&self.screen.page).scale_of(&self.cx(), &elem)
     }
-    fn focus_scale(&self) -> f32 { SHELF_STYLE.focus_scale }
+    fn focus_scale(&self) -> f32 { GRID_STYLE.focus_scale }
     fn canon(&self) -> u64 { LogicalState::hash(&self.screen) }
     fn identity(&self, elem: u32) -> String {
         self.screen.page.album(&self.cx(), elem).map(|a| a.rk.clone()).unwrap_or_default()

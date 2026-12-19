@@ -29,7 +29,7 @@
     {
       "name": "music-artists-focus",
       "mock": "music",
-      "state": "The music library's artists with focus on the second tile: the tile grown, its caption under it.",
+      "state": "The music library's artists with focus on the second tile: the tile grown, its name bold, every other artist named at rest.",
       "triggers": {
         "library": "2",
         "libgrid": "0,1"
@@ -65,7 +65,7 @@
     {
       "name": "music-albums",
       "mock": "music",
-      "state": "The music library listing its albums, focus on the second tile of the first row.",
+      "state": "The music library listing its albums, focus on the second tile of the first row; every cover over its title and its artist and year.",
       "triggers": {
         "library": "2",
         "libtype": "albums",
@@ -85,15 +85,15 @@
     {
       "name": "music-tracks",
       "mock": "music",
-      "state": "The music library listing its tracks, focus on the second tile of the first row.",
+      "state": "The music library listing its tracks as a list, focus on the second row: track, album artist, album, rating and length under their headings.",
       "triggers": {
         "library": "2",
         "libtype": "tracks",
-        "libgrid": "0,1"
+        "libgrid": "1,0"
       },
       "expect": [
         "libtype: listing tracks",
-        "libgrid: focus seated at row 0 col 1"
+        "libgrid: focus seated at row 1 col 0"
       ],
       "outputs": [
         {
@@ -103,9 +103,22 @@
       ]
     },
     {
+      "name": "music-tracks-deep",
+      "mock": "music",
+      "state": "The track list scrolled: the header has left, the capsule names the library, the focused row with the rows before it in view.",
+      "triggers": {"library": "2", "libtype": "tracks", "libgrid": "30,0"},
+      "expect": ["libtype: listing tracks", "libgrid: focus seated at row 30 col 0"],
+      "outputs": [
+        {
+          "file": "music-tracks-deep.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
       "name": "music-playlists",
       "mock": "music",
-      "state": "The music library listing its playlists, focus on the second tile: its title over how many tracks it has.",
+      "state": "The music library listing its playlists, focus on the second tile: every one over how many tracks it has.",
       "triggers": {
         "library": "2",
         "libtype": "playlists",
@@ -118,6 +131,47 @@
       "outputs": [
         {
           "file": "music-playlists.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-albums-letters",
+      "mock": "music",
+      "state": "The albums with focus on the last column: the letters beside the grid, the focused album's lit, the letters nothing starts with dimmed.",
+      "triggers": {"library": "2", "libtype": "albums", "libgrid": "0,5"},
+      "expect": ["libtype: listing albums", "libgrid: focus seated at row 0 col 5"],
+      "outputs": [
+        {
+          "file": "music-albums-letters.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-playlists-letters",
+      "mock": "music",
+      "state": "The playlists with focus on the last column: the letters, counted from the playlists' own titles.",
+      "triggers": {"library": "2", "libtype": "playlists", "libgrid": "0,5"},
+      "expect": ["libtype: listing playlists", "libgrid: focus seated at row 0 col 5"],
+      "outputs": [
+        {
+          "file": "music-playlists-letters.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-tracks-letters",
+      "mock": "music",
+      "state": "The track list after Right and four Downs: focus on a letter, the list scrolled to its first track.",
+      "virtual": {"preroll": 240, "keys": "150:right,170:down,180:down,190:down,200:down"},
+      "timeout_s": 240,
+      "triggers": {"library": "2", "libtype": "tracks", "libgrid": "1,0"},
+      "expect": ["libtype: listing tracks"],
+      "outputs": [
+        {
+          "file": "music-tracks-letters.jpg",
           "size": "1920x1080"
         }
       ]
@@ -143,7 +197,7 @@
     {
       "name": "music-artist",
       "mock": "music",
-      "state": "An artist's page: the picture, the name and the facts line over a shelf of square covers per kind of album, focus on the newest album.",
+      "state": "An artist's page: the picture, the name and the facts line over a grid of square covers per kind of album, each over its title and year, focus on the newest album.",
       "triggers": {
         "artist": "930001"
       },
@@ -178,7 +232,7 @@
     {
       "name": "music-playlist",
       "mock": "music",
-      "state": "A playlist's page: the picture, the title and the facts line, Play focused, then its tracks numbered by place, each with its artist.",
+      "state": "A playlist's page: the picture, the title and the facts line, Play focused, then its tracks as a list: track, album artist, album, rating and length under their headings.",
       "triggers": {
         "playlist": "938001"
       },
@@ -193,9 +247,24 @@
       ]
     },
     {
+      "name": "music-playlist-track",
+      "mock": "music",
+      "state": "The playlist's page after two Downs from Play: focus on the second track, its row the white focus pill.",
+      "virtual": {"preroll": 240, "keys": "150:down,170:down"},
+      "timeout_s": 240,
+      "triggers": {"playlist": "938001"},
+      "expect": ["plxnative-playlist: rk=938001"],
+      "outputs": [
+        {
+          "file": "music-playlist-track.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
       "name": "music-artist-es",
       "mock": "music",
-      "state": "The artist's page in Spanish, which with Catalan has the longest of the music strings: the facts line and the shelf headings.",
+      "state": "The artist's page in Spanish, which with Catalan has the longest of the music strings: the facts line and the grid headings.",
       "lang": "es",
       "triggers": {
         "artist": "930001"
@@ -232,7 +301,7 @@
     {
       "name": "music-artist-shelf",
       "mock": "music",
-      "state": "The artist's page after one Down: focus on the first cover of the second shelf, the page scrolled to show that shelf's caption and the heading of the shelf below.",
+      "state": "The artist's page after one Down: focus on the first cover of the second kind's grid, the page scrolled to show its heading and the names under it.",
       "virtual": {
         "preroll": 240,
         "keys": "150:down"

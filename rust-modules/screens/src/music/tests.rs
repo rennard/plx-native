@@ -47,7 +47,7 @@ fn album(rk: &str, year: i32, kind: AlbumKind) -> AlbumRow {
 fn track(rk: &str, disc: u32, index: u32, part: &str) -> TrackRow {
     TrackRow { rk: rk.into(), title: format!("Track {rk}"), index, disc, dur_ms: 187_000, performer: String::new(),
         album_rk: "931101".into(), album: "The Album".into(), artist_rk: "930001".into(), artist: "The Artist".into(),
-        thumb: String::new(), plays: 0, part: part.into(), container: "flac".into(), codec: "flac".into() }
+        thumb: String::new(), plays: 0, rating: 0, part: part.into(), container: "flac".into(), codec: "flac".into() }
 }
 
 /// Three albums, two singles and a live album: three shelves.
@@ -225,18 +225,18 @@ fn both_pages_answer_accessibility_ids_under_their_own_namespaces() {
 }
 
 #[test]
-fn an_artist_has_a_shelf_per_kind_it_has_newest_first_and_a_cover_names_its_album() {
+fn an_artist_has_a_grid_per_kind_it_has_newest_first_and_a_cover_names_its_album() {
     let _guard = plx_base::testlock::serial();
     let _policy = crate::registry::captions::PolicyPin::default_setting();
     let rig = artist_rig(discography());
     let cx = rig.cx();
     let cards: Vec<_> = ids(&rig.screen, &cx).into_iter().filter(|(_, role, _)| *role == Role::Card).collect();
     let shown: Vec<(&str, Option<&str>)> = cards.iter().map(|(path, _, subject)| (path.as_str(), subject.as_deref())).collect();
-    // Shelf 0 is the albums, 1 the singles and EPs, 2 the live albums; no compilations, so no shelf 3.
+    // Grid 0 is the albums, 1 the singles and EPs, 2 the live albums; no compilations, so no grid 3.
     assert_eq!(shown, [
-        ("shelf.0.card.0", Some("a3")), ("shelf.0.card.1", Some("a2")), ("shelf.0.card.2", Some("a1")),
-        ("shelf.1.card.0", Some("s2")), ("shelf.1.card.1", Some("s1")),
-        ("shelf.2.card.0", Some("l1")),
+        ("albums.0.card.0", Some("a3")), ("albums.0.card.1", Some("a2")), ("albums.0.card.2", Some("a1")),
+        ("albums.1.card.0", Some("s2")), ("albums.1.card.1", Some("s1")),
+        ("albums.2.card.0", Some("l1")),
     ]);
     assert!(ids(&rig.screen, &cx).iter().all(|(path, _, _)| !path.starts_with("section.")), "a section left unnamed");
 }
@@ -246,7 +246,7 @@ fn ok_on_a_cover_opens_that_albums_page() {
     let _guard = plx_base::testlock::serial();
     let _policy = crate::registry::captions::PolicyPin::default_setting();
     let mut rig = artist_rig(discography());
-    let cover = find(&rig.screen, &rig.cx(), "shelf.1.card.0").expect("the first single");
+    let cover = find(&rig.screen, &rig.cx(), "albums.1.card.0").expect("the first single");
     rig.focus(cover);
     let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(1)));
     let [AppFx::Content(ContentReq::Push(ContentArg::Album(id)))] = asked.as_slice() else {
@@ -435,7 +435,7 @@ fn an_artists_page_holds_a_seat_while_it_loads_and_the_landing_moves_it_to_the_f
     rig.store.install_artist_for_test(artist_ref(), discography());
     rig.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 1));
     let cx = rig.cx();
-    let first = find(&rig.screen, &cx, "shelf.0.card.0").expect("the newest album");
+    let first = find(&rig.screen, &cx, "albums.0.card.0").expect("the newest album");
     assert_eq!(Focusable::<MusicHost>::reconcile(&rig.screen, key(seat), &cx), key(first));
     assert!(find(&rig.screen, &cx, "head.0").is_none(), "the head is no stop once the shelves are there");
     drop(cx);
@@ -518,13 +518,13 @@ fn both_pages_clear_the_frame_before_they_draw() {
     assert_eq!(frame_clears(&mut playlist_rig(track_list())), 1, "the playlist's page");
 }
 
-/// **A sideways move at a shelf's end stays on the shelf.** A shelf's group spans the page's width
-/// (`StackPage::wide_extent`), so with the kind's own rules the engine's geometric search reads
-/// every other shelf as lying to the RIGHT of a cover that stands left of the screen's centre, and
-/// an artist's shelves are short: the simulator walk of 2026-12-09 had Right on the second shelf's
-/// last cover land on the shelf above. Up and Down still travel between shelves.
+/// **A sideways move at a row's end stays in its grid.** A grid's group spans the page's width, so with
+/// the kind's own rules the engine's geometric search reads every other grid as lying to the RIGHT of a
+/// cover that stands left of the screen's centre, and an artist's last rows are short: the simulator walk
+/// of 2026-12-09 had Right on the second kind's last cover land on the kind above. Up and Down still travel
+/// between them.
 #[test]
-fn right_and_left_at_a_shelfs_end_stay_on_the_shelf() {
+fn right_and_left_at_a_rows_end_stay_in_the_grid() {
     use plx_ui::focus::{FocusEngine, Outcome};
     use plx_ui::screen::Dir;
     let _guard = plx_base::testlock::serial();
@@ -532,9 +532,9 @@ fn right_and_left_at_a_shelfs_end_stay_on_the_shelf() {
     let mut rig = artist_rig(discography());
     let (first, last, below) = {
         let cx = rig.cx();
-        (find(&rig.screen, &cx, "shelf.1.card.0").expect("the first single"),
-            find(&rig.screen, &cx, "shelf.1.card.1").expect("the last single"),
-            find(&rig.screen, &cx, "shelf.2.card.0").expect("the live album"))
+        (find(&rig.screen, &cx, "albums.1.card.0").expect("the first single"),
+            find(&rig.screen, &cx, "albums.1.card.1").expect("the last single"),
+            find(&rig.screen, &cx, "albums.2.card.0").expect("the live album"))
     };
     let mut engine = FocusEngine::new();
     for (from, dir) in [(last, Dir::Right), (first, Dir::Left)] {
@@ -543,13 +543,13 @@ fn right_and_left_at_a_shelfs_end_stay_on_the_shelf() {
         let group = Focusable::<MusicHost>::group_of(&rig.screen, &from, &cx);
         engine.set(cx.owner, key(from), group, By::Restore);
         let moved = engine.move_dir(cx.owner, &rig.screen, &[], dir, &cx);
-        assert!(matches!(moved, Outcome::Nothing), "{dir:?} from the shelf's end moved focus: {:?}", engine.current(cx.owner));
+        assert!(matches!(moved, Outcome::Nothing), "{dir:?} from the row's end moved focus: {:?}", engine.current(cx.owner));
     }
     rig.focus(last);
     let cx = rig.cx();
     engine.set(cx.owner, key(last), Focusable::<MusicHost>::group_of(&rig.screen, &last, &cx), By::Restore);
     assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Down, &cx), Outcome::Moved { to, .. } if to == key(below)),
-        "Down still reaches the shelf below");
+        "Down still reaches the grid below");
 }
 
 /// **Right on Play reaches Shuffle and Left goes back**, on the album's page and the playlist's. The other tests
@@ -568,6 +568,74 @@ fn right_and_left_walk_between_play_and_shuffle() {
         assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Right, &cx), Outcome::Nothing), "the row ends at Shuffle");
         assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Left, &cx), Outcome::Moved { to, .. } if to == key(play)), "Left");
     }
+}
+
+/// The text a frame of the page paints, the ink of each run above half.
+fn painted<S: Machine<MusicHost, Ev = ScreenEvent<MusicHost>> + plx_ui::screen::Screen<MusicHost>>(rig: &mut Rig<S>) -> Vec<String> {
+    let store = &rig.store;
+    let cx = Cx { views: store.view(), tick: Tick { ms: rig.ms, dt_us: 16_667 }, measure: &FixtureMeasure,
+        modal: Default::default(), page_image: Default::default(), hold_hint: Default::default(),
+        press: PressRead { scale: 1.0, owner: rig.focus, ..Default::default() },
+        focus: FocusRead { current: rig.focus, ..Default::default() }, owner: InputOwner::Entry(ENTRY) };
+    let sources = std::rc::Rc::new(std::cell::RefCell::new(plx_ui::frame::backdrop::Sources::default()));
+    sources.borrow_mut().begin(vec![]);
+    let _walk = plx_ui::frame::backdrop::discover(sources.clone());
+    let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::root());
+    plx_ui::draw_census::capture_runs(|| rig.screen.draw(&mut frame)).into_iter()
+        .filter(|run| run.ink[3] > 0.5).map(|run| run.text).collect()
+}
+
+/// **Every cover on the artist's page is named**, focused or not: its title and its year.
+#[test]
+fn every_cover_wears_its_title_and_year_whether_or_not_it_has_focus() {
+    let _guard = plx_base::testlock::serial();
+    let _policy = crate::registry::captions::PolicyPin::default_setting();
+    let mut rig = artist_rig(vec![album("a1", 1999, AlbumKind::Album), album("a2", 2005, AlbumKind::Album), album("a3", 2010, AlbumKind::Album)]);
+    let said = painted(&mut rig);
+    for text in ["Album a1", "1999", "Album a2", "2005", "Album a3", "2010"] {
+        assert_eq!(said.iter().filter(|s| *s == text).count(), 1, "{text} in {said:?}");
+    }
+}
+
+/// **A kind's covers wrap into rows**, and a move up out of the grid below enters the last row.
+#[test]
+fn an_artists_covers_wrap_and_up_from_the_next_grid_lands_on_the_last_row() {
+    use plx_ui::focus::{FocusEngine, Outcome};
+    use plx_ui::screen::Dir;
+    let _guard = plx_base::testlock::serial();
+    let _policy = crate::registry::captions::PolicyPin::default_setting();
+    let mut albums: Vec<AlbumRow> = (0..8).map(|n| album(&format!("a{n}"), 2000 + n, AlbumKind::Album)).collect();
+    albums.push(album("s1", 2001, AlbumKind::SingleEp));
+    let rig = artist_rig(albums);
+    let cx = rig.cx();
+    let at = |id: &str| {
+        let elem = find(&rig.screen, &cx, id).expect("a cover");
+        (elem, Focusable::<MusicHost>::place(&rig.screen, &elem, &cx, plx_ui::screen::At::SpringTarget).expect("placed").rect)
+    };
+    let ((_, first), (_, sixth), (seventh, wrapped), (single, below)) =
+        (at("albums.0.card.0"), at("albums.0.card.5"), at("albums.0.card.6"), at("albums.1.card.0"));
+    assert_eq!(first.y, sixth.y, "six across");
+    assert!(wrapped.x == first.x && wrapped.y >= first.y + first.h + 80.0, "the seventh starts a row clear of the names above it");
+    assert!(below.y > wrapped.y + wrapped.h + 80.0);
+    let mut engine = FocusEngine::new();
+    engine.set(cx.owner, key(single), Focusable::<MusicHost>::group_of(&rig.screen, &single, &cx), By::Restore);
+    let moved = matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Up, &cx), Outcome::Moved { .. });
+    assert_eq!((moved, engine.current(cx.owner)), (true, Some(key(seventh))));
+}
+
+/// **A playlist's row says the track, its album's artist, the album and the length**, under a heading each;
+/// the stars are shapes, so the rating's heading is the one word its column paints.
+#[test]
+fn a_playlists_rows_are_columns_under_their_headings() {
+    let _guard = plx_base::testlock::serial();
+    let _english = plx_os::i18n::language_on_this_thread_for_test(plx_os::i18n::Preference::En);
+    let row = TrackRow { rating: 9, performer: "A Guest".into(), album: "One Album".into(), artist: "One Artist".into(), ..track("p1", 1, 4, "/p/1") };
+    let mut rig = playlist_rig(vec![row]);
+    let said = painted(&mut rig);
+    let from = said.iter().position(|s| s == "Track").expect("the headings");
+    assert_eq!(said[from..], ["Track", "Album artist", "Album", "Rating", "Length", "Track p1", "One Artist", "One Album", "3:07"]);
+    let said = painted(&mut album_rig(track_list()));
+    assert!(!said.iter().any(|s| s == "Album artist"), "an album's page names its artist once, in its head: {said:?}");
 }
 
 /// Tick the page `frames` times, as the container does between events.

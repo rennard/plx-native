@@ -356,5 +356,10 @@
   "browse.music.compilations": "Raccolte",
   "browse.music.unavailable": "Questa musica non è disponibile sul tuo server",
   "browse.music.disc": "Disco {number}",
-  "browse.music.shuffle": "Casuale"
+  "browse.music.shuffle": "Casuale",
+  "browse.music.column.track": "Brano",
+  "browse.music.column.album_artist": "Artista dell’album",
+  "browse.music.column.album": "Album",
+  "browse.music.column.rating": "Voto",
+  "browse.music.column.length": "Durata"
 }

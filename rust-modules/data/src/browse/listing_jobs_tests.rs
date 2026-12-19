@@ -973,3 +973,47 @@ fn only_the_last_two_lists_are_held() {
     tick_directory(&mut browse, sid, LibraryWork::Letters { today: None });
     assert_eq!(browse.jobs.len(), 1, "and is asked once more");
 }
+
+/// A listing of albums, tracks or playlists asks for its letters once its menu says the order, in
+/// that order, and shows them when they land; another title order is another list; a value sort asks nothing.
+#[test]
+fn a_music_listing_asks_for_its_letters_in_its_own_title_order() {
+    for listing in [LibraryType::Albums, LibraryType::Tracks, LibraryType::Playlists] {
+        let _g = plx_base::testlock::serial();
+        let (_cleanup, mut browse, sid, client) = loopback_source_at(9, SecKind::Artist);
+        assert!(browse.state.set_library_type(listing));
+        tick_directory(&mut browse, sid, LibraryWork::Letters { today: None });
+        assert!(browse.jobs.is_empty(), "{listing:?}: its order is not known yet: {:?}", browse.jobs);
+
+        browse.state.state_mut(0).unwrap().sorts = Arc::new(vec![
+            declared_sort("titleSort", "", false), declared_sort("artist.titleSort,x", "", false), declared_sort("addedAt", "", true)]);
+        browse.state.state_mut(0).unwrap().total = 2;
+        tick_directory(&mut browse, sid, LibraryWork::Letters { today: None });
+        let (job, port) = the_directory_job(&mut browse);
+        assert_eq!(job.req.sort, "titleSort:asc");
+        let titled = titled_letters(&job.req).expect("a checked read");
+        finish_checked_letters_with(&port, job.addr, client, job.req, titled,
+            || Some(letter_container(&[("A", 1), ("M", 1)])),
+            |start, size| {
+                let mut rows = MediaContainer::default();
+                rows.total_size = 2;
+                rows.metadata = ["Abbey", "Moon"].iter().skip(start as usize).take(size as usize).map(|title| {
+                    let mut row = plx_plex::plex::Metadata::default();
+                    row.title = (*title).into();
+                    row
+                }).collect();
+                Some(rows)
+            });
+        let _ = browse.pump();
+        browse.jobs.clear();
+        assert!(rail_shown(&browse), "{listing:?}");
+        assert_eq!(shown_letters(&browse).len(), 2);
+
+        browse.state.state_mut(0).unwrap().total = 2;
+        assert!(browse.state.set_sort_by_key("artist.titleSort,x", false));
+        assert!(!rail_shown(&browse), "{listing:?}: those letters are of the row's own title");
+        assert!(browse.state.set_sort_by_key("addedAt", true));
+        tick_directory(&mut browse, sid, LibraryWork::Letters { today: None });
+        assert!(browse.jobs.is_empty(), "{listing:?}: a value sort has no letters to ask for");
+    }
+}

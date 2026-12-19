@@ -1,12 +1,13 @@
 //! An album's page (`AppArg::Content(ContentArg::Album)`): the cover, the title, the artist and a
 //! line of facts, Play and Shuffle, then the tracks in playing order, under a heading per disc when
 //! the album has more than one. The same page is a playlist's (`ContentArg::Playlist`, [`Of`]): its
-//! tracks in the playlist's own order, numbered by place, each beside its artist. The Music store owns the read and the order
+//! tracks in the playlist's own order, as the columns the Library's Tracks listing has
+//! (`registry::track_columns`: track, album artist, album, rating, length) under their headings. The Music store owns the read and the order
 //! (`plx_data::stores::music`, `plx_data::music::order_tracks`); this screen owns presentation.
 //!
 //! The track list is a list section of the page's `Stack` (`Kind::Custom` with one element per
 //! track), drawn with the table's row metrics and its focus pill, as Search draws its recent
-//! searches: a row is the track's number, its title and its length. It is not a `TableView`,
+//! searches: an album's row is the track's number, its title and its length. It is not a `TableView`,
 //! which `docs/music-plan.md` named for it: a `TableView` owns its own scroll and focus index,
 //! and this list has to scroll with the head above it in the page's one scroll.
 //!
@@ -29,13 +30,14 @@ use plx_ui::label::{HAlign, Label, VAlign};
 use plx_ui::route_screen;
 use plx_ui::screen::{AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, FocusSource, GroupKind, GroupSpec, HitSource,
     RenderStrategy, Screen, ScreenEvent, Seat};
-use plx_ui::table::{CONTENT_X, HDR_H, PILL_INSET, PILL_RAD, ROW_H, SIDE};
+use plx_ui::table::{CONTENT_X, HDR_H, ROW_H};
 use plx_ui::theme;
 use plx_ui::widgets::{self, Art, Button};
 use plx_ui::{Env, Painter, Rect, View};
 
 use super::{art_rect, crumb_band, status_bits, status_overlay, ART, ART_RES, COL_X, HEADER_TOP, HEAD_H, META_DY,
     STATUS_FRAME, TEXT_W};
+use crate::registry::track_columns::{self, track_length, TrackLine};
 use crate::registry::{AppFx, ContentLike, ContentReq, MusicLike, PlayIntent};
 
 /// Whose track list the page is.
@@ -102,25 +104,25 @@ const NUM_W: f32 = 56.0;
 const NUM_GAP: f32 = theme::space::MD;
 /// The column a track's length is set in, right-aligned at the row's content edge.
 const LEN_W: f32 = 120.0;
-/// A playlist row's title takes this share of the room between its number and its length; the
-/// track's artist has the rest, past an MD gap.
-const TITLE_SHARE: f32 = 0.6;
 
 /// Where each row of the list stands, top to bottom: a heading per disc when the album has more
-/// than one, then that disc's tracks.
+/// than one, then that disc's tracks. A playlist's rows stand under its column headings.
 #[derive(Default)]
 struct Rows {
     /// Track `n`'s top, from the list's own top.
     tops: Vec<f32>,
     /// A disc heading's top and its disc number.
     headings: Vec<(f32, u32)>,
+    /// The column headings' band is over the first row.
+    columns: bool,
     height: f32,
 }
 
 impl Rows {
-    fn of(album: &AlbumPage) -> Self {
-        let mut rows = Rows { tops: vec![0.0; album.tracks.len()], ..Default::default() };
-        let mut y = 0.0;
+    fn of(album: &AlbumPage, of: Of) -> Self {
+        let columns = of == Of::Playlist && !album.tracks.is_empty();
+        let mut rows = Rows { tops: vec![0.0; album.tracks.len()], columns, ..Default::default() };
+        let mut y = if columns { track_columns::HEAD_H } else { 0.0 };
         let headed = album.discs.len() > 1;
         for disc in &album.discs {
             if headed {
@@ -149,14 +151,6 @@ fn meta_line(album: &AlbumPage) -> CString {
     CString::new(plx_ui::caption_policy::join(parts).unwrap_or_default()).unwrap_or_default()
 }
 
-/// A track's length as the row shows it: minutes and seconds, `3:07`. A track the server gave no
-/// length shows none.
-pub(crate) fn track_length(dur_ms: i64) -> String {
-    if dur_ms <= 0 { return String::new(); }
-    let secs = (dur_ms + 500) / 1000;
-    format!("{}:{:02}", secs / 60, secs % 60)
-}
-
 /// A page with no cards: the type `StackPage::Cards` needs, never built.
 pub(crate) struct NoCards;
 
@@ -178,7 +172,7 @@ pub(crate) struct Page {
     synced: Option<u64>,
     rows: Rows,
     meta: CString,
-    /// Each track's number and length as drawn, by place. Derived.
+    /// Each track's number and length as an album's row draws them, by place. Derived.
     numbers: Vec<CString>,
     lengths: Vec<CString>,
     /// Each disc heading's words, in `rows.headings` order. Derived.
@@ -204,14 +198,10 @@ impl Page {
         let album = self.album(cx);
         self.meta = album.map(meta_line).unwrap_or_default();
         let ready = album.filter(|a| a.status() == MusicStatus::Ready);
-        self.rows = ready.map(Rows::of).unwrap_or_default();
+        self.rows = ready.map(|a| Rows::of(a, self.of)).unwrap_or_default();
         let c = |text: String| CString::new(text).unwrap_or_default();
         let tracks: &[TrackRow] = ready.map_or(&[], |a| a.tracks.as_slice());
-        self.numbers = tracks.iter().enumerate().map(|(n, t)| c(match self.of {
-            Of::Playlist => (n + 1).to_string(),
-            Of::Album if t.index > 0 => t.index.to_string(),
-            Of::Album => String::new(),
-        })).collect();
+        self.numbers = tracks.iter().map(|t| c(if t.index > 0 { t.index.to_string() } else { String::new() })).collect();
         self.lengths = tracks.iter().map(|t| c(track_length(t.dur_ms))).collect();
         self.disc_names = self.rows.headings.iter()
             .map(|&(_, number)| c(plx_os::i18n::msg::browse_music_disc(i64::from(number)))).collect();
@@ -285,14 +275,16 @@ impl Page {
             Label::new(name.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
                 .draw(p, Rect::new(LIST_X + CONTENT_X, top + y, 0.0, HDR_H));
         }
+        if self.rows.columns { track_columns::draw_heads(p, Rect::new(LIST_X, top, LIST_W, track_columns::HEAD_H)); }
         for (n, track) in album.tracks.iter().enumerate() {
             let rect = self.row_rect(n, top);
             if !plx_ui::on_axis(rect.y, rect.h, SCR_H, 0.0) { continue; }
             let focused = focus == Some(track_elem(n));
-            if focused {
-                p.rrect(Rect::new(rect.x + SIDE, rect.y + PILL_INSET, rect.w - 2.0 * SIDE, rect.h - 2.0 * PILL_INSET),
-                    PILL_RAD, PILL_RAD, theme::ACCENT);
+            if self.of == Of::Playlist {
+                track_columns::draw_row(p, rect, &TrackLine::of_track(track), focused, measure);
+                continue;
             }
+            if focused { track_columns::draw_pill(p, rect); }
             // A track with no file is listed and cannot be played: it reads as unavailable.
             let (ink, quiet) = match (focused, track.playable()) {
                 (true, _) => (theme::ACCENT_INK, theme::ACCENT_INK),
@@ -306,15 +298,7 @@ impl Page {
             }
             let title_x = x + NUM_W + NUM_GAP;
             let right = rect.x + rect.w - CONTENT_X;
-            let room = right - LEN_W - title_x;
-            let title_w = match self.of { Of::Album => room, Of::Playlist => room * TITLE_SHARE };
-            if self.of == Of::Playlist {
-                let by = if track.performer.is_empty() { &track.artist } else { &track.performer };
-                let by = measure.fit_line(by, room - title_w - theme::space::MD, theme::size::BODY, false);
-                Label::new(by.as_ptr(), theme::size::BODY, quiet).draw(p, Rect::new(title_x + title_w, rect.y, 0.0, rect.h));
-            }
-            let title = measure.fit_line(&track.title, if self.of == Of::Playlist { title_w - theme::space::MD } else { title_w },
-                theme::size::BODY, false);
+            let title = measure.fit_line(&track.title, right - LEN_W - title_x, theme::size::BODY, false);
             Label::new(title.as_ptr(), theme::size::BODY, ink).draw(p, Rect::new(title_x, rect.y, 0.0, rect.h));
             if let Some(length) = self.lengths.get(n) {
                 Label::new(length.as_ptr(), theme::size::BODY, quiet).h(HAlign::Right)
@@ -348,7 +332,7 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         if ready {
             // The list as the store has it NOW, not as last synced: `sections` and the lengths it
             // implies are read in the event that lands the album, before the page's next sync.
-            let height = album.map_or(0.0, |a| Rows::of(a).height);
+            let height = album.map_or(0.0, |a| Rows::of(a, self.of).height);
             out.push(SectionSpec::new(Sec::Tracks, Kind::Custom { height: height + MARGIN_Y, focusable: true }, TRACKS_GROUP)
                 .named("tracks"));
         }
@@ -445,13 +429,14 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
     /// Focus on Play shows the whole head: the page rests at its top.
     fn reveal_margin(&self, _k: Sec) -> f32 { HEADER_TOP }
 
-    /// The page follows the focused track: its row, and the disc heading over it when the row is
-    /// its disc's first. A list is often taller than a screen, and the section's own block would
+    /// The page follows the focused track: its row, and the heading over it when the row is its disc's
+    /// first or the first under a playlist's column headings. A list is often taller than a screen, and the section's own block would
     /// rest the page on the list's top with the rows past the fold out of sight.
     fn reveal_band(&self, _cx: &Cx<'_, H>, k: Sec, n: usize) -> Option<(f32, f32)> {
         if k != Sec::Tracks { return None; }
         let top = *self.rows.tops.get(n)?;
-        let heading = self.rows.headings.iter().map(|&(y, _)| y).find(|y| (y + HDR_H - top).abs() < 0.5);
+        let heading = self.rows.headings.iter().map(|&(y, _)| y).chain(self.rows.columns.then_some(0.0))
+            .find(|y| (y + HDR_H - top).abs() < 0.5);
         Some(heading.map_or((top, ROW_H), |y| (y, top + ROW_H - y)))
     }
 

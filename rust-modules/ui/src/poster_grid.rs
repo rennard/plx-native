@@ -10,7 +10,7 @@
 //! paging all describe the same cells. [`neighbour`], [`settled`] and [`growth_before`] are
 //! column-count agnostic, and the Library's rail-aware layout uses them too.
 
-use crate::card_row::{self, RowStyle, LABEL_BAND_COLLAPSED};
+use crate::card_row::{self, RowStyle, Under, LABEL_BAND_COLLAPSED};
 #[cfg(test)]
 use crate::card_row::UNDER_LABEL_H;
 #[cfg(test)]
@@ -412,29 +412,27 @@ pub struct Geom {
     pub w: f32,
     pub h: f32,
     pub gap: f32,
-    /// The grid shows a sort value under every poster ([`card_row::SortValue`]): a collapsed row
-    /// keeps [`card_row::SORT_VALUE_ROW_GAP`] under its posters instead of 40 px.
-    pub value_line: bool,
+    /// What stands under the cards, which is the air between two collapsed rows ([`Under::row_gap`]).
+    pub under: Under,
 }
 
 impl Geom {
     #[cfg(test)]
-    pub const DEFAULT: Self = Self { cols: COLS, left: MARGIN_X, w: CARD_W, h: CARD_H, gap: GAP, value_line: false };
+    pub const DEFAULT: Self = Self { cols: COLS, left: MARGIN_X, w: CARD_W, h: CARD_H, gap: GAP, under: Under::Caption };
 
     pub const fn of(cols: usize, left: f32, style: &RowStyle) -> Self {
-        Self { cols, left, w: style.w, h: style.h, gap: style.gap, value_line: false }
+        Self { cols, left, w: style.w, h: style.h, gap: style.gap, under: Under::Caption }
     }
 
     /// A COLLAPSED row's pitch.
     pub fn pitch(&self) -> f32 {
-        self.h + if self.value_line { card_row::SORT_VALUE_ROW_GAP }
-            else { LABEL_BAND_COLLAPSED + UNDER_LABEL_AIR }
+        self.h + self.under.row_gap()
     }
 
     /// How far under a card's unscaled bottom the focused row's caption reaches for a band of
     /// `band_h`: what the page must keep on screen, and what paging counts back from.
     fn under_reach(&self, band_h: f32) -> f32 {
-        if self.value_line { card_row::SORT_VALUE_REACH } else { shown_band(band_h) }
+        self.under.reach().unwrap_or_else(|| shown_band(band_h))
     }
 }
 

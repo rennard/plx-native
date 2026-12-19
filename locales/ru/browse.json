@@ -373,5 +373,10 @@
   "browse.music.compilations": "Сборники",
   "browse.music.unavailable": "Эта музыка недоступна на вашем сервере",
   "browse.music.disc": "Диск {number}",
-  "browse.music.shuffle": "Перемешать"
+  "browse.music.shuffle": "Перемешать",
+  "browse.music.column.track": "Трек",
+  "browse.music.column.album_artist": "Исполнитель",
+  "browse.music.column.album": "Альбом",
+  "browse.music.column.rating": "Оценка",
+  "browse.music.column.length": "Время"
 }

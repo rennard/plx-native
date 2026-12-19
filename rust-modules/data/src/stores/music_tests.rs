@@ -81,7 +81,7 @@ fn album_head(title: &str) -> Landing {
 fn track(rk: &str, disc: u32, index: u32, dur_ms: i64) -> TrackRow {
     TrackRow { rk: rk.into(), title: rk.into(), index, disc, dur_ms, performer: String::new(),
         album_rk: "931101".into(), album: "Album".into(), artist_rk: "930001".into(), artist: "Artist".into(),
-        thumb: String::new(), plays: 0, part: format!("/library/parts/{rk}/1/file.flac"),
+        thumb: String::new(), plays: 0, rating: 0, part: format!("/library/parts/{rk}/1/file.flac"),
         container: "flac".into(), codec: "flac".into() }
 }
 

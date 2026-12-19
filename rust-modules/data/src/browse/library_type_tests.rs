@@ -81,15 +81,14 @@ mod tests {
             [("type".to_owned(), "15".to_owned()), ("playlistType".to_owned(), "audio".to_owned())]);
     }
 
-    /// Nothing about an album, a track or a playlist listing has been read from a server, so none is given a
-    /// rail it might misplace: no sort of either is the title order the letters are counted in, and
-    /// no sort has a band family. An artist listing keeps the letters a section's own listing has.
+    /// The title sort of an album, a track or a playlist listing has the letters rail, and so does an
+    /// order by the artist; no sort of theirs has a band family.
     #[test]
-    fn album_track_and_playlist_listings_have_no_rail_until_a_server_is_read() {
+    fn album_track_and_playlist_listings_have_letters_for_a_title_order_and_no_bands() {
         let sort = |key: &str| SortEntry { key: key.into(), desc_key: String::new(), title: "x".into(), default_desc: false };
         for listing in [LibraryType::Albums, LibraryType::Tracks, LibraryType::Playlists] {
-            for key in ["titleSort", "artist.titleSort,album.titleSort", "addedAt", "year"] {
-                assert!(!sort(key).is_title_order(listing), "{listing:?} {key}");
+            for (key, letters) in [("titleSort", true), ("addedAt", false), ("year", false)] {
+                assert_eq!(sort(key).is_title_order(listing), letters, "{listing:?} {key}");
                 for descending in [false, true] {
                     assert_eq!(bands::BandFamily::of_sort(key, descending, SecKind::Artist, listing), None, "{listing:?} {key}");
                 }

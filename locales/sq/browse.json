@@ -339,5 +339,10 @@
   "browse.music.compilations": "Përmbledhje",
   "browse.music.unavailable": "Kjo muzikë nuk është e disponueshme në serverin tuaj",
   "browse.music.disc": "Disku {number}",
-  "browse.music.shuffle": "Përziej"
+  "browse.music.shuffle": "Përziej",
+  "browse.music.column.track": "Kënga",
+  "browse.music.column.album_artist": "Artisti i albumit",
+  "browse.music.column.album": "Albumi",
+  "browse.music.column.rating": "Vlerësimi",
+  "browse.music.column.length": "Koha"
 }

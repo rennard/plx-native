@@ -22,7 +22,7 @@
 
 use super::bands::{self, BandFamily, BandRail, Day, Zone};
 use super::{
-    genre_entry, fetch_listing_page, DirectoryResult, GenreEntry, LettersKey, LibraryType, ListingPage,
+    checked_letters, genre_entry, fetch_listing_page, DirectoryResult, GenreEntry, LettersKey, LibraryType, ListingPage,
     PageResult, Restore, SecKind, SectionQuery, PAGE,
 };
 use plx_machine::job::Port;
@@ -104,6 +104,9 @@ pub struct BrowseDirectoryReq {
     /// The wire terms the read is scoped by: the listing's `type=` for the genre list, and for the
     /// letters and the bands the very terms the grid's page read sends (`SecState::query_filters`).
     filters: Vec<(String, String)>,
+    /// The listing's sort, ascending, as the page read spells it: the order a checked listing's letters
+    /// are read in ([`super::checked_letters`]). Nothing else reads it.
+    sort: String,
     /// What a letters or bands read counts, to come back with its answer ([`LettersKey`], which
     /// names the band family); `None` for genres.
     letters: Option<LettersKey>,
@@ -187,9 +190,9 @@ pub(super) fn listing_addr(id: u32) -> Addr {
 impl BrowseDirectoryReq {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(sid: ServerId, key: ClientKey, epoch: u32, sec: usize, section: i64,
-        library_type: LibraryType, filters: Vec<(String, String)>, letters: Option<LettersKey>,
+        library_type: LibraryType, filters: Vec<(String, String)>, sort: String, letters: Option<LettersKey>,
         which: Directory) -> Self {
-        Self { sid, key, epoch, sec, section, library_type, filters, letters, which }
+        Self { sid, key, epoch, sec, section, library_type, filters, sort, letters, which }
     }
 }
 
@@ -206,9 +209,38 @@ pub fn finish_browse_directory_job(port: &BrowseDirectoryPort, addr: Addr, clien
             move |terms, field| client.section_oldest(section, terms, field));
         return;
     }
+    if let (Directory::Letters, Some(titled)) = (which, titled_letters(&req)) {
+        let sort = req.sort.clone();
+        finish_checked_letters_with(port, addr, client, req, titled,
+            || client.section_directory(section, which.wire(), &filters),
+            |start, size| client.section_items_query(&SectionQuery {
+                section_key: section, sort: &sort, filters: &filters, start, size, include_meta: false,
+            }));
+        return;
+    }
     finish_directory_with(port, addr, client, req, move || {
         client.section_directory(section, which.wire(), &filters)
     });
+}
+
+/// Whose title a checked listing's letters are of; `None` for a read that needs no check.
+fn titled_letters(req: &BrowseDirectoryReq) -> Option<checked_letters::Titled> {
+    checked_letters::titled_by(req.library_type, req.letters.as_ref()?.order.as_deref()?)
+}
+
+/// [`finish_browse_directory_job`] for the letters of a checked listing ([`checked_letters::read`]),
+/// over the two calls that reach the server.
+fn finish_checked_letters_with(port: &BrowseDirectoryPort, addr: Addr, client: &'static Client,
+    req: BrowseDirectoryReq, titled: checked_letters::Titled, counts: impl FnOnce() -> Option<MediaContainer>,
+    page: impl Fn(i64, i64) -> Option<MediaContainer>) {
+    let BrowseDirectoryReq { key, epoch, sec, library_type, letters, .. } = req;
+    let list = catch_unwind(AssertUnwindSafe(|| {
+        checked_letters::read(library_type, titled, || directory_list(counts, letter_entry), page)
+    })).unwrap_or_default();
+    port.done(addr, BrowseDirectoryAnswer(DirectoryAnswer::Letters(DirectoryResult {
+        epoch, sec, client, token_gen: key.token, library_type, ok: list.is_some(),
+        list: list.unwrap_or_default(), letters,
+    })));
 }
 
 /// [`finish_browse_directory_job`] over `read`, the one call that reaches the server: the seam a

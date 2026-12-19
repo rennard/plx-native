@@ -424,6 +424,10 @@ pub struct Metadata {
     pub guids: Vec<ExternalGuid>,
     #[serde(default)]
     pub title: String,
+    /// What the row is filed under where that is not its title ("Beatles" for "The Beatles"); empty where
+    /// the server sends none.
+    #[serde(rename = "titleSort", default)]
+    pub title_sort: String,
     /// PMS's edition label, kept separate from the title (e.g. Director's Cut).
     #[serde(rename = "editionTitle", default, deserialize_with = "de_str")]
     pub edition_title: String,

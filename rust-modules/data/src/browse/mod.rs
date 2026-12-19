@@ -524,6 +524,11 @@ impl LibraryType {
         !matches!(self, Self::Collections | Self::Playlists)
     }
 
+    /// Are this listing's letters checked against its rows before they are shown ([`checked_letters`])?
+    fn letters_are_checked(self) -> bool {
+        matches!(self, Self::Albums | Self::Tracks | Self::Playlists)
+    }
+
     /// The word the saved view records this listing as ([`plx_plex::plex::session::LibraryView::listing`]):
     /// empty for the library's own listing. A `&'static str` from this table rather than the
     /// discriminant, so reordering the enum cannot repoint a record an older build wrote.
@@ -611,12 +616,10 @@ impl SortEntry {
         match listing {
             LibraryType::Primary | LibraryType::Collections => self.key == "titleSort",
             LibraryType::Seasons | LibraryType::Episodes => self.key.split(',').next() == Some("show.titleSort"),
-            // No order of an album, a track or a playlist listing is known to be the one its letters are
-            // counted in: no server has been read for any of them (`docs/pms-api.md` §11), and seasons
-            // and episodes show the answer is not always the listing's own title. Until one is, no
-            // sort is the title order, so none of these shows a letters rail: a missing rail,
-            // never a jump that lands on the wrong row.
-            LibraryType::Albums | LibraryType::Tracks | LibraryType::Playlists => false,
+            // Which title the letters of these are counted by is not assumed: they are checked against
+            // the listing in this very order before they land ([`checked_letters`]).
+            LibraryType::Albums | LibraryType::Tracks | LibraryType::Playlists =>
+                checked_letters::titled_by(listing, &self.key).is_some(),
         }
     }
 
@@ -681,6 +684,7 @@ pub enum SecFetch {
 }
 
 pub mod bands;
+mod checked_letters;
 pub mod discovery_job;
 mod letters;
 pub mod listing_jobs;
@@ -2085,6 +2089,7 @@ impl BrowseState {
                 (state.query_filters(kind), Some(state.bands_key(family)))
             }
         };
+        let sort = state.sorts.get(state.sort_idx).map(|sort| sort.query(false)).unwrap_or_default();
         let id = match which {
             listing_jobs::Directory::Genres => &mut self.genres_req,
             listing_jobs::Directory::Letters => &mut self.letters_req,
@@ -2097,7 +2102,7 @@ impl BrowseState {
             plx_machine::job::Job {
                 addr: listing_jobs::listing_addr(id),
                 req: listing_jobs::BrowseDirectoryReq::new(
-                    sid, key, self.table_epoch(), current, section, library_type, filters, letters, which),
+                    sid, key, self.table_epoch(), current, section, library_type, filters, sort, letters, which),
             },
             listing_jobs::BrowseDirectoryPort::of(adapter, which),
         ));

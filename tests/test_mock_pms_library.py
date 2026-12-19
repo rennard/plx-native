@@ -620,7 +620,9 @@ class MusicFixture(unittest.TestCase):
             if it["type"] in ("artist", "album", "track"):
                 for field in ("title", "titleSort", "parentTitle", "grandparentTitle", "originalTitle", "studio"):
                     if field in it:
-                        self.assertRegex(it[field], r"^s[0-9a-f]{8}$", (it["ratingKey"], field))
+                        # A sort title is filed under a letter, for the Library's letters rail.
+                        shape = r"^[A-Z] s[0-9a-f]{8}$" if field == "titleSort" else r"^s[0-9a-f]{8}$"
+                        self.assertRegex(it[field], shape, (it["ratingKey"], field))
 
     def test_off_by_default_and_the_generated_library_does_not_move(self):
         plain, fixture = Library(), Library(music=True)
