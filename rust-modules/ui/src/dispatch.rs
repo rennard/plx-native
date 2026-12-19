@@ -939,6 +939,11 @@ pub struct Dispatcher<H: Host> {
     /// The previous frame's page-owned motion/resource verdict, retained past `Present::take` so
     /// the held transition image can wait for the destination's visual quiescence.
     page_quiescent: bool,
+    /// **A DOWN the top page could not take at its foot** since the application last asked
+    /// ([`Self::take_edge_down`]): the press reached the page's bottom edge with nowhere below to go, and no
+    /// surface was up. The application's chrome below every page (the mini-player bar) is what such a press
+    /// reaches. Not part of the logical state: it observes a press, it decides nothing here.
+    edge_down: bool,
 }
 
 impl<H: Host> Default for Dispatcher<H>
@@ -954,6 +959,11 @@ impl<H: Host> Dispatcher<H>
 where
     H::Elem: IndexElem,
 {
+    /// **Was a DOWN stopped at the top page's foot since the last ask?** ([`Self::edge_down`]) Reading it clears it.
+    pub fn take_edge_down(&mut self) -> bool {
+        std::mem::take(&mut self.edge_down)
+    }
+
     /// A dispatcher whose shared stack CUTS (the fixture host's shape).
     pub fn new() -> Self {
         Self::with_transition(Box::new(Immediate))
@@ -998,6 +1008,7 @@ where
             presentation_replay: false,
             presentation_latest: None,
             page_quiescent: false,
+            edge_down: false,
         }
     }
 
@@ -3476,7 +3487,9 @@ where
                 ..
             }) if handled == Handled::No && engine && *edge != Edge::Up => {
                 if let Some(dir) = Dir::of_key(*key) {
+                    let bottom = dir == Dir::Down && !self.surface_up();
                     if *at_edge {
+                        self.edge_down |= bottom;
                         return KeyFate::Dead; // re-delivered under EdgeRule::Screen and still unhandled: dropped
                     }
                     let mut links = Vec::new();
@@ -3577,8 +3590,9 @@ where
                         // direction reached a boundary and acted as the focus model says (stay
                         // put), which tapping Down past a short list's last row does at
                         // once; only a press with nothing seated to take it is dead.
-                        Outcome::Edge(_) => {}
+                        Outcome::Edge(_) => self.edge_down |= bottom,
                         Outcome::Nothing => {
+                            self.edge_down |= bottom;
                             if self.input.engine.current(owner).is_none() {
                                 fate = KeyFate::Dead;
                             }
@@ -4668,6 +4682,30 @@ mod edge_back_tests {
             d.frame(&mut rig, tick(ms), vec![key(k, tick(ms))], vec![], &mut NoTap);
         }
         assert_eq!(d.take_dead_presses(), 0);
+    }
+
+    /// **A DOWN the page cannot take at its foot is reported once** (`take_edge_down`, the mini-player bar's way in):
+    /// the root page's seated element has nothing below it. A RIGHT off its end is not a DOWN, and a read clears it.
+    #[test]
+    fn a_down_off_the_pages_foot_is_reported_once() {
+        let (mut d, mut rig) = booted();
+        let home = d.nav.top_page().unwrap().id;
+        seat(&mut d, home);
+        d.frame(&mut rig, tick(32), vec![key(Key::Right, tick(32))], vec![], &mut NoTap);
+        assert!(!d.take_edge_down(), "RIGHT off the end is not the foot");
+        d.frame(&mut rig, tick(72), vec![key(Key::Down, tick(72))], vec![], &mut NoTap);
+        assert!(d.take_edge_down(), "DOWN off the last element is");
+        assert!(!d.take_edge_down(), "a read clears it");
+    }
+
+    /// …and a surface's DOWN is the surface's: nothing below a modal is reached by running off its foot.
+    #[test]
+    fn a_down_off_a_surfaces_foot_is_not_reported() {
+        let (mut d, mut rig) = booted();
+        let id = open(&mut d, &mut rig, 3, 16);
+        seat(&mut d, id);
+        d.frame(&mut rig, tick(32), vec![key(Key::Down, tick(32))], vec![], &mut NoTap);
+        assert!(!d.take_edge_down());
     }
 
     /// The same four spread over more than a second are not.

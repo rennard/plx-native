@@ -515,7 +515,9 @@ pub(super) fn start_playback_with<R: PlaybackResources>(
 ) -> bool {
     publish_live_banner(ps, bridge.livetv_view().channels);
     let entering = resources.prepare_start(ps, pa, resume_ns);
-    if entering {
+    // A step of a track kept under the mini-player bar (`app::music_bar`) plays on under it: no player page.
+    let under_bar = matches!(from, Origin::Unchanged) && bridge.retained.music_bar.holds(ps);
+    if entering && !under_bar {
         enter_player(pages, bridge, from, ret);
     } else if !pa.playback_needs_teardown(ps) && !pa.parked_uri_owes_stop(ps) {
         retire_session_ephemerals(ps, None);
@@ -1184,8 +1186,8 @@ pub(crate) fn player_requests(
     let mut performed = PlayerRequestOutcome::default();
     let cursor_target = back_cursor_target(pages);
     // Accepted user intent always wins the frame, even if its terminal effect was queued later.
-    let auto_retired = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::CancelAutoSkip(_)));
-    let auto_blocked = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::SeekTo(_)
+    let auto_retired = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::Minimise | PlayerReq::CancelAutoSkip(_)));
+    let auto_blocked = reqs.iter().any(|r| matches!(r, PlayerReq::Exit | PlayerReq::Minimise | PlayerReq::SeekTo(_)
         | PlayerReq::Transport(_) | PlayerReq::Command(_) | PlayerReq::StandIn | PlayerReq::CancelAutoSkip(_)));
     for req in reqs {
         match req {
@@ -1312,6 +1314,11 @@ pub(crate) fn player_requests(
             PlayerReq::Exit => {
                 performed.exiting = true;
                 exit_player(player, pa, repause_at, refresh_hubs, pages);
+            }
+            // BACK on a music track: kept under the mini-player bar when it can be, else the Exit above.
+            PlayerReq::Minimise => {
+                performed.exiting = true;
+                super::music_bar::minimise(player, pa, repause_at, refresh_hubs, pages, bridge);
             }
         }
     }
@@ -1625,7 +1632,7 @@ pub(crate) fn activate_ctrl_row(
 /// change: the player stays up for the next track. `false` when nothing follows (repeat off at the end of the
 /// queue, or not a track), which leaves the player as a film's end does. Finishing a track is a finished play: the
 /// stop the replacement makes scrobbles it (`ps.finished`).
-fn play_music_successor(
+pub(super) fn play_music_successor(
     ps: &mut plx_media::route::PlaybackSession,
     pa: &mut plx_media::player::adapter::PlayerAdapter,
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,

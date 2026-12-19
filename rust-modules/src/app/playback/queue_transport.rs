@@ -8,7 +8,7 @@ use plx_plex::plex::QueueRow;
 /// (`stop_for_replacement` → `final_report`), which reports the playhead it really reached, so its
 /// resume point survives the step. Restarting the current episode is `from_beginning` (the Info
 /// tab's action, and a More-menu row in a package that folds it), not a Previous.
-pub(super) fn step(
+pub(in crate::app) fn step(
     ps: &mut plx_media::route::PlaybackSession,
     pa: &mut plx_media::player::adapter::PlayerAdapter,
     direction: QueueStep,

@@ -1690,9 +1690,10 @@ impl PlayerScreen {
                 Handled::Yes
             }
             // **A music track's BACK leaves at once** (`player/music.rs`): its transport is always up, so a
-            // hide-first BACK would hide nothing and never leave.
+            // hide-first BACK would hide nothing and never leave. It asks to MINIMISE: the application keeps the
+            // music playing under the mini-player bar when it can (`docs/music-plan.md`, stage 8), else leaves.
             Key::Back if edge == Edge::Down && plx_media::route::is_music(ps) => {
-                Self::ask(fx, PlayerReq::Exit);
+                Self::ask(fx, PlayerReq::Minimise);
                 Handled::Yes
             }
             // **BACK over an offered stand-in dismisses the OFFER, not the transport.** A Skip

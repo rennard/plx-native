@@ -76,6 +76,7 @@ pub(crate) mod chrome;
 mod collections_probe;
 pub(crate) mod companion;
 pub(crate) mod content;
+pub(crate) mod music_bar;
 pub(crate) mod deeplink;
 pub(crate) mod reread;
 pub(crate) mod theme_music;

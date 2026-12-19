@@ -484,7 +484,7 @@ at 90 % or more as a play. The set check waits on point 4 below.
 | **Search.** | Not started. |
 | **On a server, and on the set.** | Not run. The playlist calls are the spec's (`docs/pms-api.md` §11, "Playlists"); the pages have been walked in the macOS simulator against the mock. `playlist-idle` is unmeasured. |
 
-## Stage 8: music while browsing, and a queue to add to (the queue written 2026-12-19, host-tested, not yet on the set; the bar next)
+## Stage 8: music while browsing, and a queue to add to (written 2026-12-19, host-tested, not yet on the set)
 
 Two asks of the owner's list of 2026-12-19: the player minimised to a bar along the bottom, and adding a
 track to Up Next from another page while one plays. The owner said build both (2026-12-19), and build the
@@ -503,8 +503,20 @@ plays full-screen, like a video") for BACK: STOP still ends the music.
   the Tracks listing (`item_menu::track_menu_row`). With no track playing, either plays the track now
   (`app::input::queue_track`).
 
-**The bar** comes next: until it does, BACK on a music player still stops the music, so the queue's rows add to
-a queue only from a page drawn over a playing track, and otherwise play the track now.
+**The bar** (`app::music_bar`, drawn by `plx_appkit::mini_player`):
+
+- BACK on a music player asks to minimise (`PlayerReq::Minimise`): a track playing, paused or on its way
+  is kept and the page it was started from comes back, the bar over it and every page after; anything
+  else leaves as Exit does. A kept track's end starts what follows under the bar (`music_bar::finish`),
+  a step pushes no player page (`playback::start_playback_with`), and the off-route backstop leaves it.
+- The bar shows the cover, title, artist, a pause or play mark and a progress line that moves once a
+  second. PLAY, PAUSE and PLAYPAUSE pause and play it from any page, STOP stops it, REW and FF step the
+  queue; a click on it opens the player. A DOWN no page can take at its foot gives it focus
+  (`Dispatcher::take_edge_down`): then OK opens the player, LEFT and RIGHT step, UP or BACK hand focus back.
+- Not done: the page under the bar keeps its own focus ring while the bar has focus; the bar has no
+  accessibility id, so the harness cannot press it; it is drawn flat, not glass, and is not checked
+  against the glass band rules. Whether the set keeps the audio playing while the app draws other pages
+  is still `docs/music.md`, "Not verified", point 4: the first thing to look at on the set.
 
 ## Stage 7: finished, and ready for upstream if it is offered
 

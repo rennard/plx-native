@@ -694,6 +694,8 @@ pub(crate) struct BridgeRetained {
     /// The open Player HUD page's channel and what it was last sent ([`Bridge::huds_publish`]).
     huds_pages: Vec<(std::sync::mpsc::Sender<plx_screens::hud_settings::HudList>, u64, Option<bool>)>,
     huds_profile_seated: bool,
+    /// The mini-player bar (`app::music_bar`): whether a kept music track plays under it, its focus, what it draws.
+    pub(super) music_bar: super::music_bar::MusicBar,
     /// What the last install or removal said, for the page, until it is opened again.
     huds_notice: Option<plx_data::hudpacks::Notice>,
     media_delete: super::adapters::media_delete::MediaDeleteRunner,
@@ -1132,6 +1134,7 @@ impl BridgeRetained {
 
             huds_pages: Vec::new(),
             huds_profile_seated: false,
+            music_bar: Default::default(),
             huds_notice: None,
             trace_save: None,
             media_delete: Default::default(),
@@ -3724,6 +3727,10 @@ impl Rig<AppHost> for Bridge<'_> {
         nav: plx_ui::screen::NavPresentation,
         glass: Option<&mut plx_ui::frame::glass::GlassPlan>,
         lifted: Option<u32>) {
+        // The mini-player bar, over every page but the player's own (`app::music_bar`).
+        if !matches!(arg, AppArg::Player) {
+            super::music_bar::draw(&self.retained.music_bar, plx_ui::Painter::root());
+        }
         if !Self::draws_chrome_for(arg) { return; }
         let Some(glass) = glass else { return };
         let p = plx_ui::Painter::root().alpha(nav.chrome_alpha).translate(0.0, -nav.chrome_lift);

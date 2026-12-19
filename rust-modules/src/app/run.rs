@@ -1653,6 +1653,13 @@ unsafe fn ingest_key(app: &mut App, press: KeyPress) {
     if crate::lab::key_press(sym, wcode, &app.player.session, &app.adapters.player) {
         return;
     }
+    // The mini-player bar's keys, while it shows (`app::music_bar::key`): the transport keys on every page, and
+    // every key while the bar has focus.
+    if super::music_bar::key(key, &mut app.player, &mut app.adapters.player, &mut app.repause_at, &mut app.pages,
+        &mut app.runtime.bridge(&mut app.bridge)) {
+        app.note_presentation_damage(plx_machine::present::Provenance::Input);
+        return;
+    }
 
     // ---- the route-scoped arms, each of which `continue`s once it has taken the
     // press. That makes the chain itself the priority statement: an earlier guard
@@ -2041,6 +2048,11 @@ unsafe fn ingest_pointer_down(app: &mut App, cx: f32, cy: f32) {
     // only a wake too.
     let press = if on_control { WakePress::Wake } else { WakePress::Toggle };
     if claim_press_after_decoder_release(app, press) {
+        return;
+    }
+    // A click on the mini-player bar opens the player (`app::music_bar::click`).
+    if super::music_bar::click(cx, cy, &app.player.session, &mut app.pages, &mut app.runtime.bridge(&mut app.bridge)) {
+        app.note_presentation_damage(plx_machine::present::Provenance::Input);
         return;
     }
     // Rule 11's click half, and the same one arm the hover path takes. The three it
@@ -2544,7 +2556,16 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // show has another episode queued and the Next episode preference is not Off, else leave
         // the player (back to the detail page or home, whichever is behind), instead of freezing
         // on the last frame.
-        if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && plx_media::player::ended(&app.player.session) == Some(true) {
+        // A track kept under the mini-player bar ended: what follows plays under it, else the bar goes
+        // (`app::music_bar::finish`). Checked first, because no player page owns it.
+        if playback_may_run(app) && super::bridge::player(&app.pages).is_none()
+            && app.bridge.music_bar.holds(&app.player.session)
+            && plx_media::player::ended(&app.player.session) == Some(true)
+            && app.adapters.player.backend_snapshot().phase != plx_playback_contract::Phase::Releasing
+        {
+            super::music_bar::finish(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
+                &mut app.pages, &mut app.runtime.bridge(&mut app.bridge));
+        } else if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && plx_media::player::ended(&app.player.session) == Some(true) {
             let handed_off_to_up_next = finish_playback(&mut app.player,
                 &mut app.adapters.player,
                 &mut app.repause_at,
@@ -3683,6 +3704,19 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
             app.pages.present.note_in_scope(plx_machine::present::Scope::Surface,
                 plx_machine::present::PresentEvent::Damage(plx_machine::present::Provenance::Lifecycle));
         }
+        // The mini-player bar (`app::music_bar::settle`): lets go of a track the player page owns again or that ended,
+        // takes what it draws, and owes a frame when that changed (its progress moves once a second); a DOWN no page
+        // could take at its foot gives it focus.
+        {
+            let player_mounted = super::bridge::player(&app.pages).is_some();
+            let surface_up = app.pages.surface_up();
+            let edge_down = app.pages.take_edge_down();
+            let bar = &mut app.bridge.music_bar;
+            let focused = edge_down && !surface_up && super::music_bar::take_focus(bar, &app.player.session);
+            if super::music_bar::settle(bar, &app.player.session, &app.adapters.player, player_mounted, surface_up) || focused {
+                app.note_presentation_damage(plx_machine::present::Provenance::Lifecycle);
+            }
+        }
         // …and the lab upload's toast, which expires on a clock rather than a spring.
         if crate::lab::update(&mut app.lab_toast, fr.now) {
             app.pages.present.note_in_scope(plx_machine::present::Scope::Surface,
@@ -3977,7 +4011,9 @@ fn finish_landed_play(app: &mut App, resume_prepared: bool) {
         #[cfg(feature = "play-feed")]
         let deferred = outcome == plx_media::player::BufferfeedStartOutcome::Deferred;
         let preview = plx_media::route::is_preview(&app.player.session);
-        if started && !matches!(app.route(), AppArg::Player) && !preview {
+        // …and a track kept under the mini-player bar is not an orphan: it plays on with no player page (`app::music_bar`).
+        let under_bar = app.bridge.music_bar.holds(&app.player.session);
+        if started && !matches!(app.route(), AppArg::Player) && !preview && !under_bar {
             log("pump_play: engine started off-route → restoring AppArg::Player");
             // The page is being taken off screen by a LANDING, not by a navigation. It
             // carried a `forward_leave(app.route())` teardown here until phase 12; every

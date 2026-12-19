@@ -27,6 +27,7 @@ pub mod hero_layout; // shared hero row geometry and meta line (Detail and the c
 pub mod hud_format; // the HUD plugin package format 1.0: descriptor table, strict parser, SVG subset checker (docs/hud-plugins.md)
 pub mod held_key; // the key-hold half of hold-to-scrub, shared by the player HUD and the trailer transport
 pub mod info_panel;
+pub mod mini_player; // the music bar along the bottom of every page while a track plays on (docs/music-plan.md, stage 8)
 pub mod more_menu; // the player's `…` overflow popover (holds the Stats for nerds toggle)
 pub mod player_hud;
 pub mod scrub_preview; // the still above the knob while scrubbing, from the part's BIF index

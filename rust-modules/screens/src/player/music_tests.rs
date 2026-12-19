@@ -104,7 +104,7 @@ fn a_tracks_transport_stays_up_and_one_back_leaves() {
     assert!(page.hud_up(&ps, later), "no picture to uncover: the transport stays up");
     let (handled, reqs) = back(&ps, &mut page, later + 16);
     assert_eq!(handled, Handled::Yes);
-    assert!(matches!(reqs.as_slice(), [PlayerReq::Exit]), "one BACK leaves a track: {reqs:?}");
+    assert!(matches!(reqs.as_slice(), [PlayerReq::Minimise]), "one BACK leaves a track, asking to keep it playing: {reqs:?}");
 }
 
 /// The album is the queue: Previous and Next are offered by the neighbours a track has, exactly as an episode's are.

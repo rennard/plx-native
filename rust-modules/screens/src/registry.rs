@@ -435,6 +435,11 @@ pub enum PlayerReq {
     /// failure read-out's own BACK escape all perform (`exit_player`; restructure phase 12,
     /// replacing `app/run.rs`'s direct calls to it from the player's own key arms).
     Exit,
+    /// **BACK on a playing music track**: leave the player page and keep the music playing under the mini-player
+    /// bar (`docs/music-plan.md`, stage 8; `app::music_bar`). The application decides whether the track can be
+    /// kept (it is playing or paused, with nothing failed) and otherwise leaves as [`PlayerReq::Exit`] does. STOP
+    /// still exits.
+    Minimise,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
