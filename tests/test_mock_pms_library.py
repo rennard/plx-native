@@ -554,6 +554,42 @@ class MusicFixture(unittest.TestCase):
         self.assertEqual(self.keys(unshuffled), [plain[2]] + [k for k in plain if k != plain[2]])
         self.assertEqual(pms.handle("PUT", "/playQueues/9/shuffle")[0], 404)
 
+    def test_the_playlists_are_listed_for_the_music_section_and_read_in_their_own_order(self):
+        pms = self.pms()
+        listed = get(pms, f"/playlists?type=15&playlistType=audio&sectionID={MUSIC_SECTION_KEY}&sort=titleSort")["Metadata"]
+        self.assertEqual([p["titleSort"] for p in listed], sorted(p["titleSort"] for p in listed))
+        self.assertEqual({p["type"] for p in listed}, {"playlist"})
+        self.assertEqual(get(pms, "/playlists?playlistType=video")["Metadata"], [])
+        self.assertEqual(get(pms, "/playlists?playlistType=audio&sectionID=1")["Metadata"], [])
+        for playlist in listed:
+            rk = playlist["ratingKey"]
+            self.assertEqual(get(pms, f"/playlists/{rk}")["Metadata"], [playlist])
+            items = get(pms, f"/playlists/{rk}/items")["Metadata"]
+            self.assertEqual(len(items), playlist["leafCount"])
+            self.assertEqual("composite" in playlist, bool(items), "an empty playlist has no picture")
+        window = get(pms, "/playlists/938002/items?X-Plex-Container-Start=50&X-Plex-Container-Size=50")
+        self.assertEqual((len(window["Metadata"]), window["totalSize"], window["offset"]), (10, 60, 50))
+        twice = self.keys(get(pms, "/playlists/938003/items"))
+        self.assertEqual((len(twice), twice[0]), (6, twice[5]))
+        self.assertEqual(pms.handle("GET", "/playlists/1")[0], 404)
+        self.assertEqual(get(MockPms(Library()), "/playlists?playlistType=audio")["Metadata"], [])
+
+    def test_a_playlists_audio_queue_is_asked_by_its_id(self):
+        pms = self.pms()
+        listed = self.keys(get(pms, "/playlists/938001/items"))
+
+        def queue(**more):
+            query = urllib.parse.urlencode({"type": "audio", "playlistID": "938001", "repeat": 0, **more})
+            status, _, data = pms.handle("POST", f"/playQueues?{query}")
+            self.assertEqual(status, 200)
+            return json.loads(data)["MediaContainer"]
+
+        plain = queue(key=f"/library/metadata/{listed[4]}", shuffle=0)
+        self.assertEqual((self.keys(plain), self.selected(plain)), (listed, listed[4]))
+        shuffled = queue(shuffle=1)
+        self.assertEqual(sorted(self.keys(shuffled)), sorted(listed))
+        self.assertNotEqual(self.keys(shuffled), listed)
+
     def test_a_track_stopped_past_the_threshold_counts_as_a_play(self):
         # docs/music-plan.md, stage 5: the timeline sequence a track's play posts, and its count.
         pms = self.pms()
@@ -589,6 +625,7 @@ class MusicFixture(unittest.TestCase):
     def test_off_by_default_and_the_generated_library_does_not_move(self):
         plain, fixture = Library(), Library(music=True)
         self.assertFalse(plain.music)
+        self.assertEqual(plain.playlists, {})
         self.assertEqual([s["key"] for s in plain.sections], ["1", "2"])
         self.assertFalse(any(it["type"] in ("artist", "album", "track") for it in plain.items.values()))
         for rk, item in plain.items.items():

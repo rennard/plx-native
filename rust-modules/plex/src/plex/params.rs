@@ -285,6 +285,12 @@ impl Ceiling {
 /// — tag-id values come from `section_directory` value lists. Paging: Start AND Size are
 /// always sent together — PMS silently ignores a lone size parameter
 /// (verified live on PMS 1.43.2, 2026-07-19).
+///
+/// **A query whose terms name [`PLAYLIST_TYPE`] is asked of `/playlists`**, with the section as its
+/// `sectionID`: a playlist belongs to the server and not to a library, so a section's own `/all` is not
+/// where one is listed. Everything else (sort, terms, window, `includeMeta`) is sent as for any listing.
+/// Not read from a server: the path and `sectionID` are the ones Plex Web and python-plexapi send
+/// (`docs/pms-api.md` §11).
 pub struct SectionQuery<'a> {
     pub section_key: i64,
     /// `sort=key[:desc]` value, e.g. "titleSort" / "addedAt:desc"; empty = server default.
@@ -295,6 +301,29 @@ pub struct SectionQuery<'a> {
     /// `includeMeta=1` — the response's `Meta.Type[]` carries the section's full server-driven
     /// Sort/Filter menus; request it on the first page of a section, skip on later pages.
     pub include_meta: bool,
+}
+
+/// The `type=` number of a playlist: the one listing a section is not asked for itself ([`SectionQuery`]).
+pub const PLAYLIST_TYPE: i64 = 15;
+
+impl SectionQuery<'_> {
+    /// The request path of this page, the paging window aside.
+    pub(super) fn path(&self) -> String {
+        let playlists = self.filters.iter().any(|(key, value)| key == "type" && *value == PLAYLIST_TYPE.to_string());
+        let mut b = if playlists {
+            super::client::QueryBuilder::new("/playlists".to_owned()).int("sectionID", self.section_key)
+        } else {
+            super::client::QueryBuilder::new(format!("/library/sections/{}/all", self.section_key))
+        };
+        if self.include_meta {
+            b = b.int("includeMeta", 1);
+        }
+        b = b.opt_str("sort", self.sort);
+        for (key, value) in self.filters {
+            b = b.str(key, value);
+        }
+        b.build()
+    }
 }
 
 /// Server-side stream selection for a part (`PUT /library/parts/{id}`) — the transcoder

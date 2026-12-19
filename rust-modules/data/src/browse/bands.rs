@@ -221,9 +221,10 @@ impl BandFamily {
                     _ => None,
                 };
             }
-            // No band family is proven for an album or a track listing either (`SecKind::Artist`
+            // No band family is proven for an album, a track or a playlist listing either (`SecKind::Artist`
             // above): no rail but the letters.
-            LibraryType::Seasons | LibraryType::Collections | LibraryType::Albums | LibraryType::Tracks => return None,
+            LibraryType::Seasons | LibraryType::Collections | LibraryType::Albums | LibraryType::Tracks
+            | LibraryType::Playlists => return None,
         }
         match key {
             "rating" => Some(Self::Rating),

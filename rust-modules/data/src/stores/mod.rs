@@ -98,7 +98,7 @@ pub struct Stores {
     pub person: person::PersonStore,
     pub collection: collection::CollectionStore,
     pub livetv: livetv::LiveTvStore,
-    /// An artist's page and an album's page (`stores::music`). Appended last, like its `StoreId`.
+    /// An artist's, an album's and a playlist's page (`stores::music`). Appended last, like its `StoreId`.
     pub music: music::MusicStore,
     pub search: search::SearchStore,
     /// The player's subtitle search & download (`crate::subsearch`). Appended last.
@@ -822,7 +822,7 @@ pub enum StoreId {
     Notify,
     /// Independent DVR lineup and guide; appended without moving recorded ordinals.
     LiveTv,
-    /// An artist's page and an album's page (`stores::music`); appended without moving recorded
+    /// An artist's, an album's and a playlist's page (`stores::music`); appended without moving recorded
     /// ordinals.
     Music,
 }
@@ -871,9 +871,9 @@ pub enum StoreJob {
     /// One collection page request (resolve, header or children), emitted by the Collection pump
     /// and addressed by the listing's generation. One is out at a time.
     Collection(plx_machine::job::Job<crate::collection::CollectionReq>, crate::collection::CollectionPort),
-    /// One music page request (an artist's or an album's own record, or one window of its
+    /// One music page request (an artist's, an album's or a playlist's own record, or one window of its
     /// listing), emitted by the Music pump and addressed by the request epoch its page was opened
-    /// under. One is out per page, so at most two at once, each answering into its page's mailbox
+    /// under. One is out per page, so at most three at once, each answering into its page's mailbox
     /// (the port names it).
     Music(plx_machine::job::Job<music_job::MusicReq>, music_job::MusicPort),
     /// One person fetch (a plex.tv read, or a read of one registered server), emitted by the Person

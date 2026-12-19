@@ -554,7 +554,8 @@ player, transport and tracks auditors, and is counted once in the themes above.
   *Verified:* Still open: no Trending, Activity, Find Friends or Profile destinations exist. The
   local tab vocabulary is fixed and no longer coupled to the discovered section count.
 
-- **Playlists have no representation** — `minor` / `medium`
+- **Video playlists have no representation** — `minor` / `medium`
+  *This fork (2026-12-18):* audio playlists are listed in a music library and have a page (`docs/music-plan.md`, stage 6); what follows is about video playlists.
   The official rail has a Playlists entry; video playlists are movie/show content. We drop playlist hubs on the home screen and have no playlist listing, screen, or client op.
   *Where:* rust-modules/src/plex/library.rs (GET /playlists?playlistType=video and GET /playlists/{id}/items), rust-modules/src/browse.rs (a playlist-backed listing) + a rail/tab entry and reuse of rust-modules/src/ui/library.rs's grid.
   *Verified:* Confirmed: pms.rs:235 const SKIP: [&str;6] = ["album","artist","track","photo","clip","playlist"] filters playlist hubs out of the home shelves (matched on hub.kind at pms.rs:249 and again per-item at pms.rs:268); the only other 'playlist' hit in the tree is the doc line at pms.rs:225. plex/library.rs's full public surface is sections, section_items, section_items_paged, section_items_query, section_directory, metadata, metadata_many, children, all_leaves, related, scrobble, unscrobble, select_streams, direct_play_url — no /playlists, no /playlists/{id}/items. minor/medium fair; browse.rs woul

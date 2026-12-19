@@ -449,7 +449,7 @@ impl Stores {
                 ContentArg::Catalog { .. } => {}
                 // A music page is read again when it is closed and opened, never when the server's
                 // library changes under it (`stores::music`, "Not in it"), so it owes no read-back.
-                ContentArg::Artist(_) | ContentArg::Album(_) => {}
+                ContentArg::Artist(_) | ContentArg::Album(_) | ContentArg::Playlist(_) => {}
             }
         }
         Held { cards, details }

@@ -1038,6 +1038,25 @@ mod contract_tests {
         assert!(browse.held_keys(SectionAddress { epoch: target.epoch + 1, ..target }).is_empty(), "a stale address holds nothing");
     }
 
+    /// **A playlist on screen is not read back**: it has no view state, and the read-back asks
+    /// `/library/metadata` for the keys it is owed, which a playlist is not filed under
+    /// (a simulator walk of 2026-12-18: 404 for the whole batch when the page opened).
+    #[test]
+    fn a_listing_of_playlists_owes_no_read_back() {
+        let _guard = plx_base::testlock::serial();
+        plx_plex::plex::reset_servers_for_test();
+        let mut browse = BrowseStore::default();
+        browse.seed_two_source_table_for_test();
+        crate::browse::seed_playlists_for_owner_test(&mut browse.state, 4);
+        let id = browse.hubs_snapshot().view().id().unwrap();
+        let target = SectionAddress { epoch: id.epoch, sid: id.sid, section: id.section };
+        browse.run_for_test(BrowseCmd::Addressed { target, work: LibraryWork::Want { lo: 0, hi: 4, focus: None } });
+        assert!(browse.held_keys(target).is_empty());
+        crate::browse::seed_items_for_owner_test(&mut browse.state, 4);
+        browse.run_for_test(BrowseCmd::Addressed { target, work: LibraryWork::Want { lo: 0, hi: 4, focus: None } });
+        assert_eq!(browse.held_keys(target).len(), 4, "films in the same window are");
+    }
+
     /// `hubs_committed` is the drawn set: nothing before the first publication, and still nothing
     /// while a landing is only staged behind the gate; a stale address has none.
     #[test]

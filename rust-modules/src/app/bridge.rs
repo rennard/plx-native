@@ -200,7 +200,7 @@ pub(crate) struct AppViews<'a> {
     pub(crate) search: plx_data::search::view::SearchView<'a>,
     pub(crate) person: plx_data::person::PersonView<'a>,
     pub(crate) collection: plx_data::collection::CollectionView<'a>,
-    /// The Music store's two pages (`stores::music`), read by an artist's and an album's page.
+    /// The Music store's three pages (`stores::music`), read by an artist's, an album's and a playlist's page.
     pub(crate) music: plx_data::stores::music::MusicView<'a>,
     pub(crate) livetv: plx_data::livetv::LiveTvView<'a>,
     /// Stage A of the store-ownership migration (`docs/stores-as-machines.md`): the owner's

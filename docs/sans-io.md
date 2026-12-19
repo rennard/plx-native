@@ -636,9 +636,9 @@ worker start and the `client_for` read inside that worker are gone too. The hous
   lane and never started a worker of its own, so no ledger line moved. It is the Collection shape
   (`MusicReq` with the `ClientKey` its step decided on, `MusicPort`, `finish_music_job`,
   `StoreRunner::start_music` and `launch_music`, `Bridge::music_run` and `Bridge::music_pump`, taped
-  as `"store":"music"`) with three differences. It holds two pages, an artist's and an album's, each
-  with its own mailbox (`MusicSlot`, the tape's `slot`), so a pump emits up to two jobs, the artist's
-  first, and takes each landing at a call site of its own (`Slot::pump` is `#[track_caller]`, for
+  as `"store":"music"`) with three differences. It holds three pages, an artist's, an album's and a playlist's, each
+  with its own mailbox (`MusicSlot`, the tape's `slot`), so a pump emits up to three jobs, in slot
+  order, and takes each landing at a call site of its own (`Slot::pump` is `#[track_caller]`, for
   the paced dump's one claim per call site). Its port's `refused` is `Fetch::refuse_for`, and the
   step reads `take_refused` at the head of the next pump and backs off, as the paragraph above
   describes. And the step releases the claim for an answer a replay supplied

@@ -18,6 +18,8 @@ pub enum ContentArg {
     /// store's slot of that kind is opened on. Appended, so the recorded tags above stand.
     Artist(crate::stores::music::MusicRef),
     Album(crate::stores::music::MusicRef),
+    /// A playlist's page (stage 6): the Music store's third slot. Appended for the same reason.
+    Playlist(crate::stores::music::MusicRef),
 }
 
 impl plx_machine::machine::LogicalState for ContentArg {
@@ -32,6 +34,7 @@ impl plx_machine::machine::LogicalState for ContentArg {
             Self::Catalog { hex } => { c.u32(4).str(&crate::watchlist::encode_hex(hex)); }
             Self::Artist(id) => { c.u32(5).u32(u32::from(id.sid.raw())).str(&id.rk).str(&id.name); }
             Self::Album(id) => { c.u32(6).u32(u32::from(id.sid.raw())).str(&id.rk).str(&id.name); }
+            Self::Playlist(id) => { c.u32(7).u32(u32::from(id.sid.raw())).str(&id.rk).str(&id.name); }
         }
     }
     fn probe(&self, out: &mut String) { out.push_str("content_arg"); }
@@ -49,7 +52,8 @@ impl ContentArg {
                 a == b && x == y,
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
             (Self::Catalog { hex: a }, Self::Catalog { hex: b }) => a == b,
-            (Self::Artist(a), Self::Artist(b)) | (Self::Album(a), Self::Album(b)) => a.same_item(b),
+            (Self::Artist(a), Self::Artist(b)) | (Self::Album(a), Self::Album(b))
+                | (Self::Playlist(a), Self::Playlist(b)) => a.same_item(b),
             _ => false,
         }
     }

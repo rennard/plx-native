@@ -340,6 +340,7 @@
   "browse.kind.artists": "Выканаўцы",
   "browse.kind.albums": "Альбомы",
   "browse.kind.tracks": "Трэкі",
+  "browse.kind.playlists": "Плэйлісты",
   "browse.count.artists": {
     "one": "{count} выканаўца",
     "few": "{count} выканаўцы",
@@ -358,8 +359,15 @@
     "many": "{count} трэкаў",
     "other": "{count} трэка"
   },
+  "browse.count.playlists": {
+    "one": "{count} плэйліст",
+    "few": "{count} плэйлісты",
+    "many": "{count} плэйлістоў",
+    "other": "{count} плэйліста"
+  },
   "browse.library.no_albums": "У бібліятэцы «{library}» няма альбомаў",
   "browse.library.no_tracks": "У бібліятэцы «{library}» няма трэкаў",
+  "browse.library.no_playlists": "У бібліятэцы «{library}» няма плэйлістоў",
   "browse.music.singles_eps": "Сінглы і EP",
   "browse.music.live": "Канцэртныя альбомы",
   "browse.music.compilations": "Зборнікі",

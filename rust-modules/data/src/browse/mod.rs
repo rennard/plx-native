@@ -399,7 +399,7 @@ pub struct BrowseSection {
 /// in a TV library — and the only type the user's Unwatched/Genre filters and the client-side
 /// Plays sort apply to without qualification. Which values a section offers is
 /// [`LibraryType::offered`]: a movie library lists its films or its collections, a TV library its
-/// shows, seasons, episodes or collections, a music library its artists, albums or tracks.
+/// shows, seasons, episodes or collections, a music library its artists, albums, tracks or playlists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LibraryType {
     #[default]
@@ -415,6 +415,11 @@ pub enum LibraryType {
     /// other, and nothing about either listing is assumed beyond the `type=` it is asked with.
     Albums,
     Tracks,
+    /// The audio playlists that hold tracks of this music library (`type=15&playlistType=audio`). The one
+    /// listing a section does not answer itself: a playlist belongs to the server, so the read is
+    /// `/playlists?sectionID=` ([`plx_plex::plex::SectionQuery`] says how it is told apart). This
+    /// fork's, and NOT read from a server (`docs/pms-api.md` §11).
+    Playlists,
 }
 
 impl LibraryType {
@@ -423,7 +428,7 @@ impl LibraryType {
         match kind {
             SecKind::Movie => &[Self::Primary, Self::Collections],
             SecKind::Show => &[Self::Primary, Self::Seasons, Self::Episodes, Self::Collections],
-            SecKind::Artist => &[Self::Primary, Self::Albums, Self::Tracks],
+            SecKind::Artist => &[Self::Primary, Self::Albums, Self::Tracks, Self::Playlists],
         }
     }
 
@@ -433,7 +438,7 @@ impl LibraryType {
 
     /// `n` of what this listing holds, in the same words every other count of it wears: "185
     /// films", "40 shows", "6 seasons", "12 episodes", "9 items" (a collection listing), "31 artists",
-    /// "212 albums", "2,904 tracks". The ONE
+    /// "212 albums", "2,904 tracks", "8 playlists". The ONE
     /// source of the noun beside a number, shared by the Sources list's "185 films" line and the
     /// Library header's "37 of 120 films" read-out, so a count never changes its noun by screen.
     pub fn count_label(self, kind: SecKind, n: i64) -> String {
@@ -447,6 +452,7 @@ impl LibraryType {
             (Self::Collections, _) => msg::browse_search_items(n),
             (Self::Albums, _) => msg::browse_count_albums(n),
             (Self::Tracks, _) => msg::browse_count_tracks(n),
+            (Self::Playlists, _) => msg::browse_count_playlists(n),
         }
     }
 
@@ -462,6 +468,7 @@ impl LibraryType {
             (Self::Collections, _) => plx_os::i18n::msg::browse_kind_collections_in(locale),
             (Self::Albums, _) => plx_os::i18n::msg::browse_kind_albums_in(locale),
             (Self::Tracks, _) => plx_os::i18n::msg::browse_kind_tracks_in(locale),
+            (Self::Playlists, _) => plx_os::i18n::msg::browse_kind_playlists_in(locale),
         }
     }
 
@@ -478,6 +485,7 @@ impl LibraryType {
             (Self::Collections, _) => plx_os::i18n::msg::browse_library_no_collections(library),
             (Self::Albums, _) => plx_os::i18n::msg::browse_library_no_albums(library),
             (Self::Tracks, _) => plx_os::i18n::msg::browse_library_no_tracks(library),
+            (Self::Playlists, _) => plx_os::i18n::msg::browse_library_no_playlists(library),
         }
     }
 
@@ -494,22 +502,26 @@ impl LibraryType {
             (Self::Collections, _) => Some(18),
             (Self::Albums, _) => Some(9),
             (Self::Tracks, _) => Some(10),
+            (Self::Playlists, _) => Some(plx_plex::plex::PLAYLIST_TYPE),
         }
     }
 
     /// The `type=` term of a listing of this type ([`Self::plex_type`]) as the wire pair a listing
     /// request carries: empty for the section's own default listing. The first of
-    /// [`SecState::query_filters`]' terms, and the whole of what the genre list is asked with.
+    /// [`SecState::query_filters`]' terms, and the whole of what the genre list is asked with. A
+    /// playlist listing names the audio ones beside it: a server's video playlists are no music.
     pub fn type_terms(self, kind: SecKind) -> Vec<(String, String)> {
-        self.plex_type(kind).map(|ty| ("type".to_owned(), ty.to_string())).into_iter().collect()
+        let mut terms: Vec<_> = self.plex_type(kind).map(|ty| ("type".to_owned(), ty.to_string())).into_iter().collect();
+        if self == Self::Playlists { terms.push(("playlistType".to_owned(), "audio".to_owned())); }
+        terms
     }
 
     /// Do the Unwatched and Genre filters apply? A collection has no watch state of its own and
-    /// no genre, so both are hidden — and not sent — while collections are listed. The section's
+    /// no genre, and nor has a playlist, so both are hidden — and not sent — while either is listed. The section's
     /// Unwatched switch is kept for when its own type is listed again (a genre never survives a
     /// type change, in the session or in the saved view: it names one type's menu).
     pub fn filters(self) -> bool {
-        self != Self::Collections
+        !matches!(self, Self::Collections | Self::Playlists)
     }
 
     /// The word the saved view records this listing as ([`plx_plex::plex::session::LibraryView::listing`]):
@@ -523,6 +535,7 @@ impl LibraryType {
             Self::Collections => "collections",
             Self::Albums => "albums",
             Self::Tracks => "tracks",
+            Self::Playlists => "playlists",
         }
     }
 
@@ -535,6 +548,7 @@ impl LibraryType {
             "collections" => Some(Self::Collections),
             "albums" => Some(Self::Albums),
             "tracks" => Some(Self::Tracks),
+            "playlists" => Some(Self::Playlists),
             _ => None,
         }
     }
@@ -548,6 +562,7 @@ impl LibraryType {
             Self::Collections => 3,
             Self::Albums => 4,
             Self::Tracks => 5,
+            Self::Playlists => 6,
         }
     }
 }
@@ -596,12 +611,12 @@ impl SortEntry {
         match listing {
             LibraryType::Primary | LibraryType::Collections => self.key == "titleSort",
             LibraryType::Seasons | LibraryType::Episodes => self.key.split(',').next() == Some("show.titleSort"),
-            // No order of an album or a track listing is known to be the one its letters are
-            // counted in: no server has been read for either (`docs/pms-api.md` §11), and seasons
+            // No order of an album, a track or a playlist listing is known to be the one its letters are
+            // counted in: no server has been read for any of them (`docs/pms-api.md` §11), and seasons
             // and episodes show the answer is not always the listing's own title. Until one is, no
-            // sort is the title order, so neither listing shows a letters rail: a missing rail,
+            // sort is the title order, so none of these shows a letters rail: a missing rail,
             // never a jump that lands on the wrong row.
-            LibraryType::Albums | LibraryType::Tracks => false,
+            LibraryType::Albums | LibraryType::Tracks | LibraryType::Playlists => false,
         }
     }
 
@@ -1570,7 +1585,8 @@ impl BrowseState {
         if index == self.cur {
             let (lo, hi) = self.want;
             for i in lo..hi.min(st.items.len) {
-                if let Some(m) = st.items.get(i) {
+                // a playlist has no view state to read back, and is no item of the library it is listed under
+                if let Some(m) = st.items.get(i).filter(|m| m.kind != crate::pms::KIND_PLAYLIST) {
                     crate::stores::push_held(&mut keys, m.sid, &m.rk);
                 }
             }
@@ -4730,6 +4746,20 @@ pub fn seed_collections_for_owner_test(state: &mut BrowseState, n: usize) {
         title: format!("Collection {i}"),
         thumb: format!("/t/c{i}"),
         kind: crate::pms::KIND_COLLECTION,
+        child_count: i as i64 + 2,
+        ..Default::default()
+    });
+}
+
+#[cfg(test)]
+pub fn seed_playlists_for_owner_test(state: &mut BrowseState, n: usize) {
+    plx_base::testlock::assert_held("browse's section table (seed_collections_for_test)");
+    seed_listing_for_owner_test(state, n, |sid, i| crate::pms::PmsMovie {
+        sid,
+        rk: format!("5000{i}"),
+        title: format!("Collection {i}"),
+        thumb: format!("/t/c{i}"),
+        kind: crate::pms::KIND_PLAYLIST,
         child_count: i as i64 + 2,
         ..Default::default()
     });

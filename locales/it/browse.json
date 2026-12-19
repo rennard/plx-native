@@ -327,6 +327,7 @@
   "browse.kind.artists": "Artisti",
   "browse.kind.albums": "Album",
   "browse.kind.tracks": "Brani",
+  "browse.kind.playlists": "Playlist",
   "browse.count.artists": {
     "one": "{count} artista",
     "many": "{count} artisti",
@@ -342,8 +343,14 @@
     "many": "{count} brani",
     "other": "{count} brani"
   },
+  "browse.count.playlists": {
+    "one": "{count} playlist",
+    "many": "{count} di playlist",
+    "other": "{count} playlist"
+  },
   "browse.library.no_albums": "Nessun album in {library}",
   "browse.library.no_tracks": "Nessun brano in {library}",
+  "browse.library.no_playlists": "Nessuna playlist in {library}",
   "browse.music.singles_eps": "Singoli ed EP",
   "browse.music.live": "Album dal vivo",
   "browse.music.compilations": "Raccolte",

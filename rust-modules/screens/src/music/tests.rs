@@ -1,4 +1,4 @@
-//! Host tests for the artist's and the album's page: each mounted over a Music store with a page
+//! Host tests for the artist's, the album's and the playlist's page: each mounted over a Music store with a page
 //! stood ready (`MusicStore::install_*_for_test`), stepped with the events the container sends and
 //! read through the same `Focusable` the focus engine reads.
 //!
@@ -121,6 +121,14 @@ fn album_rig(tracks: Vec<TrackRow>) -> Rig<AlbumScreen> {
     Rig::new(store, AlbumScreen::new(ENTRY, album_ref()))
 }
 
+fn playlist_ref() -> MusicRef { MusicRef::new(ServerId::UNSET, "938001", "The Playlist") }
+
+fn playlist_rig(tracks: Vec<TrackRow>) -> Rig<AlbumScreen> {
+    let mut store = MusicStore::default();
+    store.install_playlist_for_test(playlist_ref(), tracks);
+    Rig::new(store, AlbumScreen::playlist(ENTRY, playlist_ref()))
+}
+
 fn ids<S: Focusable<MusicHost>>(screen: &S, cx: &Cx<'_, MusicHost>) -> Vec<(String, Role, Option<String>)> {
     plx_ui::a11y::listing::<MusicHost, _>(screen, cx).into_iter()
         .map(|a| (a.path.to_string(), a.role, a.subject.map(|s| s.into_owned()))).collect()
@@ -161,10 +169,59 @@ pub(crate) fn album_conforms() -> plx_ui::a11y::Namespaces {
     namespaces
 }
 
+/// The playlist's page through the id conformance (`ContentArg::Playlist`), ready and failed.
+pub(crate) fn playlist_conforms() -> plx_ui::a11y::Namespaces {
+    use plx_ui::a11y::conform;
+    let _guard = plx_base::testlock::serial();
+    let mut namespaces = Vec::new();
+    let rig = playlist_rig(track_list());
+    namespaces.push(conform::<MusicHost, _>(&rig.screen, &rig.cx()));
+    let mut failed = playlist_rig(Vec::new());
+    failed.store.set_status_for_test(MusicSlot::Playlist, MusicStatus::Failed);
+    failed.step(ScreenEvent::StoreChanged(plx_data::stores::StoreId::Music.ord(), 1));
+    namespaces.push(conform::<MusicHost, _>(&failed.screen, &failed.cx()));
+    namespaces
+}
+
+/// **A playlist's page is the album's over the playlist's own list**: it opens and closes the playlist's slot, keeps the
+/// playlist's order with no disc heading although its tracks come from several discs, and Play, a row and Shuffle all
+/// name the playlist as the queue's container.
+#[test]
+fn a_playlists_page_lists_its_own_order_and_plays_the_playlist() {
+    use plx_data::stores::music::MusicCmd;
+    use plx_data::stores::StoreCmd;
+    let _guard = plx_base::testlock::serial();
+    let mut rig = playlist_rig(vec![track("p3", 2, 9, "/p/3"), track("p1", 1, 1, "/p/1"), track("p2", 1, 4, "/p/2")]);
+    let opened = rig.step(ScreenEvent::Uncover);
+    assert!(matches!(opened.as_slice(),
+        [AppFx::Store(_, StoreCmd::Music(MusicCmd::Open { slot: MusicSlot::Playlist, id }))] if id.rk == "938001"));
+    let row = plx_ui::table::ROW_H;
+    let y = |n: usize| {
+        let cx = rig.cx();
+        let elem = find(&rig.screen, &cx, &format!("tracks.{n}")).expect("a row");
+        Focusable::<MusicHost>::place(&rig.screen, &elem, &cx, plx_ui::screen::At::SpringTarget).expect("placed").rect.y
+    };
+    assert_eq!((y(1) - y(0), y(2) - y(1)), (row, row), "no heading between two discs' tracks");
+
+    let want = plx_plex::plex::QueueOf::Playlist("938001".into());
+    for (id, at, shuffled) in [("head.play", 0, false), ("tracks.1", 1, false), ("head.shuffle", 0, true)] {
+        let elem = find(&rig.screen, &rig.cx(), id).expect("a control");
+        rig.focus(elem);
+        let asked = rig.step(ScreenEvent::Activate(elem));
+        assert_eq!(asked_tracks(&asked), Some((vec!["p3", "p1", "p2"], at)), "{id}");
+        assert!(matches!(asked.as_slice(), [AppFx::Content(ContentReq::Play {
+            play: PlayIntent::Tracks { container, shuffle, .. }, .. })] if *container == want && *shuffle == shuffled), "{id}");
+    }
+    let closed = rig.step(ScreenEvent::WillLeave(plx_machine::machine::Leave::ForGood));
+    assert!(matches!(closed.as_slice(),
+        [AppFx::Store(_, StoreCmd::Music(MusicCmd::Close { slot: MusicSlot::Playlist, .. }))]));
+}
+
 #[test]
 fn both_pages_answer_accessibility_ids_under_their_own_namespaces() {
     assert_eq!(artist_conforms(), ["artist", "artist"]);
     assert_eq!(album_conforms(), ["album", "album"]);
+    assert_eq!(playlist_conforms(), ["playlist", "playlist"]);
 }
 
 #[test]
@@ -247,13 +304,13 @@ fn shuffle_asks_for_the_albums_queue_shuffled_from_the_track_the_server_deals() 
     rig.focus(play);
     let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(1)));
     assert!(matches!(asked.as_slice(), [AppFx::Content(ContentReq::Play {
-        play: PlayIntent::Tracks { container, shuffle: false, .. }, .. })] if *container == album_ref().rk), "Play asks for the album's queue in order");
+        play: PlayIntent::Tracks { container, shuffle: false, .. }, .. })] if *container == plx_plex::plex::QueueOf::Item(album_ref().rk)), "Play asks for the album's queue in order");
     let shuffle = find(&rig.screen, &rig.cx(), "head.shuffle").expect("Shuffle");
     rig.focus(shuffle);
     let asked = rig.step(ScreenEvent::PressCommit(plx_machine::machine::PressId(2)));
     assert!(matches!(asked.as_slice(), [AppFx::Content(ContentReq::Play {
         play: PlayIntent::Tracks { container, shuffle: true, tracks, .. }, resume_ns: 0 })]
-        if *container == album_ref().rk && tracks.len() == 5), "Shuffle asks for it shuffled");
+        if *container == plx_plex::plex::QueueOf::Item(album_ref().rk) && tracks.len() == 5), "Shuffle asks for it shuffled");
 }
 
 #[test]
@@ -429,6 +486,7 @@ fn the_pages_names_are_their_route_words() {
     let album = AlbumScreen::new(ENTRY, album_ref());
     assert_eq!(Screen::<MusicHost>::name(&artist), "artist");
     assert_eq!(Screen::<MusicHost>::name(&album), "album");
+    assert_eq!(Screen::<MusicHost>::name(&AlbumScreen::playlist(ENTRY, playlist_ref())), "playlist");
 }
 
 /// The frame clears one draw lays down outside its painter (`gfx::frame_clear`), read from a
@@ -457,6 +515,7 @@ fn frame_clears<S: Screen<MusicHost> + Machine<MusicHost, Ev = ScreenEvent<Music
 fn both_pages_clear_the_frame_before_they_draw() {
     assert_eq!(frame_clears(&mut artist_rig(discography())), 1, "the artist's page");
     assert_eq!(frame_clears(&mut album_rig(track_list())), 1, "the album's page");
+    assert_eq!(frame_clears(&mut playlist_rig(track_list())), 1, "the playlist's page");
 }
 
 /// **A sideways move at a shelf's end stays on the shelf.** A shelf's group spans the page's width
@@ -491,6 +550,24 @@ fn right_and_left_at_a_shelfs_end_stay_on_the_shelf() {
     engine.set(cx.owner, key(last), Focusable::<MusicHost>::group_of(&rig.screen, &last, &cx), By::Restore);
     assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Down, &cx), Outcome::Moved { to, .. } if to == key(below)),
         "Down still reaches the shelf below");
+}
+
+/// **Right on Play reaches Shuffle and Left goes back**, on the album's page and the playlist's. The other tests
+/// reach Shuffle by its id; a simulator walk of 2026-12-18 found that no key did.
+#[test]
+fn right_and_left_walk_between_play_and_shuffle() {
+    use plx_ui::focus::{FocusEngine, Outcome};
+    use plx_ui::screen::Dir;
+    let _guard = plx_base::testlock::serial();
+    for rig in [album_rig(track_list()), playlist_rig(track_list())] {
+        let cx = rig.cx();
+        let (play, shuffle) = (find(&rig.screen, &cx, "head.play").expect("Play"), find(&rig.screen, &cx, "head.shuffle").expect("Shuffle"));
+        let mut engine = FocusEngine::new();
+        engine.set(cx.owner, key(play), Focusable::<MusicHost>::group_of(&rig.screen, &play, &cx), By::Restore);
+        assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Right, &cx), Outcome::Moved { to, .. } if to == key(shuffle)), "Right");
+        assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Right, &cx), Outcome::Nothing), "the row ends at Shuffle");
+        assert!(matches!(engine.move_dir(cx.owner, &rig.screen, &[], Dir::Left, &cx), Outcome::Moved { to, .. } if to == key(play)), "Left");
+    }
 }
 
 /// Tick the page `frames` times, as the container does between events.

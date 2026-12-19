@@ -168,7 +168,7 @@ impl Fx {
         assert!(plx_net::net::global_init());
         let sid = plx_plex::plex::register_for_test("music-queue", "127.0.0.1", self.pms.port, "token", "music-client");
         let rows = Self::rows(sid);
-        let queue = if container { TrackQueue::of_container(ALBUM, rows) } else { TrackQueue::new(rows) };
+        let queue = if container { TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), rows) } else { TrackQueue::new(rows) };
         let mut env = ResolveEnv::snapshot(&self.ps, plx_data::stores::metadata::MetadataStore::default().view(), sid, rk);
         env.track = Some(queue.shuffled(shuffle));
         env.uri_preflight_port = Some(ResolvePort::new(
@@ -279,7 +279,7 @@ fn album_request(sid: ServerId, rk: &str, shuffle: bool) -> PlaybackRequest {
         sid, rk: rk.into(), part: String::new(), vcodec: String::new(), acodec: String::new(), title: String::new(),
         ctx: String::new(), preview: false, live: None, version: None, show_rk: String::new(),
         adopted_play_queue: None,
-        track: Some(TrackQueue::of_container(ALBUM, Fx::rows(sid)).shuffled(shuffle)),
+        track: Some(TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), Fx::rows(sid)).shuffled(shuffle)),
     }
 }
 
@@ -305,7 +305,7 @@ fn the_landing_settles_a_request_that_named_no_track_on_the_servers_choice() {
     assert_eq!(request.ctx, "Artist \u{00b7} Album");
     let queue = request.track.as_ref().unwrap();
     assert_eq!(queue.rows().iter().map(|r| r.rk.as_str()).collect::<Vec<_>>(), ["936043", "936042", "936041"]);
-    assert_eq!((queue.container(), queue.shuffle()), (ALBUM, true));
+    assert_eq!((queue.container().key(), queue.shuffle()), (ALBUM, true));
     assert_eq!(crate::route::playing_track(&ps).map(|row| row.item_id), Some(503));
     // SAFETY: the HUD buffer is a NUL-terminated fixed array the session owns.
     let title = unsafe { std::ffi::CStr::from_ptr(crate::route::title_cptr(&ps)) };
@@ -339,10 +339,10 @@ fn the_end_of_a_track_follows_the_queues_repeat() {
     let mut ps = PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
     let sid = ServerId::from_raw(4);
-    let queue = TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2]));
+    let queue = TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), server_rows(sid, &[0, 1, 2]));
     let next = |ps: &PlaybackSession| match music_successor(ps) {
         Some(crate::route::Successor::Row(row)) => Some(row.rk),
-        Some(crate::route::Successor::Again(queue)) => Some(format!("again {}", queue.container())),
+        Some(crate::route::Successor::Again(queue)) => Some(format!("again {}", queue.container().key())),
         None => None,
     };
     mark_track_for_test(&mut ps, queue.clone(), sid, "936042");
@@ -368,7 +368,7 @@ fn shuffle_mid_track_reorders_the_servers_queue_and_installs_it() {
     let mut fx = Fx::new(Server::Answers);
     assert!(plx_net::net::global_init());
     let sid = plx_plex::plex::register_for_test("music-queue", "127.0.0.1", fx.pms.port, "token", "music-client");
-    let queue = TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2]));
+    let queue = TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), server_rows(sid, &[0, 1, 2]));
     mark_track_for_test(&mut fx.ps, queue, sid, "936042");
     fx.ps.pq_id = "77".into();
     fx.ps.pq_item_id = "502".into();
@@ -392,7 +392,7 @@ fn a_reorder_that_lands_after_a_step_is_dropped() {
     let mut ps = PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
     let sid = ServerId::from_raw(4);
-    mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])), sid, "936043");
+    mark_track_for_test(&mut ps, TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), server_rows(sid, &[0, 1, 2])), sid, "936043");
     ps.pq_id = "77".into();
     ps.pq_item_id = "503".into();
     REORDER_SLOT.lock().unwrap().push(ReorderLanding {
@@ -410,7 +410,7 @@ fn the_older_of_two_reorder_answers_never_replaces_the_newer() {
     let mut ps = PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
     let sid = ServerId::from_raw(4);
-    mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])), sid, "936042");
+    mark_track_for_test(&mut ps, TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), server_rows(sid, &[0, 1, 2])), sid, "936042");
     (ps.pq_id, ps.pq_item_id, ps.pq_version) = ("77".into(), "502".into(), 1);
     let landing = |shuffle, version, order: &[usize]| ReorderLanding {
         sid, pq_id: "77".into(), item_id: "502".into(), shuffle, answer: Some((version, server_rows(sid, order))) };
@@ -426,7 +426,7 @@ fn a_refused_reorder_puts_the_shuffle_flag_back() {
     let mut ps = PlaybackSession::IDLE;
     let _g = fresh_registry(&mut ps);
     let sid = ServerId::from_raw(4);
-    mark_track_for_test(&mut ps, TrackQueue::of_container(ALBUM, server_rows(sid, &[0, 1, 2])).shuffled(true), sid, "936042");
+    mark_track_for_test(&mut ps, TrackQueue::of_container(plx_plex::plex::QueueOf::Item(ALBUM.into()), server_rows(sid, &[0, 1, 2])).shuffled(true), sid, "936042");
     (ps.pq_id, ps.pq_item_id) = ("77".into(), "502".into());
     REORDER_SLOT.lock().unwrap().push(ReorderLanding {
         sid, pq_id: "77".into(), item_id: "502".into(), shuffle: true, answer: None });

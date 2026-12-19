@@ -463,15 +463,15 @@ class ReplayFixtures(unittest.TestCase):
         """Actual CLI and actual guard, without executing any outbound operation."""
         source = os.path.join(self.FIXTURES, 'v13-owned-input-content')
         expected = {
-            'manifest.json': 'eb7e2d4215df27162bcd477ab6d53998743bcaa34c26664aecccd443c5339e1b',
-            'rec-0000.jsonl': 'c7958d4f9a60b3a0f28595b7aec4febf684302954b87d45cb0c3a93e771cda6c',
+            'manifest.json': '18c771436f71585e07e02a61b25383cb35ac710cf95a50734777b4c51b269dcc',
+            'rec-0000.jsonl': '95cf314279bc69105826e62f70a502fa1223fafac29865244d555f60a4abbb7e',
         }
         for name, digest in expected.items():
             with open(os.path.join(source, name), 'rb') as f:
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest(), digest)
         with open(os.path.join(source, 'manifest.json'), encoding='utf-8') as f:
             original = json.load(f)
-        self.assertEqual((original['schema'], original['state_fp']), (3, 8028176673280089850))
+        self.assertEqual((original['schema'], original['state_fp']), (3, 152120852820886460))
         with tempfile.TemporaryDirectory() as root:
             subprocess.run(['git', 'init', '-q', root], check=True)
             fixtures = os.path.join(root, 'tests', 'fixtures', 'replay')
@@ -487,6 +487,7 @@ class ReplayFixtures(unittest.TestCase):
                      ('raw-producer', ('anchor',), 'DELETE', True),
                      ('legal-enum', ('init', 'data', 'ui_preferences', 'subtitle_size'), 'large', True),
                      ('unknown-fp', ('state_fp',), 15567541324829359260, False),
+                     ('pre-playlist-page-v13-fp', ('state_fp',), 8028176673280089850, False),
                      ('pre-music-pages-v13-fp', ('state_fp',), 1138700787614915019, False),
                      ('pre-media-delete-v13-fp', ('state_fp',), 9368468189897822625, False),
                      ('pre-whats-on-v13-fp', ('state_fp',), 8363262880582770195, False),
@@ -708,8 +709,8 @@ class ReplayFixtures(unittest.TestCase):
             '6-settings-family': 4239819007634745513,
             '12-filmography-detail-return': 4239819007634745513,
             '12-filmography-detail-return-current': 13512213413816145485,
-            'v13-owned-input-content': 8028176673280089850,
-            '13-by-id-filmography': 8028176673280089850,
+            'v13-owned-input-content': 152120852820886460,
+            '13-by-id-filmography': 152120852820886460,
         })
 
     def _tool(self, *args):
@@ -11647,7 +11648,7 @@ class FpsMock(unittest.TestCase):
                                  "library-idle", "collection-page", "person-page", "search-type",
                                  "show-detail", "home-hold", "collection-hold", "home-tap",
                                  "collection-tap", "watchlist-idle", "catalog-idle",
-                                 "artist-idle", "album-idle",
+                                 "artist-idle", "album-idle", "playlist-idle",
                                  "fixed-480p-reencode-declaration",
                                  "boost-remux-declares-source-rate"})
         self.assertEqual(len(runnable) + len(skipped), len(self.scenes))
@@ -11663,12 +11664,12 @@ class FpsMock(unittest.TestCase):
                                                    *self.PAGING_SURFACES,
                                                    "library-shelves-deep", "library-burst",
                                                    "library-hold",
-                                                   "artist-idle", "album-idle",
+                                                   "artist-idle", "album-idle", "playlist-idle",
                                                    "fixed-480p-reencode-declaration",
                                                    "boost-remux-declares-source-rate"])
         self.assertIn("--mock", skipped[0][1])
         self.assertIn("home-grid", {s["name"] for s in runnable})
-        self.assertEqual(len(runnable), len(self.scenes) - 13 - len(self.PAGING_SURFACES))
+        self.assertEqual(len(runnable), len(self.scenes) - 14 - len(self.PAGING_SURFACES))
 
     def test_a_mock_scene_naming_a_library_item_carries_its_own_rating_key(self):
         # the overlay's ratingKey is the real server's; under --mock the scene opens `mock.rk`
@@ -11749,7 +11750,7 @@ class FpsMock(unittest.TestCase):
         self.assertEqual(self.mf.mock_server_args({"mock": {"section_hubs": 9}}),
                          ["--section-hubs", "9"])
         # the music pages' scenes ask the seeded library for its music section, and nothing else does
-        for name in ("artist-idle", "album-idle"):
+        for name in ("artist-idle", "album-idle", "playlist-idle"):
             self.assertEqual(self.mf.mock_server_args(self.scenes[name]), ["--music"])
             self.assertTrue(self.scenes[name]["mock"]["only"], name)
         self.assertEqual(run.fps_trigger_files(self.mf.mock_scene(self.scenes["album-idle"])),

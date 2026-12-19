@@ -257,7 +257,7 @@ fn reset_wipes_the_catalog_and_re_arms_the_fetch() {
 
 /// The Home hub list of a real PMS carries a hub whose key is `/playlists/all` (it honours the
 /// window: measured, see docs/pms-api.md, "Paging, observed"). It never reaches a shelf: the hub's
-/// type is `playlist`, and a playlist is not a type a card shows (`listable`), whether the hub says
+/// type is `playlist`, and a playlist is not a type a shelf shows (`listable`), whether the hub says
 /// `playlist` or `mixed`. So `is_pageable_hub_key` admits nothing for it, and a row that cannot
 /// exist has no preview to keep.
 #[test]

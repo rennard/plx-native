@@ -327,6 +327,7 @@
   "browse.kind.artists": "Artistes",
   "browse.kind.albums": "Àlbums",
   "browse.kind.tracks": "Pistes",
+  "browse.kind.playlists": "Llistes",
   "browse.count.artists": {
     "one": "{count} artista",
     "many": "{count} artistes",
@@ -342,8 +343,14 @@
     "many": "{count} pistes",
     "other": "{count} pistes"
   },
+  "browse.count.playlists": {
+    "one": "{count} llista",
+    "many": "{count} de llistes",
+    "other": "{count} llistes"
+  },
   "browse.library.no_albums": "No hi ha àlbums a {library}",
   "browse.library.no_tracks": "No hi ha pistes a {library}",
+  "browse.library.no_playlists": "No hi ha llistes a {library}",
   "browse.music.singles_eps": "Senzills i EP",
   "browse.music.live": "Àlbums en directe",
   "browse.music.compilations": "Recopilatoris",

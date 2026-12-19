@@ -314,6 +314,7 @@
   "browse.kind.artists": "Interpreten",
   "browse.kind.albums": "Alben",
   "browse.kind.tracks": "Titel",
+  "browse.kind.playlists": "Playlists",
   "browse.count.artists": {
     "one": "{count} Interpret",
     "other": "{count} Interpreten"
@@ -326,8 +327,13 @@
     "one": "{count} Titel",
     "other": "{count} Titel"
   },
+  "browse.count.playlists": {
+    "one": "{count} Playlist",
+    "other": "{count} Playlists"
+  },
   "browse.library.no_albums": "Keine Alben in {library}",
   "browse.library.no_tracks": "Keine Titel in {library}",
+  "browse.library.no_playlists": "Keine Playlists in {library}",
   "browse.music.singles_eps": "Singles & EPs",
   "browse.music.live": "Livealben",
   "browse.music.compilations": "Kompilationen",

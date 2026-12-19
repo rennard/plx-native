@@ -434,10 +434,17 @@ fn the_header_cluster_leaves_the_names_room_in_every_shipped_language() {
     for language in SHIPPED {
         let _lang = language_on_this_thread_for_test(language);
         let (_, widest) = page.header_right(&cx);
-        let width = plx_ui::page_header::cluster_width(&widest, &measure);
-        let row = plx_ui::page_header::TEXT_X1 - plx_ui::page_header::TEXT_X0;
-        if width > row * 0.6 {
-            out.push(format!("{}: right cluster {width:.0}px of a {row:.0}px row", language.tag()));
+        // A Music library's row has one control more, so its names keep 30% of the row instead of 40%:
+        // still 500 px, a long name and the ellipsis that opens the rest.
+        let sorts: Vec<&str> = plx_data::sortfacts::SortFact::ALL.iter().map(|fact| fact.label()).collect();
+        let (_, music) = super::header::header_controls(None, CollectionsControl::Unknown, Listing::All,
+            Some((SecKind::Artist, plx_data::browse::LibraryType::Primary)), "", &sorts, &measure);
+        for (kind, widest, share) in [("movies", widest, 0.6), ("music", music, 0.7)] {
+            let width = plx_ui::page_header::cluster_width(&widest, &measure);
+            let row = plx_ui::page_header::TEXT_X1 - plx_ui::page_header::TEXT_X0;
+            if width > row * share {
+                out.push(format!("{} {kind}: right cluster {width:.0}px of a {row:.0}px row", language.tag()));
+            }
         }
     }
     assert!(out.is_empty(), "{}", out.join("\n"));

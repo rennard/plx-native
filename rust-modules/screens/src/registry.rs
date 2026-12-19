@@ -523,8 +523,9 @@ pub enum LibraryMenuKind {
     Sort, Filter, Genre, Sources, Type,
     /// The header's one Sort & Filter popover: Show / Sort / Filter sections, then (with two or more
     /// libraries of the kind on offer) the Sources list's per-server sections and a headerless
-    /// Favorite libraries block. `Sort`, `Filter` and
-    /// `Type` remain as the single-purpose menus the scripted pipeline names.
+    /// Favorite libraries block. `Sort` and `Filter` remain as the
+    /// single-purpose menus the scripted pipeline names; `Type` is also what a Music library's own header
+    /// control opens (`library::toolbar::LISTS`).
     SortFilter,
 }
 
@@ -1671,9 +1672,9 @@ pub enum PlayIntent {
         sid: plx_plex::plex::ServerId,
         tracks: Vec<plx_data::music::TrackRow>,
         start: usize,
-        /// The album or artist the tracks are of, whose server play queue plays them (`docs/music-plan.md`,
-        /// stage 4); empty for a track with none (a track's own page), which plays among `tracks` alone.
-        container: String,
+        /// The album, artist or playlist the tracks are of, whose server play queue plays them
+        /// (`docs/music-plan.md`, stage 4); empty for a track with none (a track's own page), which plays among `tracks` alone.
+        container: plx_plex::plex::QueueOf,
         /// Shuffled: the server deals the queue and its first track, and `start` names none.
         shuffle: bool,
     },
@@ -1686,8 +1687,8 @@ impl std::fmt::Debug for PlayIntent {
             Self::Movie { item, .. } => write!(f, "PlayIntent::Movie({}, {})", item.sid.raw(), item.rk),
             Self::Live { sid, dvr, channel, .. } => write!(f, "PlayIntent::Live({}, {dvr}, {channel})", sid.raw()),
             Self::Tracks { sid, tracks, start, container, shuffle } => write!(f,
-                "PlayIntent::Tracks({}, {} of {}, of {container}{})", sid.raw(),
-                tracks.get(*start).map_or("", |t| t.rk.as_str()), tracks.len(), if *shuffle { ", shuffled" } else { "" }),
+                "PlayIntent::Tracks({}, {} of {}, of {}{})", sid.raw(),
+                tracks.get(*start).map_or("", |t| t.rk.as_str()), tracks.len(), container.key(), if *shuffle { ", shuffled" } else { "" }),
         }
     }
 }
@@ -1712,8 +1713,8 @@ pub trait CollectionLike: AppLike + ScreenInputsLike + Sized {
     fn back_to<'a>(_cx: &Cx<'a, Self>) -> Option<std::borrow::Cow<'a, str>> { None }
 }
 
-/// A host publishing the Music store's two pages, borrowed from its concrete store owner for this
-/// frame: what an artist's page and an album's page read (`screens::music`).
+/// A host publishing the Music store's three pages, borrowed from its concrete store owner for this
+/// frame: what an artist's, an album's and a playlist's page read (`screens::music`).
 pub trait MusicLike: AppLike + Sized {
     fn music<'a>(cx: &Cx<'a, Self>) -> plx_data::stores::music::MusicView<'a>;
 
@@ -2067,9 +2068,10 @@ pub mod word {
     pub const ITEM_MENU: &str = "itemmenu";
     pub const PERSON: &str = "person";
     pub const COLLECTION: &str = "collection";
-    /// An artist's page and an album's page (`screens::music`).
+    /// An artist's page, an album's page and a playlist's page (`screens::music`).
     pub const ARTIST: &str = "artist";
     pub const ALBUM: &str = "album";
+    pub const PLAYLIST: &str = "playlist";
     pub const SETTINGS: &str = "settings";
     pub const PRIVACY: &str = "privacy";
     pub const LEGAL: &str = "legal";
@@ -2474,9 +2476,10 @@ pub mod page_id {
     pub const LIBRARY_RECOMMENDED: ScreenId = ScreenId(29);
     /// 31, forward of the Versions panel's 30: the Live TV page.
     pub const LIVETV: ScreenId = ScreenId(31);
-    /// 36 and 37, forward of the Now Playing sheet's 35: an artist's page and an album's page.
+    /// 36, 37 and 38, forward of the Now Playing sheet's 35: an artist's page, an album's and a playlist's.
     pub const ARTIST: ScreenId = ScreenId(36);
     pub const ALBUM: ScreenId = ScreenId(37);
+    pub const PLAYLIST: ScreenId = ScreenId(38);
 }
 
 /// **A screen argument: everything the container needs to mount one screen, and nothing else.**
@@ -2638,6 +2641,7 @@ impl AppArg {
             Self::Content(ContentArg::Catalog { .. }) => ("catalog", Content),
             Self::Content(ContentArg::Artist(_)) => (word::ARTIST, Content),
             Self::Content(ContentArg::Album(_)) => (word::ALBUM, Content),
+            Self::Content(ContentArg::Playlist(_)) => (word::PLAYLIST, Content),
             Self::Settings(_) | Self::FirstRunConsent(_) | Self::LibraryMenu(_)
             | Self::AccountMenu | Self::WatchlistMenu(_) | Self::ItemMenu(_)
             | Self::PlayerOverlay(_) | Self::AltSources(_) | Self::VersionsPanel(_)
@@ -2666,7 +2670,7 @@ impl AppArg {
     }
 }
 
-pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryCollections{section:u32},LibraryRecommended{section:u32},Search,Watchlist,LiveTv,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Catalog{hex:str},Artist{sid:u32,rk:str,name:str},Album{sid:u32,rk:str,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,LibraryFavourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryCollections{section:u32},LibraryRecommended{section:u32},Search,Watchlist,LiveTv,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Catalog{hex:str},Artist{sid:u32,rk:str,name:str},Album{sid:u32,rk:str,name:str},Playlist{sid:u32,rk:str,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,LibraryFavourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(page:u8)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      VersionsPanel{host:u32,sid:u32,rk:str,anchor:[u32;4],opener:Option<{entry:u32,elem:u32}>},\
@@ -2695,6 +2699,7 @@ pub fn every_page_arg() -> Vec<AppArg> {
         AppArg::Search, AppArg::Watchlist, AppArg::Player, AppArg::LiveTv,
         AppArg::Content(ContentArg::Artist(plx_data::stores::music::MusicRef::new(sid, "", ""))),
         AppArg::Content(ContentArg::Album(plx_data::stores::music::MusicRef::new(sid, "", ""))),
+        AppArg::Content(ContentArg::Playlist(plx_data::stores::music::MusicRef::new(sid, "", ""))),
     ]
 }
 
@@ -2840,6 +2845,7 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Catalog { .. }) => 27,
             AppArg::Content(ContentArg::Artist(_)) => page_id::ARTIST.0,
             AppArg::Content(ContentArg::Album(_)) => page_id::ALBUM.0,
+            AppArg::Content(ContentArg::Playlist(_)) => page_id::PLAYLIST.0,
             // 30, forward of the Recommended page's 29.
             AppArg::VersionsPanel(_) => 30,
             // 32, forward of the Live TV page's 31.
@@ -3037,6 +3043,7 @@ where
             AppArg::Content(ContentArg::Catalog { hex }) => Box::new(crate::catalog::CatalogScreen::new(entry, *hex)),
             AppArg::Content(ContentArg::Artist(id)) => Box::new(crate::music::artist::ArtistScreen::new(entry, id.clone())),
             AppArg::Content(ContentArg::Album(id)) => Box::new(crate::music::album::AlbumScreen::new(entry, id.clone())),
+            AppArg::Content(ContentArg::Playlist(id)) => Box::new(crate::music::album::AlbumScreen::playlist(entry, id.clone())),
             // the first-run Favourites screen is OWNED (§14: "retirement 5b Onboard"); the route
             // word stays the loop's while the loop still names the page
             AppArg::Onboard => Box::new(crate::onboard::OnboardScreen::first_run(
@@ -3570,7 +3577,9 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // `sid`, `rk` and the name shown until the record lands), `SCREEN_SHAPES` gains `ArtistScreen::SHAPE` and `AlbumScreen::SHAPE`,
 // and `LibraryLayout` records which tile its grid lists (`tiles:u32`: posters, stills or square covers) where it recorded
 // `episodes:bool`. Previous pin: 0x22dd_4185_44a1_1e06.
-const SCREEN_SHAPES_PIN: u64 = 0x79d1_e957_7969_ad97;
+// Playlists: `ARG_SHAPE` gains `Content::Playlist` (canon tag 7), whose page is the album's (`AlbumScreen::SHAPE` gains
+// `of:u32`, whose track list it is). Previous pin: 0x79d1_e957_7969_ad97.
+const SCREEN_SHAPES_PIN: u64 = 0xa706_229f_bdaf_c9ff;
 
 #[cfg(test)]
 mod arg_tests {
@@ -3974,6 +3983,7 @@ mod a11y_coverage_tests {
                 ContentArg::Catalog { .. } => Covered("Content::Catalog", crate::catalog::tests::catalog_conforms),
                 ContentArg::Artist(_) => Covered("Content::Artist", crate::music::tests::artist_conforms),
                 ContentArg::Album(_) => Covered("Content::Album", crate::music::tests::album_conforms),
+                ContentArg::Playlist(_) => Covered("Content::Playlist", crate::music::tests::playlist_conforms),
             },
             AppArg::Settings(page) => match page {
                 SettingsPage::Root => Covered("Settings::Root", || surface(SettingsPage::Root)),
@@ -4011,7 +4021,7 @@ mod a11y_coverage_tests {
     /// How many leaf arms the table has: the length of the census `every_arm()` builds, one entry per leaf arm of
     /// [`coverage`]. A new arm fails [`coverage`] to compile, and then this to pass until the census
     /// below holds it too.
-    const ARMS: usize = 56;
+    const ARMS: usize = 57;
 
     /// **A value of every leaf arm** the table names: the registry's own page and surface censuses, plus
     /// the arms those leave out (Filmography and every Settings page).

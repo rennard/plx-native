@@ -340,6 +340,7 @@
   "browse.kind.artists": "Исполнители",
   "browse.kind.albums": "Альбомы",
   "browse.kind.tracks": "Треки",
+  "browse.kind.playlists": "Плейлисты",
   "browse.count.artists": {
     "one": "{count} исполнитель",
     "few": "{count} исполнителя",
@@ -358,8 +359,15 @@
     "many": "{count} треков",
     "other": "{count} трека"
   },
+  "browse.count.playlists": {
+    "one": "{count} плейлист",
+    "few": "{count} плейлиста",
+    "many": "{count} плейлистов",
+    "other": "{count} плейлиста"
+  },
   "browse.library.no_albums": "В медиатеке «{library}» нет альбомов",
   "browse.library.no_tracks": "В медиатеке «{library}» нет треков",
+  "browse.library.no_playlists": "В медиатеке «{library}» нет плейлистов",
   "browse.music.singles_eps": "Синглы и EP",
   "browse.music.live": "Концертные альбомы",
   "browse.music.compilations": "Сборники",

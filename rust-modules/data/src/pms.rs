@@ -65,12 +65,14 @@ pub const KIND_COLLECTION: c_int = 4;
 pub const KIND_ARTIST: c_int = 5;
 pub const KIND_ALBUM: c_int = 6;
 pub const KIND_TRACK: c_int = 7;
+/// A playlist of tracks: a Music library's fourth listing (`LibraryType::Playlists`).
+pub const KIND_PLAYLIST: c_int = 8;
 
-/// Whether `kind` (a `PmsMovie::kind`) is an artist, an album or a track. A music row carries no
+/// Whether `kind` (a `PmsMovie::kind`) is an artist, an album, a track or a playlist of them. A music row carries no
 /// watch state and no resume point as a card ([`parse_item`]), has no item menu
 /// (`screens::item_menu::has_actions`) and stands for no Watchlist title.
 pub fn is_music_kind(kind: c_int) -> bool {
-    matches!(kind, KIND_ARTIST | KIND_ALBUM | KIND_TRACK)
+    matches!(kind, KIND_ARTIST | KIND_ALBUM | KIND_TRACK | KIND_PLAYLIST)
 }
 
 pub fn listable(type_str: &str) -> bool {
@@ -130,7 +132,7 @@ pub struct PmsMovie {
     #[serde(with = "record::blur_bits")]
     pub blur: [[f32; 3]; 4],
     pub has_blur: bool,
-    pub kind: c_int, // 0 = movie, 1 = show, 2 = season, 3 = episode, 4 = collection, 5 = artist, 6 = album, 7 = track
+    pub kind: c_int, // 0 = movie, 1 = show, 2 = season, 3 = episode, 4 = collection, 5 = artist, 6 = album, 7 = track, 8 = playlist
     pub resume_ms: i64,  // viewOffset — drives the Continue Watching resume bar
     pub show_rk: String, // parent show rk (episode: grandparent; season: parent); a track's album rk
     /// The title's catalog id, decoded once from `guid` (`plex://movie|show/<24 hex>`); `None` when
@@ -195,7 +197,7 @@ pub struct PmsMovie {
     /// `audienceRating` (0..10), or `None` when the server sent none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audience_rating: Option<f32>,
-    /// `leafCount` — a show/season's episode count.
+    /// `leafCount` — a show/season's episode count, a playlist's track count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaf_count: Option<u32>,
     /// `viewedLeafCount` — episodes watched.
@@ -655,6 +657,7 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
         "artist" => KIND_ARTIST,
         "album" => KIND_ALBUM,
         "track" => KIND_TRACK,
+        "playlist" => KIND_PLAYLIST,
         _ => 0,
     };
     let music = is_music_kind(m.kind);
@@ -732,6 +735,9 @@ pub fn parse_item(it: &plx_plex::plex::Metadata, sid: ServerId) -> PmsMovie {
     // album's there), then its album's (`parentThumb`), and the artist's only when it has neither.
     let thumb = if m.kind == KIND_TRACK {
         [&it.thumb, &it.parent_thumb, &it.grandparent_thumb].into_iter().find(|t| !t.is_empty()).unwrap_or(&it.thumb)
+    } else if m.kind == KIND_PLAYLIST && it.thumb.is_empty() {
+        // A playlist with no picture of its own is drawn as the server's composite of its covers.
+        &it.composite
     } else if it.grandparent_thumb.is_empty() {
         &it.thumb
     } else {
@@ -5254,6 +5260,15 @@ mod sort_info_tests {
             assert!(m.watchlist_subject().is_none(), "{}: no Watchlist title", m.title);
         }
         for kind in [KIND_MOVIE, KIND_SHOW, KIND_SEASON, KIND_EPISODE, KIND_COLLECTION] { assert!(!is_music_kind(kind), "{kind}"); }
+        // A playlist of tracks is one too: no watch mark, its size from `leafCount`, and the server's
+        // composite for a picture unless it was given one of its own.
+        let playlist = row(serde_json::json!({"type":"playlist","ratingKey":"938001","title":"Mix","playlistType":"audio",
+            "leafCount":12,"duration":2400000,"composite":"/playlists/938001/composite/1"}));
+        assert!(playlist.kind == KIND_PLAYLIST && is_music_kind(playlist.kind));
+        assert!(!playlist.watched && !playlist.unwatched && playlist.sort_info.is_none());
+        assert_eq!((playlist.leaf_count, playlist.thumb.as_str()), (Some(12), "/playlists/938001/composite/1"));
+        let own = row(serde_json::json!({"type":"playlist","ratingKey":"1","thumb":"/own","composite":"/made"}));
+        assert_eq!(own.thumb, "/own");
         // The pictures: an album and an artist are their own, a track is its cover.
         assert_eq!((artist.thumb.as_str(), album.thumb.as_str(), track.thumb.as_str()), ("/artist", "/album", "/album"));
         let coverless = row(serde_json::json!({"type":"track","ratingKey":"1","parentThumb":"/album","grandparentThumb":"/artist"}));

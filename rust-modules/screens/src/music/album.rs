@@ -1,6 +1,7 @@
 //! An album's page (`AppArg::Content(ContentArg::Album)`): the cover, the title, the artist and a
 //! line of facts, Play and Shuffle, then the tracks in playing order, under a heading per disc when
-//! the album has more than one. The Music store owns the read and the order
+//! the album has more than one. The same page is a playlist's (`ContentArg::Playlist`, [`Of`]): its
+//! tracks in the playlist's own order, numbered by place, each beside its artist. The Music store owns the read and the order
 //! (`plx_data::stores::music`, `plx_data::music::order_tracks`); this screen owns presentation.
 //!
 //! The track list is a list section of the page's `Stack` (`Kind::Custom` with one element per
@@ -10,7 +11,7 @@
 //! and this list has to scroll with the head above it in the page's one scroll.
 //!
 //! **A press asks, it starts nothing.** OK on a track, on Play or on Shuffle is a
-//! [`ContentReq::Play`] of a [`PlayIntent::Tracks`]: the album's tracks in playing order, the album
+//! [`ContentReq::Play`] of a [`PlayIntent::Tracks`]: the page's tracks in playing order, the album or playlist
 //! as the queue's container, and the place to start at (Shuffle's first track is the server's to
 //! deal). What plays them is the application's.
 
@@ -37,11 +38,32 @@ use super::{art_rect, crumb_band, status_bits, status_overlay, ART, ART_RES, COL
     STATUS_FRAME, TEXT_W};
 use crate::registry::{AppFx, ContentLike, ContentReq, MusicLike, PlayIntent};
 
+/// Whose track list the page is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Of { Album, Playlist }
+
+impl Of {
+    fn slot(self) -> MusicSlot {
+        match self { Of::Album => MusicSlot::Album, Of::Playlist => MusicSlot::Playlist }
+    }
+    /// The page's route word.
+    fn word(self) -> &'static str {
+        match self { Of::Album => crate::registry::word::ALBUM, Of::Playlist => crate::registry::word::PLAYLIST }
+    }
+    /// What the server's queue of `rk` is asked of.
+    fn queue(self, rk: &str) -> plx_plex::plex::QueueOf {
+        match self {
+            Of::Album => plx_plex::plex::QueueOf::Item(rk.to_owned()),
+            Of::Playlist => plx_plex::plex::QueueOf::Playlist(rk.to_owned()),
+        }
+    }
+}
+
 /// The page's sections, in document order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sec {
-    /// The cover, the title, the artist, the facts line and Play: drawn by the page, Play its one
-    /// focus element. Play is there from the moment the page enters, before the album is read: it
+    /// The cover, the title, the artist, the facts line, Play and Shuffle: drawn by the page, the two
+    /// controls its focus elements. Play is there from the moment the page enters, before the album is read: it
     /// is the page's first seat, and a page that enters with nothing to seat is left with no focus
     /// when its content lands. Until the tracks are read it is drawn disabled and OK does nothing.
     Head,
@@ -80,6 +102,9 @@ const NUM_W: f32 = 56.0;
 const NUM_GAP: f32 = theme::space::MD;
 /// The column a track's length is set in, right-aligned at the row's content edge.
 const LEN_W: f32 = 120.0;
+/// A playlist row's title takes this share of the room between its number and its length; the
+/// track's artist has the rest, past an MD gap.
+const TITLE_SHARE: f32 = 0.6;
 
 /// Where each row of the list stands, top to bottom: a heading per disc when the album has more
 /// than one, then that disc's tracks.
@@ -113,7 +138,7 @@ impl Rows {
     }
 }
 
-/// The album's facts line: its year, how many tracks it has and how long they run.
+/// The facts line: an album's year (a playlist has none), how many tracks it has and how long they run.
 fn meta_line(album: &AlbumPage) -> CString {
     let mut parts = Vec::new();
     if album.year > 0 { parts.push(album.year.to_string()); }
@@ -146,6 +171,7 @@ impl<H: plx_machine::machine::Host<Elem = u32>> CardSource<H> for NoCards {
 /// The page's content, which the stack's sections read.
 pub(crate) struct Page {
     entry: EntryId,
+    of: Of,
     id: MusicRef,
     /// What the rows and the head are built from, as of one store revision. Derived, not logical
     /// state.
@@ -163,7 +189,8 @@ pub(crate) struct Page {
 
 impl Page {
     fn album<'a, H: MusicLike>(&self, cx: &Cx<'a, H>) -> Option<&'a AlbumPage> {
-        H::music(cx).album().filter(|a| a.id().same_item(&self.id))
+        let music = H::music(cx);
+        match self.of { Of::Album => music.album(), Of::Playlist => music.playlist() }.filter(|a| a.id().same_item(&self.id))
     }
 
     fn ready<'a, H: MusicLike>(&self, cx: &Cx<'a, H>) -> Option<&'a AlbumPage> {
@@ -180,7 +207,11 @@ impl Page {
         self.rows = ready.map(Rows::of).unwrap_or_default();
         let c = |text: String| CString::new(text).unwrap_or_default();
         let tracks: &[TrackRow] = ready.map_or(&[], |a| a.tracks.as_slice());
-        self.numbers = tracks.iter().map(|t| c(if t.index > 0 { t.index.to_string() } else { String::new() })).collect();
+        self.numbers = tracks.iter().enumerate().map(|(n, t)| c(match self.of {
+            Of::Playlist => (n + 1).to_string(),
+            Of::Album if t.index > 0 => t.index.to_string(),
+            Of::Album => String::new(),
+        })).collect();
         self.lengths = tracks.iter().map(|t| c(track_length(t.dur_ms))).collect();
         self.disc_names = self.rows.headings.iter()
             .map(|&(_, number)| c(plx_os::i18n::msg::browse_music_disc(i64::from(number)))).collect();
@@ -228,8 +259,10 @@ impl Page {
         let artist = measure.fit_line(album.map_or("", |a| a.artist.as_str()), TEXT_W, theme::size::LABEL, false);
         Label::new(artist.as_ptr(), theme::size::LABEL, theme::TEXT_PRIMARY)
             .v(VAlign::CapTop).draw(p, Rect::new(COL_X, top + HEADER_TOP + META_DY, TEXT_W, 0.0));
+        // A playlist has no artist of its own: its facts stand where an album's artist does.
+        let facts_dy = match self.of { Of::Album => META_DY + theme::space::XL, Of::Playlist => META_DY };
         Label::new(self.meta.as_ptr(), theme::size::LABEL, theme::TEXT_SECONDARY)
-            .v(VAlign::CapTop).draw(p, Rect::new(COL_X, top + HEADER_TOP + META_DY + theme::space::XL, TEXT_W, 0.0));
+            .v(VAlign::CapTop).draw(p, Rect::new(COL_X, top + HEADER_TOP + facts_dy, TEXT_W, 0.0));
         if !album.is_some_and(|a| a.status() == MusicStatus::Failed) {
             // Enabled once there is a track with a file to play; before that it holds the seat.
             let playable = album.is_some_and(|a| a.status() == MusicStatus::Ready && a.tracks.iter().any(TrackRow::playable));
@@ -273,7 +306,15 @@ impl Page {
             }
             let title_x = x + NUM_W + NUM_GAP;
             let right = rect.x + rect.w - CONTENT_X;
-            let title = measure.fit_line(&track.title, right - LEN_W - title_x, theme::size::BODY, false);
+            let room = right - LEN_W - title_x;
+            let title_w = match self.of { Of::Album => room, Of::Playlist => room * TITLE_SHARE };
+            if self.of == Of::Playlist {
+                let by = if track.performer.is_empty() { &track.artist } else { &track.performer };
+                let by = measure.fit_line(by, room - title_w - theme::space::MD, theme::size::BODY, false);
+                Label::new(by.as_ptr(), theme::size::BODY, quiet).draw(p, Rect::new(title_x + title_w, rect.y, 0.0, rect.h));
+            }
+            let title = measure.fit_line(&track.title, if self.of == Of::Playlist { title_w - theme::space::MD } else { title_w },
+                theme::size::BODY, false);
             Label::new(title.as_ptr(), theme::size::BODY, ink).draw(p, Rect::new(title_x, rect.y, 0.0, rect.h));
             if let Some(length) = self.lengths.get(n) {
                 Label::new(length.as_ptr(), theme::size::BODY, quiet).h(HAlign::Right)
@@ -379,6 +420,9 @@ impl<H: ContentLike + MusicLike> StackPage<H> for Page {
         match (k, dir) {
             (Sec::Tracks, Dir::Up) => at.checked_sub(1),
             (Sec::Tracks, Dir::Down) => Some(at + 1).filter(|&n| n < self.rows.tops.len()),
+            // Play, then Shuffle beside it
+            (Sec::Head, Dir::Left) => at.checked_sub(1),
+            (Sec::Head, Dir::Right) => Some(at + 1).filter(|&n| n < StackPage::<H>::plain_len(self, k)),
             _ => None,
         }
     }
@@ -455,21 +499,27 @@ plx_ui::focusable_via_view!(AlbumScreen, H: [ContentLike + MusicLike], view);
 impl LogicalState for AlbumScreen {
     fn write(&self, c: &mut Canon) {
         let page = &self.page;
-        c.u32(page.entry.0).u32(u32::from(page.id.sid.raw())).str(&page.id.rk).str(&page.id.name);
+        c.u32(page.entry.0).u32(page.of as u32).u32(u32::from(page.id.sid.raw())).str(&page.id.rk).str(&page.id.name);
         self.stack.write(c);
     }
     fn probe(&self, out: &mut String) {
-        out.push_str(&format!("album sid={} rk={}", self.page.id.sid.raw(), self.page.id.rk));
+        out.push_str(&format!("{} sid={} rk={}", self.page.of.word(), self.page.id.sid.raw(), self.page.id.rk));
     }
 }
 
 impl AlbumScreen {
-    pub const SHAPE: &'static str = "AlbumScreen{entry:u32,sid:u32,rk:String,name:String,stack:Stack{scroll,target,sections}}";
+    pub const SHAPE: &'static str = "AlbumScreen{entry:u32,of:u32,sid:u32,rk:String,name:String,stack:Stack{scroll,target,sections}}";
 
-    pub fn new(entry: EntryId, id: MusicRef) -> Self {
+    /// An album's page.
+    pub fn new(entry: EntryId, id: MusicRef) -> Self { Self::over(Of::Album, entry, id) }
+
+    /// A playlist's page.
+    pub fn playlist(entry: EntryId, id: MusicRef) -> Self { Self::over(Of::Playlist, entry, id) }
+
+    fn over(of: Of, entry: EntryId, id: MusicRef) -> Self {
         let empty = CString::new(plx_os::i18n::msg::browse_count_tracks(0)).unwrap_or_default();
         Self {
-            page: Page { entry, id, synced: None, rows: Rows::default(), meta: CString::default(), numbers: Vec::new(),
+            page: Page { entry, of, id, synced: None, rows: Rows::default(), meta: CString::default(), numbers: Vec::new(),
                 lengths: Vec::new(), disc_names: Vec::new(), empty },
             stack: Stack::new(entry).home_when_unfocused(true),
         }
@@ -480,11 +530,11 @@ impl AlbumScreen {
         self.stack.view(&self.page)
     }
 
-    /// What a press on `elem` asks for: the album's tracks from that track on, or from the first
+    /// What a press on `elem` asks for: the page's tracks from that track on, or from the first
     /// track that has a file for Play. A track with no file asks for nothing.
     fn activate<H: ContentLike + MusicLike>(&self, elem: u32, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         if elem == RETRY_ELEM {
-            super::open(MusicSlot::Album, &self.page.id, fx);
+            super::open(self.page.of.slot(), &self.page.id, fx);
             return Handled::Yes;
         }
         let Some(album) = self.page.ready(cx) else { return Handled::No };
@@ -497,7 +547,7 @@ impl AlbumScreen {
         if let Some(start) = start {
             fx.push(Fx::App(AppFx::Content(ContentReq::Play {
                 play: PlayIntent::Tracks { sid: self.page.id.sid, tracks: album.tracks.clone(), start,
-                    container: self.page.id.rk.clone(), shuffle },
+                    container: self.page.of.queue(&self.page.id.rk), shuffle },
                 resume_ns: 0,
             })));
         }
@@ -513,7 +563,7 @@ impl<H: ContentLike + MusicLike> Machine<H> for AlbumScreen {
         self.stack.on(&self.page, ev, cx, fx);
         match ev {
             ScreenEvent::Enter(_) | ScreenEvent::Uncover => {
-                super::open(MusicSlot::Album, &self.page.id, fx);
+                super::open(self.page.of.slot(), &self.page.id, fx);
                 fx.invalidate(Provenance::Nav);
                 Handled::Yes
             }
@@ -532,7 +582,7 @@ impl<H: ContentLike + MusicLike> Machine<H> for AlbumScreen {
                 Handled::Yes
             }
             ScreenEvent::WillLeave(Leave::ForGood) => {
-                super::close(MusicSlot::Album, &self.page.id, fx);
+                super::close(self.page.of.slot(), &self.page.id, fx);
                 Handled::Yes
             }
             _ => Handled::No,
@@ -545,7 +595,7 @@ impl<H: ContentLike + MusicLike> Screen<H> for AlbumScreen {
         self.stack.view(&self.page).redraw_focused(f, focus);
     }
     fn glides(&self) -> bool { true }
-    fn name(&self) -> &'static str { crate::registry::word::ALBUM }
+    fn name(&self) -> &'static str { self.page.of.word() }
     fn state(&self) -> &dyn LogicalState { self }
     fn crumb(&self, cx: &Cx<'_, H>) -> Option<std::borrow::Cow<'_, str>> {
         H::back_to(cx).map(|name| std::borrow::Cow::Owned(name.into_owned()))

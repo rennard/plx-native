@@ -1,13 +1,13 @@
-//! Music's own pages (`docs/music-plan.md`, stage 2): an artist's page ([`artist`]) and an album's
-//! page ([`album`]). Both are `plx_ui::cards::Stack` pages over the Music store
+//! Music's own pages (`docs/music-plan.md`, stage 2): an artist's page ([`artist`]), and an album's
+//! page, which is a playlist's too ([`album`]). They are `plx_ui::cards::Stack` pages over the Music store
 //! (`plx_data::stores::music`), which holds one page of each kind at once: an album is opened from
 //! its artist's page and BACK returns to an artist whose listing is still there.
 //!
-//! What the two share is here: how a page asks the store for its item, the read-out it shows while
+//! What they share is here: how a page asks the store for its item, the read-out it shows while
 //! the listing is not on screen, and the header's geometry (a square picture, a title column, the
 //! crumb above the title).
 //!
-//! Neither page keeps a page memory. A page's elements are positions in a listing the store shows
+//! No page here keeps a page memory. A page's elements are positions in a listing the store shows
 //! whole or not at all and does not re-read while the page is open, so the focus the engine
 //! remembers for the entry names the same card on return.
 

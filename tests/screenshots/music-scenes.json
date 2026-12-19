@@ -45,6 +45,24 @@
       ]
     },
     {
+      "name": "music-lists",
+      "mock": "music",
+      "state": "The music library's header control for what it lists, open: Artists, Albums, Tracks, Playlists over the grid of artists.",
+      "triggers": {
+        "library": "2",
+        "libmenu": "type,800"
+      },
+      "expect": [
+        "libmenu: type menu up"
+      ],
+      "outputs": [
+        {
+          "file": "music-lists.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
       "name": "music-albums",
       "mock": "music",
       "state": "The music library listing its albums, focus on the second tile of the first row.",
@@ -80,6 +98,26 @@
       "outputs": [
         {
           "file": "music-tracks.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-playlists",
+      "mock": "music",
+      "state": "The music library listing its playlists, focus on the second tile: its title over how many tracks it has.",
+      "triggers": {
+        "library": "2",
+        "libtype": "playlists",
+        "libgrid": "0,1"
+      },
+      "expect": [
+        "libtype: listing playlists",
+        "libgrid: focus seated at row 0 col 1"
+      ],
+      "outputs": [
+        {
+          "file": "music-playlists.jpg",
           "size": "1920x1080"
         }
       ]
@@ -133,6 +171,23 @@
       "outputs": [
         {
           "file": "music-album.jpg",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "name": "music-playlist",
+      "mock": "music",
+      "state": "A playlist's page: the picture, the title and the facts line, Play focused, then its tracks numbered by place, each with its artist.",
+      "triggers": {
+        "playlist": "938001"
+      },
+      "expect": [
+        "plxnative-playlist: rk=938001"
+      ],
+      "outputs": [
+        {
+          "file": "music-playlist.jpg",
           "size": "1920x1080"
         }
       ]

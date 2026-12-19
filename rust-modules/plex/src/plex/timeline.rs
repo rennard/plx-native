@@ -125,7 +125,7 @@ impl Client {
         ))
     }
 
-    /// **POST /playQueues of type audio**: the music queue of the album or artist `container_rk`, started at the track
+    /// **POST /playQueues of type audio**: the music queue of `container` (an album or artist, or a playlist: [`QueueOf`]), started at the track
     /// `start_rk` (its `key`), or where the server chooses when `start_rk` is empty, in the server's shuffled
     /// order when `shuffle` (`docs/pms-api.md` §11, "An audio play queue"). `None` when the server refused or
     /// answered a queue that does not select the track asked for (a server that ignored `key`), so the caller
@@ -136,15 +136,15 @@ impl Client {
     pub fn create_audio_play_queue(
         &self,
         machine_id: &str,
-        container_rk: &str,
+        container: &QueueOf,
         start_rk: &str,
         shuffle: bool,
         session: &str,
     ) -> Option<PlayQueueResult> {
-        if machine_id.is_empty() || container_rk.is_empty() {
+        if machine_id.is_empty() || container.is_empty() {
             return None;
         }
-        let q = self.playback_identity(audio_queue_query(machine_id, container_rk, start_rk, shuffle, session));
+        let q = self.playback_identity(audio_queue_query(machine_id, container, start_rk, shuffle, session));
         let queue = PlayQueueResult::of(self.post_json(&q.build())?, self.id(), start_rk);
         let selected = if start_rk.is_empty() { queue.selected_row().map(|row| row.rk.clone())? } else { start_rk.to_owned() };
         queue.selects(&selected, self.id()).then(|| self.complete_around_selected(queue))
@@ -209,14 +209,42 @@ fn show_queue_query(machine_id: &str, show_rk: &str, rating_key: &str, session: 
         .str("X-Plex-Session-Identifier", session)
 }
 
-/// The `POST /playQueues` of a music queue: the album or artist as the `uri`, the first track as the `key` when
-/// one is named, `type=audio`, the order shuffled or not, never `continuous` or `repeat`. Its own function so the
+/// **What a music queue is made of**: a library item (an album or an artist), named by its `uri`, or a playlist,
+/// named by its `playlistID` (`docs/plex-openapi.json`, `POST /playQueues`). `Nothing` asks for no server queue.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum QueueOf {
+    #[default]
+    Nothing,
+    Item(String),
+    Playlist(String),
+}
+
+impl QueueOf {
+    /// The container's ratingKey, empty for none.
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Nothing => "",
+            Self::Item(rk) | Self::Playlist(rk) => rk,
+        }
+    }
+
+    /// Is there no server queue to ask for: no container, or one with no key?
+    pub fn is_empty(&self) -> bool {
+        self.key().is_empty()
+    }
+}
+
+/// The `POST /playQueues` of a music queue: the album or artist as the `uri` (a playlist as the `playlistID`), the
+/// first track as the `key` when one is named, `type=audio`, the order shuffled or not, never `continuous` or `repeat`. Its own function so the
 /// wire shape is graded without a server.
-fn audio_queue_query(machine_id: &str, container_rk: &str, start_rk: &str, shuffle: bool, session: &str) -> QueryBuilder {
+fn audio_queue_query(machine_id: &str, container: &QueueOf, start_rk: &str, shuffle: bool, session: &str) -> QueryBuilder {
     let key = (!start_rk.is_empty()).then(|| format!("/library/metadata/{start_rk}"));
-    QueryBuilder::new("/playQueues")
-        .str("type", "audio")
-        .str("uri", &item_uri(machine_id, container_rk))
+    let of = QueryBuilder::new("/playQueues").str("type", "audio");
+    let of = match container {
+        QueueOf::Playlist(id) => of.str("playlistID", id),
+        QueueOf::Item(_) | QueueOf::Nothing => of.str("uri", &item_uri(machine_id, container.key())),
+    };
+    of
         .opt_str("key", key.as_deref().unwrap_or(""))
         .int("shuffle", i64::from(shuffle))
         .int("repeat", 0)
@@ -465,15 +493,18 @@ mod tests {
     /// named and none when the server is to choose, shuffled or not, and never `continuous` or `repeat`.
     #[test]
     fn a_music_queue_is_asked_of_its_album_or_artist_as_audio() {
-        let album = audio_queue_query("machine", "931101", "936041", false, "sess").build();
+        let album = audio_queue_query("machine", &QueueOf::Item("931101".into()), "936041", false, "sess").build();
         assert!(album.starts_with("/playQueues?type=audio&"), "{album}");
         assert!(album.contains("uri=server%3A%2F%2Fmachine%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F931101"), "{album}");
         assert!(album.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{album}");
         assert!(album.contains("shuffle=0") && album.contains("repeat=0"), "{album}");
         assert!(!album.contains("continuous"), "{album}");
-        let artist = audio_queue_query("machine", "930001", "", true, "sess").build();
+        let artist = audio_queue_query("machine", &QueueOf::Item("930001".into()), "", true, "sess").build();
         assert!(artist.contains("metadata%2F930001") && !artist.contains("key="), "{artist}");
         assert!(artist.contains("shuffle=1") && artist.contains("repeat=0"), "{artist}");
+        let playlist = audio_queue_query("machine", &QueueOf::Playlist("938001".into()), "936041", false, "sess").build();
+        assert!(playlist.contains("type=audio") && playlist.contains("playlistID=938001"), "{playlist}");
+        assert!(!playlist.contains("uri=") && playlist.contains("key=%2Flibrary%2Fmetadata%2F936041"), "{playlist}");
     }
 
     #[test]

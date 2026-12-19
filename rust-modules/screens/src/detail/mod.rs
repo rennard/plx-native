@@ -5126,7 +5126,7 @@ impl DetailScreen {
         } else if let Some(track) = d.track_row() {
             // A track is asked for as a track (`docs/music-plan.md`, stage 3): it has no resume point and no version.
             let play = PlayIntent::Tracks { sid: plx_media::route::item_sid(d.sid), tracks: vec![track], start: 0,
-                container: String::new(), shuffle: false };
+                container: plx_plex::plex::QueueOf::Nothing, shuffle: false };
             self.content(fx, ContentReq::Play { play, resume_ns: 0 });
             true
         } else {

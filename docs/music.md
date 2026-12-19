@@ -124,12 +124,13 @@ mode (`screens/src/player/music.rs`) with the embedded HUD package `builtin:musi
    artist opened the show-shaped page above until 2026-12-09, and its own page since. The per-type tables in `browse/view.rs` are indexed
    by `SecKind::slot`. An artist listing is refused the Plays sort, has no rail band family and
    shows no sort value. Since the plan's stage 1 the library also lists its albums (`type=9`) and
-   its tracks (`type=10`) from the type menu, and each count has its own noun ("31 artists").
+   its tracks (`type=10`) from the type menu, and each count has its own noun ("31 artists"). Since
+   2026-12-18 that menu also opens from the library's header, and lists the server's audio playlists too.
 4. **Now Playing.** Removed. The sheet (`screens/src/now_playing.rs`, `AppArg::NowPlaying`), its
    remote arm and the `MusicNow` value it read are gone; the player's music mode replaced them.
    What the side engine had and the common player still lacks: the remote acting on a track from
    another page. A track that ends is followed by the next since the plan's stage 4.
-5. **Later.** Playlists, music in Search, playing in the background while browsing.
+5. **Later.** Music in Search, playing in the background while browsing.
 
 Stages 1 and 2 answered whether a track plays at all. Stage 3 made it reachable, and per upstream's
 own lesson the Music pill must not land before something below it can play.

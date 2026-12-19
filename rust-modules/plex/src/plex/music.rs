@@ -1,7 +1,7 @@
 //! Music reads: one artist's or album's own record, and its children (an artist's albums, an
-//! album's tracks). `docs/pms-api.md` §11 is the contract, and says which parts of it are assumed.
+//! album's tracks); one playlist's record and its items. `docs/pms-api.md` §11 is the contract, and says which parts of it are assumed.
 //!
-//! Both are the calls a video page already makes (`Client::metadata`, `Client::children_paged`).
+//! The first two are the calls a video page already makes (`Client::metadata`, `Client::children_paged`).
 //! They are spelled again here for two reasons. A music page keeps a refusal, an absence and a
 //! failed read apart, which `Option` cannot say ([`MusicOutcome`]). And the item read is the plain
 //! record: `includeChapters`, `includeMarkers` and `includeOnDeck`, which `Client::metadata` adds
@@ -37,6 +37,17 @@ impl Client {
             PageReq::window(start, size),
         );
         self.music_get(&path)
+    }
+
+    /// `GET /playlists/{ratingKey}`: one playlist's own record (`.metadata[0]`).
+    pub fn playlist_item(&self, rating_key: &str) -> MusicOutcome {
+        self.music_get(&format!("/playlists/{rating_key}"))
+    }
+
+    /// `GET /playlists/{ratingKey}/items` as one window: what the playlist holds, in the playlist's
+    /// own order, with `totalSize` the whole of it.
+    pub fn playlist_items(&self, rating_key: &str, start: i64, size: i64) -> MusicOutcome {
+        self.music_get(&paged_path(&format!("/playlists/{rating_key}/items"), PageReq::window(start, size)))
     }
 
     fn music_get(&self, path: &str) -> MusicOutcome {
@@ -135,6 +146,23 @@ mod tests {
                 panic!("a 2xx record is the record");
             };
             assert_eq!(item.metadata[0].kind, "album");
+        }
+
+        /// A playlist is asked for under `/playlists`, its record plain and its items a window.
+        #[test]
+        fn a_playlists_record_and_its_items_are_read_under_playlists() {
+            let items = r#"{"MediaContainer":{"size":1,"totalSize":70,"Metadata":[{"type":"track","ratingKey":"935123"}]}}"#;
+            let expect = "GET /playlists/938001/items?X-Plex-Container-Start=60&X-Plex-Container-Size=60&X-Plex-Token=";
+            let Some(window) = outcome_for(expect, "200 OK", items, |client| client.playlist_items("938001", 60, 60)) else {
+                return;
+            };
+            let MusicOutcome::Ok(window) = window else { panic!("a 2xx page is the page") };
+            assert_eq!((window.total_size, window.metadata.len()), (70, 1));
+
+            let record = r#"{"MediaContainer":{"size":1,"Metadata":[{"type":"playlist","ratingKey":"938001","composite":"/playlists/938001/composite/1"}]}}"#;
+            let item = outcome_for("GET /playlists/938001?X-Plex-Token=", "200 OK", record, |client| client.playlist_item("938001"));
+            let Some(MusicOutcome::Ok(item)) = item else { panic!("a 2xx record is the record") };
+            assert_eq!((item.metadata[0].kind.as_str(), item.metadata[0].composite.as_str()), ("playlist", "/playlists/938001/composite/1"));
         }
 
         #[test]

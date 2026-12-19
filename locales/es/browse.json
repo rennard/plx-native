@@ -327,6 +327,7 @@
   "browse.kind.artists": "Artistas",
   "browse.kind.albums": "Álbumes",
   "browse.kind.tracks": "Pistas",
+  "browse.kind.playlists": "Listas",
   "browse.count.artists": {
     "one": "{count} artista",
     "many": "{count} artistas",
@@ -342,8 +343,14 @@
     "many": "{count} pistas",
     "other": "{count} pistas"
   },
+  "browse.count.playlists": {
+    "one": "{count} lista",
+    "many": "{count} de listas",
+    "other": "{count} listas"
+  },
   "browse.library.no_albums": "No hay álbumes en {library}",
   "browse.library.no_tracks": "No hay pistas en {library}",
+  "browse.library.no_playlists": "No hay listas en {library}",
   "browse.music.singles_eps": "Sencillos y EP",
   "browse.music.live": "Álbumes en directo",
   "browse.music.compilations": "Recopilatorios",

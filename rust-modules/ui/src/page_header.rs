@@ -162,9 +162,17 @@ impl HeaderItem {
     /// Collections page's Sort and the Watchlist's wear it, so one page's sort button cannot drift
     /// from another's.
     pub fn sort_control(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self { glyph: Some(Icon::Sort), ..Self::choice_control("sort", name, value) }
+    }
+
+    /// **A control that reads as the choice in force and opens the menu that changes it**: the value and
+    /// the quiet down chevron, no icon (a Music library's "Artists v"). `a11y` is its accessibility
+    /// name; `name`, undrawn, its identity in the row, as [`Self::sort_control`]'s, which is this with
+    /// the sort icon.
+    pub fn choice_control(a11y: &'static str, name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            label: name.into(), value: Some(value.into()), glyph: Some(Icon::Sort), value_only: true,
-            fold_glyph: true, fold_quiet: true, focusable: true, a11y: Some("sort"), ..Default::default()
+            label: name.into(), value: Some(value.into()), value_only: true,
+            fold_glyph: true, fold_quiet: true, focusable: true, a11y: Some(a11y), ..Default::default()
         }
     }
 }

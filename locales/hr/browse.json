@@ -327,6 +327,7 @@
   "browse.kind.artists": "Izvođači",
   "browse.kind.albums": "Albumi",
   "browse.kind.tracks": "Pjesme",
+  "browse.kind.playlists": "Playliste",
   "browse.count.artists": {
     "one": "{count} izvođač",
     "few": "{count} izvođača",
@@ -342,8 +343,14 @@
     "few": "{count} pjesme",
     "other": "{count} pjesama"
   },
+  "browse.count.playlists": {
+    "one": "{count} playlista",
+    "few": "{count} playliste",
+    "other": "{count} playlista"
+  },
   "browse.library.no_albums": "Nema albuma u biblioteci {library}",
   "browse.library.no_tracks": "Nema pjesama u biblioteci {library}",
+  "browse.library.no_playlists": "Nema playlista u biblioteci {library}",
   "browse.music.singles_eps": "Singlovi i EP-ovi",
   "browse.music.live": "Albumi uživo",
   "browse.music.compilations": "Kompilacije",

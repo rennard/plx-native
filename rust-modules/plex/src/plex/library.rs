@@ -147,18 +147,10 @@ impl Client {
 
     /// Sorted/filtered/paged section listing — the Library browse grid's one fetch.
     /// `GET /library/sections/{k}/all?includeMeta=1&sort=…&genre=…` plus the paging window
-    /// → `.metadata[]` + `total_size` (+ `.meta` when `include_meta`).
+    /// → `.metadata[]` + `total_size` (+ `.meta` when `include_meta`). A listing of playlists is asked
+    /// of `/playlists` instead ([`SectionQuery::path`]).
     pub fn section_items_query(&self, q: &SectionQuery) -> Option<MediaContainer> {
-        let mut b = QueryBuilder::new(format!("/library/sections/{}/all", q.section_key));
-        if q.include_meta {
-            b = b.int("includeMeta", 1);
-        }
-        b = b.opt_str("sort", q.sort);
-        for (k, v) in q.filters {
-            b = b.str(k, v);
-        }
-        let path = paged_path(&b.build(), PageReq::window(q.start, q.size));
-        self.get_json(&path)
+        self.get_json(&paged_path(&q.path(), PageReq::window(q.start, q.size)))
     }
 
     /// GET /library/sections/{key}/{directory} — a secondary directory: the filter value
@@ -655,6 +647,20 @@ mod tests {
     #[test]
     fn skip_refresh_the_show_preferences_read_asks_the_server_not_to_refresh() {
         assert_eq!(show_language_prefs_path("42"), "/library/metadata/42?includePreferences=1&skipRefresh=1");
+    }
+
+    /// A section lists its items under its own path; its playlists are the server's, asked for by section.
+    #[test]
+    fn a_playlist_listing_is_asked_of_the_server_and_every_other_of_the_section() {
+        let terms = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<Vec<_>>();
+        let path = |filters: &[(String, String)], sort: &str, include_meta: bool| crate::plex::SectionQuery {
+            section_key: 4, sort, filters, start: 0, size: 60, include_meta }.path();
+        assert_eq!(path(&terms(&[("type", "9")]), "titleSort:asc", true),
+            "/library/sections/4/all?includeMeta=1&sort=titleSort%3Aasc&type=9");
+        assert_eq!(path(&terms(&[("type", "15"), ("playlistType", "audio")]), "", true),
+            "/playlists?sectionID=4&includeMeta=1&type=15&playlistType=audio");
+        assert_eq!(path(&terms(&[("type", "15"), ("playlistType", "audio")]), "titleSort:desc", false),
+            "/playlists?sectionID=4&sort=titleSort%3Adesc&type=15&playlistType=audio");
     }
 
     /// A directory read without terms is byte-identical to what it always was, and the terms

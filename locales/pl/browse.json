@@ -340,6 +340,7 @@
   "browse.kind.artists": "Wykonawcy",
   "browse.kind.albums": "Albumy",
   "browse.kind.tracks": "Utwory",
+  "browse.kind.playlists": "Playlisty",
   "browse.count.artists": {
     "one": "{count} wykonawca",
     "few": "{count} wykonawców",
@@ -358,8 +359,15 @@
     "many": "{count} utworów",
     "other": "{count} utworu"
   },
+  "browse.count.playlists": {
+    "one": "{count} playlista",
+    "few": "{count} playlisty",
+    "many": "{count} playlist",
+    "other": "{count} playlisty"
+  },
   "browse.library.no_albums": "Brak albumów w bibliotece {library}",
   "browse.library.no_tracks": "Brak utworów w bibliotece {library}",
+  "browse.library.no_playlists": "Brak playlist w bibliotece {library}",
   "browse.music.singles_eps": "Single i EP-ki",
   "browse.music.live": "Albumy koncertowe",
   "browse.music.compilations": "Składanki",

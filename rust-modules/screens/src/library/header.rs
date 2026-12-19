@@ -1,5 +1,6 @@
 //! The library page header (redesign spec, "Header"): the library names, the Library options and the
-//! page's controls (Collections › and Recommended › as places, a divider, then the sort control:
+//! page's controls (Collections › and Recommended › as places, a divider, on a Music library the control
+//! that says what it lists, "Artists" with a down chevron, then the sort control:
 //! icon, the chosen criterion, a down chevron, with "Sort & Filter" as its unshown name
 //! ([`HeaderItem::sort_control`], which the Collections page's Sort and the Watchlist's wear too); on the Collections page, the
 //! crumb and its Sort) on the ui
@@ -43,9 +44,11 @@ fn divider() -> HeaderItem {
 /// at its longest), as pure data: the ONE builder of both, so a page that must show what the Library
 /// header would do (Settings' Library order preview) builds them through it and cannot drift from
 /// the real header. `sorts` are the labels of every sort the library offers and `sort` the one in
-/// force (the widest sizes the sort control's slot for the longest of them).
+/// force (the widest sizes the sort control's slot for the longest of them). `listed` is what the library
+/// lists, for a kind whose row names it (`toolbar::names_its_listing`).
 pub(super) fn header_controls(
-    readout: Option<String>, collections: CollectionsControl, listing: Listing, sort: &str, sorts: &[&str], measure: &dyn Measure,
+    readout: Option<String>, collections: CollectionsControl, listing: Listing,
+    listed: Option<(SecKind, plx_data::browse::LibraryType)>, sort: &str, sorts: &[&str], measure: &dyn Measure,
 ) -> (Vec<HeaderItem>, Vec<HeaderItem>) {
     use plx_os::i18n::msg;
     let locale = plx_os::i18n::current();
@@ -87,10 +90,17 @@ pub(super) fn header_controls(
     // widest criterion only sizes the room the library names may use.
     right.push(divider());
     widest.push(divider());
-    let longest = sorts.iter().copied().chain([sort])
-        .map(|label| (page_header::cluster_width(&[HeaderItem::sort_control("", label)], measure), label))
+    let longest_of = |labels: &mut dyn Iterator<Item = &str>| labels
+        .map(|label| (page_header::cluster_width(&[HeaderItem::sort_control("", label)], measure), label.to_owned()))
         .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map_or("", |(_, label)| label).to_owned();
+        .map_or_else(String::new, |(_, label)| label);
+    if let Some((kind, listed)) = listed {
+        let lists = |value: String| HeaderItem::choice_control("lists", msg::library_header_show(), value);
+        let offered = plx_data::browse::LibraryType::offered(kind);
+        right.push(lists(listed.title(kind).to_owned()));
+        widest.push(lists(longest_of(&mut offered.iter().map(|ty| ty.title(kind)))));
+    }
+    let longest = longest_of(&mut sorts.iter().copied().chain([sort]));
     right.push(HeaderItem::sort_control(msg::library_header_sort_filter(), sort));
     widest.push(HeaderItem::sort_control(msg::library_header_sort_filter(), longest));
     (right, widest)
@@ -118,7 +128,8 @@ pub(crate) fn names_preview<K: Clone + PartialEq>(
     // a page that cannot know the listing's sorts takes every sort the shared table knows as the
     // candidates for the widest (a real library offers a subset plus the server's own)
     let sorts: Vec<&str> = plx_data::sortfacts::SortFact::ALL.iter().map(|fact| fact.label()).collect();
-    let (right, widest) = header_controls(None, CollectionsControl::Unknown, Listing::All, plx_data::sortfacts::SortFact::Title.label(), &sorts, measure);
+    let (right, widest) = header_controls(None, CollectionsControl::Unknown, Listing::All,
+        toolbar::names_its_listing(kind).then_some((kind, plx_data::browse::LibraryType::Primary)), plx_data::sortfacts::SortFact::Title.label(), &sorts, measure);
     let names = NamesIn {
         pills, current: Some(current), visit_slot: visit_slot(directory, kind, pills.len()), more: MoreOpener::WhenFolded, right, widest: &widest,
     };
@@ -147,6 +158,14 @@ impl LibraryScreen {
             _ => listing.sorts().get(listing.sort_index()),
         };
         sort.map_or(plx_os::i18n::msg::browse_library_title(), |sort| sort.label())
+    }
+
+    /// What the library lists, a queued choice included: the value of the header's own control for it.
+    fn lists_value<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> plx_data::browse::LibraryType {
+        match self.pending.grid().filter(|(target, _)| target.matches(H::listing(cx))).map(|(_, action)| action) {
+            Some(GridAction::LibraryType(kind)) => *kind,
+            _ => self.listed,
+        }
     }
 
     /// Is a genre or Unwatched filter in force (a queued edit included)? Only then does the row
@@ -229,7 +248,8 @@ impl LibraryScreen {
     /// value does.
     pub(super) fn header_right<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> (Vec<HeaderItem>, Vec<HeaderItem>) {
         let sorts: Vec<&str> = H::listing(cx).sorts().iter().map(|sort| sort.label()).collect();
-        header_controls(self.filtered_readout(cx), self.collections, self.listing, self.sort_value(cx), &sorts, cx.measure)
+        let listed = toolbar::names_its_listing(self.kind).then(|| (self.kind, self.lists_value(cx)));
+        header_controls(self.filtered_readout(cx), self.collections, self.listing, listed, self.sort_value(cx), &sorts, cx.measure)
     }
 
     /// A fingerprint of everything [`Self::refresh_header`] reads, cheap enough for every frame.
@@ -243,7 +263,7 @@ impl LibraryScreen {
         self.collections.hash(&mut h);
         self.listing.hash(&mut h);
         self.listed.code().hash(&mut h);
-        matches!(self.kind, SecKind::Movie).hash(&mut h);
+        self.kind.wire().hash(&mut h);
         self.switched.hash(&mut h);
         for section in directory.sections() {
             (section.sid.map(|sid| sid.raw()), section.key, section.row.title.as_str(), section.row.pinned).hash(&mut h);

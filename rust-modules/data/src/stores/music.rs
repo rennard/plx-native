@@ -1,15 +1,16 @@
-//! The Music store: an artist's page and an album's page, read from a server
-//! (`docs/music-plan.md`, stage 1; the calls are `docs/pms-api.md` §11).
+//! The Music store: an artist's page, an album's page and a playlist's page, read from a server
+//! (`docs/music-plan.md`, stages 1 and 6; the calls are `docs/pms-api.md` §11).
 //!
-//! It holds two pages at once, one of each kind, because an album is opened from its artist's page
+//! It holds three pages at once, one of each kind, because an album is opened from its artist's page
 //! and Back returns to it: the artist's listing is still there, unread again. Each page is one
-//! item's own record and then its whole child listing (an artist's albums, an album's tracks), one
+//! item's own record and then its whole child listing (an artist's albums, an album's or a playlist's tracks), one
 //! request at a time: the record, then the listing window by window ([`WINDOW`] rows each) until
 //! the server has no more.
 //!
 //! **The listing is read whole before any of it is shown.** A page's rows are not in the order the
 //! server sends them: an artist's albums are grouped by kind and sorted by year
-//! (`music::group_albums`), an album's tracks are ordered by disc (`music::order_tracks`), and
+//! (`music::group_albums`), an album's tracks are ordered by disc (`music::order_tracks`; a playlist's
+//! are not: its order is what it is), and
 //! §11 does not know the order of `/children`. Rows published window by window would move under
 //! the viewer as later windows sorted in among them, so the rows of a window are kept aside and
 //! the page publishes once, when the last window has landed. [`ArtistPage::progress`] says how far
@@ -27,10 +28,10 @@
 //! the server through the player's timeline (stage 5); no page here draws a count, so nothing joins.
 
 use super::music_job::{
-    music_addr, AlbumHead, ArtistHead, Landing, Mail, MusicAdapter, MusicPort, MusicReq, Work,
+    music_addr, AlbumHead, ArtistHead, Landing, Mail, MusicAdapter, MusicPort, MusicReq, PlaylistHead, Work,
 };
 use super::Fetch;
-use crate::music::{discs, group_albums, order_tracks, total_ms, AlbumGroup, AlbumKind, AlbumRow, Disc, TrackRow};
+use crate::music::{discs, group_albums, one_run, order_tracks, total_ms, AlbumGroup, AlbumKind, AlbumRow, Disc, TrackRow};
 use plx_machine::job::Job;
 use plx_plex::plex::{ClientKey, ClientKeys, ServerId};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -42,7 +43,7 @@ pub use super::music_job::{MusicSlot, WINDOW};
 /// refused, and while its server holds no client.
 const RETRY_FRAMES: u32 = 120;
 
-/// The item a music page is about: an artist or an album of one server. `name` is the title shown
+/// The item a music page is about: an artist, an album or a playlist of one server. `name` is the title shown
 /// until the item's own record lands; it is never identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MusicRef {
@@ -64,7 +65,7 @@ impl MusicRef {
 
 #[derive(Clone, Debug)]
 pub enum MusicCmd {
-    /// Open `id` as the artist's or the album's page. A page already open on that item is left as
+    /// Open `id` as the artist's, the album's or the playlist's page. A page already open on that item is left as
     /// it is, with what it has read; one that failed asks again at once. Any other item replaces
     /// the page that slot held.
     Open { slot: MusicSlot, id: MusicRef },
@@ -81,7 +82,7 @@ pub enum MusicStatus {
     Loading,
     /// The whole listing is read and has rows.
     Ready,
-    /// The whole listing is read and has none: an artist with no albums, an album with no tracks.
+    /// The whole listing is read and has none: an artist with no albums, an album or a playlist with no tracks.
     Empty,
     /// The server refused the item or does not hold it. Nothing more is asked.
     Unavailable,
@@ -89,7 +90,7 @@ pub enum MusicStatus {
     Failed,
 }
 
-/// What an artist's page and an album's page share: whose page it is and how far it has been read.
+/// What the store's pages share: whose page it is and how far it has been read.
 struct Reading {
     id: MusicRef,
     status: MusicStatus,
@@ -123,7 +124,7 @@ enum Piece<H, R> {
     Rows { start: usize, got: usize, rows: Vec<R>, total: usize },
 }
 
-/// One of the store's two page shapes, as the shared step ([`Slot`]) drives it.
+/// One of the store's page shapes, as the shared step ([`Slot`]) drives it.
 trait Page: Sized {
     type Head;
     type Row;
@@ -135,7 +136,7 @@ trait Page: Sized {
     /// The request for the item's own record, and for the window of its listing from `start`.
     fn head_work(rk: String) -> Work;
     fn rows_work(rk: String, start: usize) -> Work;
-    /// A landing of this page's kind, taken apart; `None` for the other page's.
+    /// A landing of this page's kind, taken apart; `None` for another page's.
     fn piece(landing: Landing) -> Option<Piece<Self::Head, Self::Row>>;
     fn set_head(&mut self, head: Self::Head);
     /// Keep a window's rows aside until the listing is whole.
@@ -186,6 +187,11 @@ pub struct AlbumPage {
     /// The length of `tracks`, in milliseconds.
     pub total_ms: i64,
 }
+
+/// A playlist's page: the album's page filled another way, so a screen lists both alike. It has a title, a
+/// picture and a summary; no artist, year, label or kind, and one run of tracks **in the playlist's own
+/// order**, whatever album and disc each comes from.
+struct PlaylistPage(AlbumPage);
 
 /// What both pages answer about themselves.
 macro_rules! page_facts {
@@ -282,7 +288,38 @@ impl Page for AlbumPage {
     }
 }
 
-/// One page's place in the store and its step: the same for both shapes.
+impl Page for PlaylistPage {
+    type Head = PlaylistHead;
+    type Row = TrackRow;
+    const SLOT: MusicSlot = MusicSlot::Playlist;
+
+    fn loading(at: Reading) -> Self { Self(AlbumPage::loading(at)) }
+    fn at(&self) -> &Reading { &self.0.at }
+    fn at_mut(&mut self) -> &mut Reading { &mut self.0.at }
+    fn head_work(rk: String) -> Work { Work::Playlist { rk } }
+    fn rows_work(rk: String, start: usize) -> Work { Work::Items { rk, start } }
+    fn piece(landing: Landing) -> Option<Piece<PlaylistHead, TrackRow>> {
+        match landing {
+            Landing::Playlist(head) => Some(Piece::Head(head)),
+            Landing::Items { start, got, rows, total } => Some(Piece::Rows { start, got, rows, total }),
+            _ => None,
+        }
+    }
+    fn set_head(&mut self, head: PlaylistHead) {
+        if !head.title.is_empty() { self.0.title = head.title; }
+        (self.0.summary, self.0.thumb) = (head.summary, head.thumb);
+    }
+    fn keep(&mut self, rows: Vec<TrackRow>) { self.0.pending.extend(rows); }
+    fn publish(&mut self) -> usize {
+        let page = &mut self.0;
+        page.tracks = std::mem::take(&mut page.pending);
+        page.discs = one_run(&page.tracks);
+        page.total_ms = total_ms(&page.tracks);
+        page.tracks.len()
+    }
+}
+
+/// One page's place in the store and its step: the same for every shape.
 struct Slot<P> {
     current: Option<P>,
     /// Frames left before the page asks again ([`RETRY_FRAMES`]).
@@ -427,7 +464,7 @@ impl<P: Page> Slot<P> {
                 true
             }
             other => match P::piece(other) {
-                // The other page's kind of answer: not something this page asked for.
+                // Another page's kind of answer: not something this page asked for.
                 None => false,
                 Some(Piece::Head(head)) => {
                     if page.at().head_ready {
@@ -465,18 +502,22 @@ impl<P: Page> Slot<P> {
     }
 }
 
-/// What a screen reads: the two pages, and a counter that moves when either changes.
+/// What a screen reads: the three pages, and a counter that moves when any changes.
 #[derive(Clone, Copy, Default)]
 pub struct MusicView<'a> {
     artist: Option<&'a ArtistPage>,
     album: Option<&'a AlbumPage>,
+    playlist: Option<&'a AlbumPage>,
     revision: u64,
 }
 
 impl<'a> MusicView<'a> {
     pub fn artist(self) -> Option<&'a ArtistPage> { self.artist }
     pub fn album(self) -> Option<&'a AlbumPage> { self.album }
-    /// The content counter: bumped whenever either page's record, rows, progress or status
+    /// The playlist's page, in the album's shape: its tracks in the playlist's order as one run, and no
+    /// artist or year.
+    pub fn playlist(self) -> Option<&'a AlbumPage> { self.playlist }
+    /// The content counter: bumped whenever any page's record, rows, progress or status
     /// changes, or a page is opened, closed or rebuilt. A reader derives what it shows again when
     /// this moves.
     pub fn revision(self) -> u64 { self.revision }
@@ -486,8 +527,9 @@ impl<'a> MusicView<'a> {
 struct MusicState {
     artist: Slot<ArtistPage>,
     album: Slot<AlbumPage>,
+    playlist: Slot<PlaylistPage>,
     /// The request epoch. Every page opened, closed, reset or rebuilt takes the next one, across
-    /// both slots, so a request's address ([`music_addr`]) names one page's one listing.
+    /// every slot, so a request's address ([`music_addr`]) names one page's one listing.
     epoch: u32,
     /// The content counter [`MusicView::revision`] reads.
     revision: u64,
@@ -498,30 +540,37 @@ struct MusicState {
 
 impl MusicState {
     fn view(&self) -> MusicView<'_> {
-        MusicView { artist: self.artist.current.as_ref(), album: self.album.current.as_ref(), revision: self.revision }
+        MusicView { artist: self.artist.current.as_ref(), album: self.album.current.as_ref(),
+            playlist: self.playlist.current.as_ref().map(|page| &page.0), revision: self.revision }
     }
 
     fn run(&mut self, adapter: &MusicAdapter, cmd: MusicCmd, keys: &ClientKeys) -> bool {
-        let (artist, album) = (adapter.fetch(MusicSlot::Artist), adapter.fetch(MusicSlot::Album));
+        let (artist, album, playlist) =
+            (adapter.fetch(MusicSlot::Artist), adapter.fetch(MusicSlot::Album), adapter.fetch(MusicSlot::Playlist));
         let epoch = &mut self.epoch;
         let changed = match cmd {
             MusicCmd::Open { slot: MusicSlot::Artist, id } => self.artist.open(id, keys, epoch, artist),
             MusicCmd::Open { slot: MusicSlot::Album, id } => self.album.open(id, keys, epoch, album),
+            MusicCmd::Open { slot: MusicSlot::Playlist, id } => self.playlist.open(id, keys, epoch, playlist),
             MusicCmd::Close { slot: MusicSlot::Artist, id } => self.artist.close(&id, epoch, artist),
             MusicCmd::Close { slot: MusicSlot::Album, id } => self.album.close(&id, epoch, album),
-            // Both pages, whether or not the first held one.
-            MusicCmd::Reset => self.artist.reset(epoch, artist) | self.album.reset(epoch, album),
+            MusicCmd::Close { slot: MusicSlot::Playlist, id } => self.playlist.close(&id, epoch, playlist),
+            // Every page, whether or not the first held one.
+            MusicCmd::Reset => self.artist.reset(epoch, artist) | self.album.reset(epoch, album)
+                | self.playlist.reset(epoch, playlist),
         };
         self.revision += u64::from(changed);
         changed
     }
 
     fn pump(&mut self, adapter: &Arc<MusicAdapter>, gate: &plx_machine::landgate::Gate, keys: &ClientKeys) -> bool {
-        // Two takes, two call sites, in slot order: the order a replay supplies landings in.
+        // Three takes, three call sites, in slot order: the order a replay supplies landings in.
         let artist = self.artist.pump(adapter, gate, keys, &mut self.epoch, &mut self.jobs);
         let album = self.album.pump(adapter, gate, keys, &mut self.epoch, &mut self.jobs);
-        self.revision += u64::from(artist || album);
-        artist || album
+        let playlist = self.playlist.pump(adapter, gate, keys, &mut self.epoch, &mut self.jobs);
+        let changed = artist || album || playlist;
+        self.revision += u64::from(changed);
+        changed
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -529,6 +578,7 @@ impl MusicState {
         match slot {
             MusicSlot::Artist => self.artist.current.as_ref().map(|page| page.at.generation),
             MusicSlot::Album => self.album.current.as_ref().map(|page| page.at.generation),
+            MusicSlot::Playlist => self.playlist.current.as_ref().map(|page| page.0.at.generation),
         }
     }
 }
@@ -582,7 +632,7 @@ impl MusicStore {
         changed
     }
 
-    /// Take the jobs the pump has emitted since the last take, the artist's before the album's.
+    /// Take the jobs the pump has emitted since the last take, in slot order.
     /// The caller OWES each one to a runner: a job dropped here is a request whose claim is never
     /// released.
     #[must_use]
@@ -623,12 +673,20 @@ impl MusicStore {
         self.state.revision += 1;
         self.bump();
     }
+    /// [`Self::install_artist_for_test`] for a playlist's page and its tracks, in the playlist's order.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn install_playlist_for_test(&mut self, id: MusicRef, tracks: Vec<TrackRow>) {
+        self.state.playlist.current = Some(installed::<PlaylistPage>(id, tracks));
+        self.state.revision += 1;
+        self.bump();
+    }
     /// Give `slot`'s page `status`, as a failed or refused read would.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_status_for_test(&mut self, slot: MusicSlot, status: MusicStatus) {
         match slot {
             MusicSlot::Artist => if let Some(page) = &mut self.state.artist.current { page.at.status = status; },
             MusicSlot::Album => if let Some(page) = &mut self.state.album.current { page.at.status = status; },
+            MusicSlot::Playlist => if let Some(page) = &mut self.state.playlist.current { page.0.at.status = status; },
         }
         self.state.revision += 1;
         self.bump();

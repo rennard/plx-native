@@ -610,15 +610,16 @@ pub(crate) unsafe fn activate_deck_card(
     activate_card(ps, pa, mm, want_play, hud_ms, ret, pages, bridge, menu_play_await, now);
 }
 
-/// The music page a card opens: an artist's, an album's, or for a track its album's. `None` for
+/// The music page a card opens: an artist's, an album's, a playlist's, or for a track its album's. `None` for
 /// every card that is not music, and for a track whose row names no album.
 pub(crate) fn music_content_arg(mm: &plx_data::pms::PmsMovie) -> Option<plx_screens::registry::ContentArg> {
-    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_PLAYLIST, KIND_TRACK};
     use plx_data::stores::music::MusicRef;
     use plx_screens::registry::ContentArg;
     match mm.kind {
         KIND_ARTIST => Some(ContentArg::Artist(MusicRef::new(mm.sid, &mm.rk, &mm.title))),
         KIND_ALBUM => Some(ContentArg::Album(MusicRef::new(mm.sid, &mm.rk, &mm.title))),
+        KIND_PLAYLIST => Some(ContentArg::Playlist(MusicRef::new(mm.sid, &mm.rk, &mm.title))),
         // The album's own title lands with its record; the track's is not it.
         KIND_TRACK if !mm.show_rk.is_empty() => Some(ContentArg::Album(MusicRef::new(mm.sid, &mm.show_rk, ""))),
         _ => None,
@@ -917,6 +918,10 @@ mod activate_card_tests {
         };
         assert_eq!((of_track.rk.as_str(), of_track.name.as_str()), ("931101", ""), "the track's title is not the album's");
         assert!(music_content_arg(&card(KIND_TRACK, "936141", "")).is_none(), "a track that names no album");
+        let Some(ContentArg::Playlist(playlist)) = music_content_arg(&card(plx_data::pms::KIND_PLAYLIST, "938001", "")) else {
+            panic!("a playlist card opens the playlist's page");
+        };
+        assert_eq!((playlist.rk.as_str(), playlist.name.as_str()), ("938001", "title of 938001"));
         for video in [0, 1, 2, 3, plx_data::pms::KIND_COLLECTION] {
             assert!(music_content_arg(&card(video, "1", "2")).is_none(), "kind {video} is not music");
         }

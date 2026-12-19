@@ -314,6 +314,7 @@
   "browse.kind.artists": "Előadók",
   "browse.kind.albums": "Albumok",
   "browse.kind.tracks": "Számok",
+  "browse.kind.playlists": "Lejátszási listák",
   "browse.count.artists": {
     "one": "{count} előadó",
     "other": "{count} előadó"
@@ -326,8 +327,13 @@
     "one": "{count} szám",
     "other": "{count} szám"
   },
+  "browse.count.playlists": {
+    "one": "{count} lejátszási lista",
+    "other": "{count} lejátszási lista"
+  },
   "browse.library.no_albums": "Nincs album itt: {library}",
   "browse.library.no_tracks": "Nincs szám itt: {library}",
+  "browse.library.no_playlists": "Nincs lejátszási lista itt: {library}",
   "browse.music.singles_eps": "Kislemezek és EP-k",
   "browse.music.live": "Koncertalbumok",
   "browse.music.compilations": "Válogatások",

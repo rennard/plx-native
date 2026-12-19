@@ -157,6 +157,8 @@ def valid_subject(text):
 #   menu.hit.*
 #   album.head.play      screens/src/music/album.rs: the album page's Play, which plays the album's first track that
 #   album.tracks.*       has a file, and a track row, which plays that track (`plain_a11y`, one call for both)
+#   playlist.head.play   the same screen as a playlist's page, the same call, under the page's own namespace
+#   playlist.tracks.*
 #
 # fnmatch globs, which are spelled exactly like the `case` patterns of `a11y_subject_bearing` in
 # tools/tv-session.sh (tests/test_a11y_tool.py reads both and holds them equal). Not subject-bearing, so never
@@ -183,7 +185,7 @@ SUBJECT_BEARING = ("*.card.*", "detail.episodes.*", "detail.season.*", "filmogra
                    "player.section.*", "player.failure.try_again", "player.failure.play_automatically",
                    "more.fold.previous", "more.fold.next", "more.fold.from_beginning", "more.rung.*",
                    "menu.audio.*", "menu.sub.*", "menu.off", "menu.forced", "menu.hit.*",
-                   "album.head.play", "album.tracks.*")
+                   "album.head.play", "album.tracks.*", "playlist.head.play", "playlist.tracks.*")
 
 
 def subject_bearing(id_):

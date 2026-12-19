@@ -801,3 +801,9 @@ and `Content::Album`, `SCREEN_SHAPES` their two screen shapes) and changed what 
 (`tests/focusfp.sh --rec --only 12,13`, `plxnative-rec rerecord`, `anchor: true` preserved; shape `8028176673280089850`).
 `tests/replay_fixtures.py` replays them SAME in Targets and Resolve (914 and 1203 frames, every difference counter zero);
 the four historical fixtures keep their expected refusal. `docs/ui-replay-v13-anchor.md` has the record.
+
+Music, stage 6 (this fork) declared the playlist's page (`ARG_SHAPE` gains `Content::Playlist`, `AlbumScreen::SHAPE` its
+`of:u32`), which moved `SCREEN_SHAPES_PIN` (`0x79d1_e957_7969_ad97` -> `0xa706_229f_bdaf_c9ff`), so the two current anchors
+were recorded afresh on a 120 Hz display with the shorter intervals that keep a take inside the loader's budget
+(`plxnative-rec rerecord`, `anchor: true` preserved; shape `152120852820886460`). They replay SAME in Targets and Resolve
+(1243 and 1180 frames, every difference counter zero). `docs/ui-replay-v13-anchor.md` has the record.

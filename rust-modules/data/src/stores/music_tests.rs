@@ -12,6 +12,7 @@ use plx_machine::landgate::fixture_gate;
 const KEY: ClientKey = ClientKey { instance: 7, token: 3, grant: 3 };
 const ARTIST: MusicSlot = MusicSlot::Artist;
 const ALBUM: MusicSlot = MusicSlot::Album;
+const PLAYLIST: MusicSlot = MusicSlot::Playlist;
 
 fn sid() -> ServerId { ServerId::from_raw(3) }
 
@@ -213,6 +214,29 @@ fn an_albums_page_reads_its_record_then_its_tracks_in_playing_order() {
     assert_eq!(page.tracks.iter().map(|t| t.rk.as_str()).collect::<Vec<_>>(), ["d1n1", "d1n2", "d2n1"]);
     assert_eq!(page.discs, [Disc { number: 1, tracks: 0..2 }, Disc { number: 2, tracks: 2..3 }]);
     assert_eq!(page.total_ms, 6000);
+}
+
+/// A playlist's page is its own record and its items in the PLAYLIST's order: no sort by disc or number, one run
+/// with no disc, a track kept each time it is listed, and every window in the order it was sent.
+#[test]
+fn a_playlists_page_keeps_the_playlists_order_across_its_windows() {
+    let _serial = plx_base::testlock::serial();
+    let mut store = MusicStore::default();
+    assert!(open(&mut store, PLAYLIST, "938001", &holding()));
+    expect_and_answer(&mut store, 1, Work::Playlist { rk: "938001".into() }, Landing::Playlist(PlaylistHead {
+        title: "Mix".into(), summary: "Notes.".into(), thumb: "/playlists/938001/composite/1".into() }));
+    let items = |start: usize, rows: Vec<TrackRow>, total| Landing::Items { start, got: rows.len(), rows, total };
+    expect_and_answer(&mut store, 1, Work::Items { rk: "938001".into(), start: 0 },
+        items(0, vec![track("b", 2, 7, 1000), track("a", 1, 1, 2000)], 4));
+    expect_and_answer(&mut store, 1, Work::Items { rk: "938001".into(), start: 2 },
+        items(2, vec![track("c", 1, 3, 3000), track("b", 2, 7, 1000)], 4));
+    plx_machine::assert_fx!(pump(&mut store), []);
+    let page = store.view().playlist().unwrap();
+    assert_eq!((page.status(), page.title.as_str(), page.summary.as_str(), page.thumb.as_str()),
+        (MusicStatus::Ready, "Mix", "Notes.", "/playlists/938001/composite/1"));
+    assert_eq!(page.tracks.iter().map(|t| t.rk.as_str()).collect::<Vec<_>>(), ["b", "a", "c", "b"]);
+    assert_eq!((page.discs.as_slice(), page.total_ms), (&[Disc { number: 1, tracks: 0..4 }][..], 7000));
+    assert!(store.view().album().is_none(), "the album's slot is its own");
 }
 
 /// Both pages are open at once (an album is opened from its artist's page): one pump emits a

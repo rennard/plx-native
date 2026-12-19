@@ -234,6 +234,13 @@ pub fn discs(tracks: &[TrackRow]) -> Vec<Disc> {
     out
 }
 
+/// A list in an order of its own (a playlist's): one run of every track, so its page draws no disc
+/// heading whatever discs the tracks come from. No tracks, no run.
+pub fn one_run(tracks: &[TrackRow]) -> Vec<Disc> {
+    if tracks.is_empty() { return Vec::new(); }
+    vec![Disc { number: 1, tracks: 0..tracks.len() }]
+}
+
 /// The length of a list of tracks, in milliseconds.
 pub fn total_ms(tracks: &[TrackRow]) -> i64 {
     tracks.iter().map(|t| t.dur_ms).sum()

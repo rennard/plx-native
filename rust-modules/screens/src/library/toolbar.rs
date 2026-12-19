@@ -7,6 +7,8 @@ use super::*;
 pub(super) const COLLECTIONS: u32 = 8;
 pub(super) const RECOMMENDED: u32 = 9;
 pub(super) const SORTFILTER: u32 = 10;
+/// What the library lists ("Artists", "Albums", "Tracks", "Playlists"), on a Music library's row only.
+pub(super) const LISTS: u32 = 12;
 /// The Collections page's crumb root ("Films"): OK returns to the page below.
 pub(super) const CRUMB_ROOT: u32 = 11;
 
@@ -41,6 +43,16 @@ impl CollectionsControl {
     }
 }
 
+/// Does a library of `kind` say on its header what it lists, as a control that changes it? A Music
+/// library does: its artists, albums, tracks and playlists are four equal ways in. A movie or a TV
+/// library is its films or its shows, and the rest of its types stay in the Sort & Filter menu.
+pub(super) fn names_its_listing(kind: SecKind) -> bool {
+    match kind {
+        SecKind::Artist => true,
+        SecKind::Movie | SecKind::Show => false,
+    }
+}
+
 impl LibraryScreen {
     /// The controls on the row, left to right. The Collections control is on it only with a known
     /// count: an unknown or hidden one is not.
@@ -48,10 +60,13 @@ impl LibraryScreen {
         // The Collections page's row: the crumb (its own element, `CRUMB_ROOT`) and, only when the
         // server declares two sorts, the one Sort control. No Collections, Recommended or menu.
         if self.listing == Listing::Collections { return if self.collections_sort { &[SORTFILTER] } else { &[] }; }
-        if matches!(self.collections, CollectionsControl::Count(_)) { &[COLLECTIONS, RECOMMENDED, SORTFILTER] }
-        else { &[RECOMMENDED, SORTFILTER] }
+        match (matches!(self.collections, CollectionsControl::Count(_)), names_its_listing(self.kind)) {
+            (true, true) => &[COLLECTIONS, RECOMMENDED, LISTS, SORTFILTER],
+            (true, false) => &[COLLECTIONS, RECOMMENDED, SORTFILTER],
+            (false, true) => &[RECOMMENDED, LISTS, SORTFILTER],
+            (false, false) => &[RECOMMENDED, SORTFILTER],
+        }
     }
-
 
     pub(super) fn view_section<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> Option<usize> {
         let directory = H::directory(cx);

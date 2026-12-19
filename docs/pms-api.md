@@ -2075,6 +2075,23 @@ answer with no `totalSize` states its own `size`, so a server that ignores the w
 everything is read as the whole listing in one answer. What is not covered is a server that cuts
 the answer short without saying so, which no call in this file has been seen to do.
 
+### Playlists (assumed, from the spec; not read from a server)
+
+A music library's fourth listing (`LibraryType::Playlists`) is not a `type` of the section's `/all`: it is
+the server's audio playlists, asked for with the section's number (`SectionQuery::path`,
+`plex/src/plex/params.rs`), and a playlist's page asks for its record and its items
+(`plex/src/plex/music.rs`):
+
+| Call | Read as |
+|---|---|
+| `GET /playlists?sectionID={section}&playlistType=audio&type=15` with the listing's own sort and window | Rows of `type: "playlist"`: `ratingKey`, `title`, `leafCount` (how many tracks), `duration`, and `composite`, the picture a playlist has where an item has a `thumb`. |
+| `GET /playlists/{rk}` | The playlist's own record, `Metadata[0]`. |
+| `GET /playlists/{rk}/items?X-Plex-Container-Start={n}&X-Plex-Container-Size=60` | One window of its items in the playlist's own order, each a `track` row. A track may be in it twice. |
+
+*Assumed:* that `sectionID` narrows the list to playlists of that library; a server that ignores it lists
+all of its audio playlists. *Not known:* whether the answer declares sorts under `includeMeta=1`.
+A playlist has no view state: the read-back after a page returns does not ask for one (`BrowseState::held_keys`).
+
 ### An audio play queue (assumed, from the spec; not read from a server)
 
 An album or an artist plays as a server play queue (`docs/music-plan.md`, stage 4), built by
@@ -2084,6 +2101,8 @@ An album or an artist plays as a server play queue (`docs/music-plan.md`, stage 
 POST /playQueues?type=audio&uri=server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{album or artist}
      &key=/library/metadata/{track}&shuffle=0|1&repeat=0&X-Plex-Session-Identifier={session}
 ```
+
+A playlist is named by `playlistID={rk}` in place of the `uri` (`plex::QueueOf`).
 
 The container is the `uri`, as a show is for an episode's queue (§6, "A show-keyed PlayQueue"). `key`
 names the first track and is left out when the viewer asked for no particular one (an album's

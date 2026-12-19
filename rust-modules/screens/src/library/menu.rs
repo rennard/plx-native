@@ -358,7 +358,7 @@ fn listing_kind(
 fn type_draft(section_kind: SecKind, current: LibraryType) -> MenuDraft {
     let mut stamp = Stamp::default();
     let mut selected = None;
-    let section = type_section(plx_os::i18n::msg::browse_library_filter_by(), section_kind, current,
+    let section = type_section(plx_os::i18n::msg::library_header_show(), section_kind, current,
         LibraryType::offered(section_kind), &mut stamp, &mut selected);
     MenuDraft { stamp: stamp.finish(), form: MenuForm::new().section(section), selected, title: String::new() }
 }
@@ -379,7 +379,7 @@ fn type_section(title: &str, section_kind: SecKind, current: LibraryType, offere
         );
     }
     stamp.tag(13);
-    stamp.tag(u8::from(section_kind == SecKind::Show));
+    stamp.str(section_kind.wire());
     stamp.u32(current.code());
     section
 }
@@ -440,9 +440,15 @@ fn sort_filter_draft(
         form = form.section(type_section(plx_os::i18n::msg::library_header_show(), section_kind,
             current, &shown, &mut stamp, &mut selected));
     }
-    form = form.section(sort_section(plx_os::i18n::msg::browse_library_sort(), sorts, sort_index,
-        sort_desc, &mut stamp, &mut selected));
-    form = form.section(filter_section(unwatched, genre, current == LibraryType::Primary, &mut stamp));
+    // A playlist listing may come with no sorts (nothing declares one until a server is read) and has no
+    // filter at all: a section with nothing to choose is not shown.
+    if current != LibraryType::Playlists || !sorts.is_empty() {
+        form = form.section(sort_section(plx_os::i18n::msg::browse_library_sort(), sorts, sort_index,
+            sort_desc, &mut stamp, &mut selected));
+    }
+    if current != LibraryType::Playlists {
+        form = form.section(filter_section(unwatched, genre, current == LibraryType::Primary, &mut stamp));
+    }
     MenuDraft { stamp: stamp.finish(), form, selected, title: String::new() }
 }
 

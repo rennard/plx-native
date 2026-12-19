@@ -1139,6 +1139,20 @@
       "comment": "An album's page settled, pushed over its artist's as a viewer builds the stack (docs/music-plan.md, stage 2): plxnative-artist then plxnative-album open the seeded mock's two-disc album (tests/mock_pms.py --music, ratingKey 931101), so the page lists its tracks under a heading per disc with Play focused. The scene mounts the page and presses nothing: Play on this page starts music, and this scene must never send a key. MOCK ONLY, for artist-idle's reason. A landed track list is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are artist-idle's. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-album)."
     },
     {
+      "name": "playlist-idle",
+      "tier": "ui",
+      "route": "playlist",
+      "loop_floor": 30,
+      "fps_ceiling": 5,
+      "run_secs": 22,
+      "warmup_s": 8,
+      "triggers": {
+        "plxnative-playlist": "938001"
+      },
+      "mock": {"only": true, "music": true},
+      "comment": "A playlist's page settled: plxnative-playlist opens the seeded mock's first audio playlist (tests/mock_pms.py --music, ratingKey 938001, eighteen tracks), the album's page over the playlist's own order, with Play focused. The scene mounts the page and presses nothing: Play on this page starts music, and this scene must never send a key. MOCK ONLY, for artist-idle's reason. A landed track list is a still screen and must take ui::idle's present gate. NOT MEASURED on the set: the floor and ceiling are album-idle's. Seen in the macOS simulator (tests/screenshots/music-scenes.json, music-playlist)."
+    },
+    {
       "name": "search-type",
       "tier": "ui",
       "route": "search",

@@ -1526,7 +1526,8 @@ fn detail_arm(app: &mut App, fr: &mut Frame) -> bool {
 /// `/tmp/plxnative-artist=<ratingKey>` and `/tmp/plxnative-album=<ratingKey>` — mount an artist's
 /// or an album's page through the argument a music card's press produces (`docs/music-plan.md`,
 /// stage 2). The page asks the Music store for its item when it enters, so the head and the
-/// listing land asynchronously, as they do behind a press. With both set, the album's page is
+/// listing land asynchronously, as they do behind a press. `/tmp/plxnative-playlist=<ratingKey>` mounts a
+/// playlist's page the same way. With an artist and an album set, the album's page is
 /// pushed over the artist's, which is the stack a viewer builds: the artist's page is asked for
 /// first and the album's only once the artist's is the route, because two pushes in one frame
 /// leave the second standing on the page under the first.
@@ -1535,8 +1536,8 @@ fn music_arm(app: &mut App, fr: &mut Frame) -> bool {
     use plx_data::stores::music::MusicRef;
     use plx_screens::registry::ContentArg;
     let read = |name: &str| plx_base::devtrig::read(name).filter(|rk| !rk.is_empty());
-    let (artist, album) = (read("artist"), read("album"));
-    if artist.is_none() && album.is_none() {
+    let (artist, album, playlist) = (read("artist"), read("album"), read("playlist"));
+    if artist.is_none() && album.is_none() && playlist.is_none() {
         app.scenarios.music_tried = true;
         return true;
     }
@@ -1545,7 +1546,7 @@ fn music_arm(app: &mut App, fr: &mut Frame) -> bool {
         Err(_e) => {
             app.scenarios.music_tried = true;
             #[cfg(feature = "devtriggers")]
-            plx_base::eventlog::log(&format!("plxnative-artist/album: refused: {_e}"));
+            plx_base::eventlog::log(&format!("plxnative-artist/album/playlist: refused: {_e}"));
             return false;
         }
     };
@@ -1563,6 +1564,10 @@ fn music_arm(app: &mut App, fr: &mut Frame) -> bool {
     if let Some(rk) = album {
         crate::app::bridge::nav_push(&mut app.pages, AppArg::Content(ContentArg::Album(MusicRef::new(sid, &rk, ""))));
         plx_base::eventlog::log(&format!("plxnative-album: rk={rk} server={}", sid.raw()));
+    }
+    if let Some(rk) = playlist {
+        crate::app::bridge::nav_push(&mut app.pages, AppArg::Content(ContentArg::Playlist(MusicRef::new(sid, &rk, ""))));
+        plx_base::eventlog::log(&format!("plxnative-playlist: rk={rk} server={}", sid.raw()));
     }
     true
 }

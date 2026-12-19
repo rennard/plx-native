@@ -1725,8 +1725,8 @@ pub(crate) mod tests {
     /// No row of this menu is worded for music, so a music row is refused the menu whole.
     #[test]
     fn a_music_row_has_no_item_menu_actions() {
-        use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_EPISODE, KIND_MOVIE, KIND_SEASON, KIND_SHOW, KIND_TRACK};
-        for kind in [KIND_ARTIST, KIND_ALBUM, KIND_TRACK] {
+        use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_EPISODE, KIND_MOVIE, KIND_SEASON, KIND_PLAYLIST, KIND_SHOW, KIND_TRACK};
+        for kind in [KIND_ARTIST, KIND_ALBUM, KIND_TRACK, KIND_PLAYLIST] {
             assert!(!has_actions(&PmsMovie { rk: "42".into(), kind, ..Default::default() }), "{kind}");
         }
         for kind in [KIND_MOVIE, KIND_SHOW, KIND_SEASON, KIND_EPISODE] {

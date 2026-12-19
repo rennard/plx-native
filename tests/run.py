@@ -136,8 +136,8 @@ RUN_STREAM_MARK = None  # the remote command text — see _run_stream_pids()
 ALL_TRIGGERS = [
     "plxnative-detail", "plxnative-detailplay", "plxnative-detailsec", "plxnative-detailcol",
     "plxnative-collection",
-    # an artist's page and an album's page (docs/music-plan.md, stage 2)
-    "plxnative-artist", "plxnative-album",
+    # an artist's page, an album's page (docs/music-plan.md, stage 2) and a playlist's
+    "plxnative-artist", "plxnative-album", "plxnative-playlist",
     # the Library's listing type (TYPE menu value), for scenes such as library-collections
     "plxnative-libtype",
     "plxnative-autoseek", "plxnative-menupick", "plxnative-menu", "plxnative-submenuosc", "plxnative-more", "plxnative-moreosc", "plxnative-subtiming", "plxnative-noaudio",

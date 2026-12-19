@@ -23,6 +23,8 @@ fn run(work: Work, answer: impl Fn() -> MusicOutcome) -> (Landing, Vec<String>) 
         asked.borrow_mut().push(match ask {
             Ask::Item(rk) => format!("item {rk}"),
             Ask::Children(rk, start) => format!("children {rk} from {start}"),
+            Ask::Playlist(rk) => format!("playlist {rk}"),
+            Ask::Items(rk, start) => format!("items {rk} from {start}"),
         });
         answer()
     });
@@ -102,11 +104,31 @@ fn a_window_of_tracks_without_a_total_states_its_own_length() {
         [("935001", 1, 1000), ("935002", 2, 2000)]);
 }
 
+/// A playlist's record and its items are read through the playlist's own paths; a row that is not a track (a video
+/// playlist's) is counted and not kept.
+#[test]
+fn a_playlist_is_read_by_its_own_paths() {
+    let (landing, asked) = run(Work::Playlist { rk: "938001".into() }, || page(r#"{"size":1,"Metadata":[
+        {"type":"playlist","ratingKey":"938001","title":"s00000006","summary":"Notes.","playlistType":"audio",
+         "composite":"/playlists/938001/composite/1","leafCount":2}]}"#));
+    assert_eq!(asked, ["playlist 938001"]);
+    assert_eq!(landing, Landing::Playlist(PlaylistHead { title: "s00000006".into(), summary: "Notes.".into(),
+        thumb: "/playlists/938001/composite/1".into() }));
+    let (landing, asked) = run(Work::Items { rk: "938001".into(), start: 60 }, || page(r#"{"size":2,"totalSize":62,"Metadata":[
+        {"type":"track","ratingKey":"935002","title":"s00000005"},{"type":"movie","ratingKey":"4"}]}"#));
+    assert_eq!(asked, ["items 938001 from 60"]);
+    let Landing::Items { start, got, rows, total } = landing else { panic!("a window of items") };
+    assert_eq!((start, got, total, rows.len()), (60, 2, 62, 1));
+    assert_eq!(run(Work::Playlist { rk: "4".into() }, || page(r#"{"size":1,"Metadata":[{"type":"movie","ratingKey":"4"}]}"#)).0,
+        Landing::Missing);
+}
+
 /// The three answers that are not a page keep their meanings, for every kind of request.
 #[test]
 fn a_refusal_an_absence_and_a_failed_read_keep_their_meanings() {
     let works = || [Work::Artist { rk: "1".into() }, Work::Albums { rk: "1".into(), start: 0 },
-        Work::Album { rk: "2".into() }, Work::Tracks { rk: "2".into(), start: 60 }];
+        Work::Album { rk: "2".into() }, Work::Tracks { rk: "2".into(), start: 60 },
+        Work::Playlist { rk: "3".into() }, Work::Items { rk: "3".into(), start: 60 }];
     for work in works() {
         assert_eq!(run(work, || MusicOutcome::Denied).0, Landing::Denied);
     }
@@ -124,8 +146,10 @@ fn each_kind_of_work_belongs_to_one_page() {
     assert_eq!(Work::Albums { rk: "1".into(), start: 0 }.slot(), MusicSlot::Artist);
     assert_eq!(Work::Album { rk: "1".into() }.slot(), MusicSlot::Album);
     assert_eq!(Work::Tracks { rk: "1".into(), start: 0 }.slot(), MusicSlot::Album);
-    assert_eq!((MusicSlot::from_ord(0), MusicSlot::from_ord(1), MusicSlot::from_ord(2)),
-        (Some(MusicSlot::Artist), Some(MusicSlot::Album), None));
+    assert_eq!(Work::Playlist { rk: "1".into() }.slot(), MusicSlot::Playlist);
+    assert_eq!(Work::Items { rk: "1".into(), start: 0 }.slot(), MusicSlot::Playlist);
+    assert_eq!((MusicSlot::from_ord(0), MusicSlot::from_ord(1), MusicSlot::from_ord(2), MusicSlot::from_ord(3)),
+        (Some(MusicSlot::Artist), Some(MusicSlot::Album), Some(MusicSlot::Playlist), None));
 }
 
 /// The admission record is a pure function of the job: the bytes a replay compares are the
@@ -160,7 +184,8 @@ fn a_recorded_admission_is_valid_only_for_its_own_mailbox_and_spelling() {
     for bad in [
         record(1, artist.clone()),                                  // an artist's work in the album's mailbox
         record(0, tracks),                                          // and the reverse
-        record(2, artist.clone()),                                  // no such mailbox
+        record(2, artist.clone()),                                  // in the playlist's
+        record(3, artist.clone()),                                  // no such mailbox
         record(0, serde_json::json!({"Resolve":{"rk":"930001"}})),  // no such work
         record(0, serde_json::json!({"Artist":{"rk":"930001","extra":1}})), // not this build's spelling
         record(0, serde_json::json!("Artist")),
@@ -188,7 +213,8 @@ fn a_recorded_landing_is_valid_only_for_its_own_mailbox_epoch_and_spelling() {
     }
     assert_eq!(validate_record(1, &mail(1, albums())), Err("music reply of another page's kind"));
     assert_eq!(validate_record(0, &mail(1, tracks())), Err("music reply of another page's kind"));
-    assert_eq!(validate_record(2, &mail(1, albums())), Err("invalid music slot"));
+    assert_eq!(validate_record(2, &mail(1, albums())), Err("music reply of another page's kind"));
+    assert_eq!(validate_record(3, &mail(1, albums())), Err("invalid music slot"));
     assert_eq!(validate_record(0, &mail(0, albums())), Err("invalid music reply generation"));
     assert_eq!(validate_record(0, &serde_json::json!({"gen":1,"what":"Gone"})), Err("invalid music reply"));
     let mut padded = mail(1, Landing::Missing);

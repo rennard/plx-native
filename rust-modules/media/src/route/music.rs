@@ -9,8 +9,8 @@
 //! qualifier declines, or one whose URI play has already been spent, is refused with the typed
 //! reason, and a Feed handoff of it resolves to that refusal.
 //!
-//! **A track plays from a server play queue** (`docs/music-plan.md`, stage 4): the album or artist it was started
-//! from ([`TrackQueue::container`]) is asked for an audio queue (`Client::create_audio_play_queue`), in the
+//! **A track plays from a server play queue** (`docs/music-plan.md`, stage 4): the album, artist or playlist it was
+//! started from ([`TrackQueue::container`]) is asked for an audio queue (`Client::create_audio_play_queue`), in the
 //! server's shuffled order when [`TrackQueue::shuffle`], and the queue's rows are the session's, so Previous, Next
 //! and the end of a track step through them with the shared queue transport, and a step continues the same queue
 //! (`queue_navigation::QueueContinuation`). A queue the server refuses leaves the rows the track was started among
@@ -23,7 +23,7 @@
 
 use std::sync::Arc;
 
-use plx_plex::plex::{QueueRow, ServerId};
+use plx_plex::plex::{QueueOf, QueueRow, ServerId};
 
 use super::plan::{new_sess, Plan, PlayVerdict, ResolveEnv, SourceSelection};
 use super::uri_preflight::{TrackRequest, UriDecline, Verdict};
@@ -50,13 +50,13 @@ impl Repeat {
 }
 
 /// The tracks a play was started among, in playing order (an album's, or the server queue's once one has landed),
-/// with the album or artist they were started from and the queue's two modes. Cheap to clone, so a retry and each
+/// with the album, artist or playlist they were started from and the queue's two modes. Cheap to clone, so a retry and each
 /// Previous or Next carries the same rows.
 #[derive(Clone)]
 pub struct TrackQueue {
     rows: Arc<Vec<QueueRow>>,
-    /// The album or artist the server queue is asked of; empty for none, and then the rows alone are the queue.
-    container: Arc<str>,
+    /// What the server queue is asked of; empty for none, and then the rows alone are the queue.
+    container: Arc<QueueOf>,
     shuffle: bool,
     repeat: Repeat,
 }
@@ -66,12 +66,12 @@ impl TrackQueue {
     pub fn new(rows: Vec<QueueRow>) -> Self {
         Self { rows: Arc::new(rows.into_iter()
             .filter(|row| row.kind == "track" && !row.rk.is_empty() && !row.part.is_empty())
-            .collect()), container: Arc::from(""), shuffle: false, repeat: Repeat::Off }
+            .collect()), container: Arc::new(QueueOf::Nothing), shuffle: false, repeat: Repeat::Off }
     }
 
-    /// `rows` as the queue of the album or artist `container`, whose server queue the play asks for.
-    pub fn of_container(container: &str, rows: Vec<QueueRow>) -> Self {
-        Self { container: Arc::from(container), ..Self::new(rows) }
+    /// `rows` as the queue of the album, artist or playlist `container`, whose server queue the play asks for.
+    pub fn of_container(container: QueueOf, rows: Vec<QueueRow>) -> Self {
+        Self { container: Arc::new(container), ..Self::new(rows) }
     }
 
     /// This queue, its order shuffled or not.
@@ -87,7 +87,7 @@ impl TrackQueue {
     }
 
     pub fn rows(&self) -> &[QueueRow] { &self.rows }
-    pub fn container(&self) -> &str { &self.container }
+    pub fn container(&self) -> &QueueOf { &self.container }
     pub fn shuffle(&self) -> bool { self.shuffle }
     pub fn repeat(&self) -> Repeat { self.repeat }
     pub(super) fn set_shuffle(&mut self, shuffle: bool) { self.shuffle = shuffle; }
@@ -180,7 +180,7 @@ impl std::fmt::Debug for TrackQueue {
 /// are the queue and `rk` must be one of them.
 pub(super) fn plan(off: &plx_base::task::OffFrame, rk: &str, part: &str, acodec: &str,
     env: &ResolveEnv, mut plan: Plan, queue: &TrackQueue) -> Plan {
-    let session = new_sess(if rk.is_empty() { queue.container() } else { rk });
+    let session = new_sess(if rk.is_empty() { queue.container().key() } else { rk });
     let server = plan.client.and_then(|client| server_queue(client, env, rk, queue, &session));
     let track = match &server {
         Some(info) => info.rows.iter()
@@ -386,7 +386,7 @@ mod tests {
     fn after(queue: &TrackQueue, at: usize) -> Option<String> {
         match successor(queue, queue.rows(), Some(at))? {
             Successor::Row(row) => Some(row.rk),
-            Successor::Again(again) => Some(format!("again {}", again.container())),
+            Successor::Again(again) => Some(format!("again {}", again.container().key())),
         }
     }
 
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn what_follows_a_track_under_each_repeat() {
         let sid = ServerId::from_raw(1);
-        let mut queue = TrackQueue::of_container("900", three(sid));
+        let mut queue = TrackQueue::of_container(QueueOf::Item("900".into()), three(sid));
         assert_eq!(after(&queue, 0).as_deref(), Some("2"));
         assert_eq!(after(&queue, 2), None, "the end of the queue with repeat off");
         queue.set_repeat(Repeat::All);
@@ -423,12 +423,12 @@ mod tests {
     #[test]
     fn a_queue_takes_the_servers_rows_and_keeps_its_modes() {
         let sid = ServerId::from_raw(1);
-        let mut queue = TrackQueue::of_container("900", three(sid)).shuffled(true);
+        let mut queue = TrackQueue::of_container(QueueOf::Item("900".into()), three(sid)).shuffled(true);
         queue.set_repeat(Repeat::All);
         let server: Vec<QueueRow> = ["3", "1"].iter().map(|rk| row(sid, rk, "track")).collect();
         let taken = queue.with_rows(&server);
         assert_eq!(taken.rows().iter().map(|r| r.rk.as_str()).collect::<Vec<_>>(), ["3", "1"]);
-        assert_eq!((taken.container(), taken.shuffle(), taken.repeat()), ("900", true, Repeat::All));
+        assert_eq!((taken.container().key(), taken.shuffle(), taken.repeat()), ("900", true, Repeat::All));
         assert_eq!(queue.with_rows(&[]), queue, "no rows: the queue as it was");
         assert_ne!(queue.clone().shuffled(false), queue, "the modes are part of a queue's identity");
         assert_eq!(format!("{taken:?}"), "TrackQueue(2 rows, container, shuffle, repeat All)");

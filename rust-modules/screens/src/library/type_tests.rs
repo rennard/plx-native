@@ -56,6 +56,35 @@ fn every_library_kind_offers_the_header_controls_and_sort_filter_opens_its_menu(
         Fx::App(AppFx::Library(LibraryReq::Menu { kind: crate::registry::LibraryMenuKind::SortFilter, .. })))));
 }
 
+/// **A Music library says what it lists on its header, and OK there opens the list to choose from.** The control
+/// stands between the places and the sort, and no other library kind has it.
+#[test]
+fn a_music_librarys_header_names_what_it_lists_and_opens_the_choice() {
+    let _guard = plx_base::testlock::serial();
+    for (kind, listed, value) in [(SecKind::Artist, LibraryType::Primary, "Artists"), (SecKind::Artist, LibraryType::Playlists, "Playlists")] {
+        let mut fixture = tv_fixture(listed, 36);
+        let sid = plx_plex::plex::ServerId::from_raw(0);
+        fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, vec![
+            plx_data::browse::view::SectionView { sid: Some(sid), key: 1, kind,
+                row: plx_data::browse::SrcRow { section: 0, title: "Music".into(), pinned: true, current: true, ..Default::default() } }]);
+        let mut page = LibraryScreen::new(ENTRY, InstanceId(19), kind);
+        page.sync(&fixture.cx(None));
+        assert_eq!(page.toolbar_elems(), [COLLECTIONS, RECOMMENDED, LISTS, SORTFILTER]);
+        let (right, widest) = page.header_right(&fixture.cx(None));
+        let controls = |items: &[plx_ui::page_header::HeaderItem]| items.iter().filter_map(|i| i.value.clone()).collect::<Vec<_>>();
+        assert!(controls(&right).contains(&value.to_owned()), "{:?}", controls(&right));
+        assert!(controls(&widest).contains(&"Playlists".to_owned()), "the names' room is sized for the longest type");
+        let mut output = Vec::new();
+        let mut present = plx_machine::present::Present::new();
+        page.activate(LISTS, false, &fixture.cx(Some(page.key(LISTS))),
+            &mut Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present));
+        assert!(output.iter().any(|effect| matches!(effect.fx,
+            Fx::App(AppFx::Library(LibraryReq::Menu { kind: crate::registry::LibraryMenuKind::Type, .. })))));
+    }
+    let shows = tv_fixture(LibraryType::Seasons, 36);
+    assert!(!tv_page(&shows).toolbar_elems().contains(&LISTS));
+}
+
 #[test]
 fn episode_navigation_and_page_jumps_follow_four_columns() {
     let _guard = plx_base::testlock::serial();

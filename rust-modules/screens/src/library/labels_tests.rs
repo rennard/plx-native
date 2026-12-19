@@ -95,15 +95,15 @@ fn episode_grid_art_and_focus_labels_use_the_landscape_card_contract() {
     assert!(matches!(super::parts::grid_art(&season), plx_ui::widgets::Art::Poster(Some(_))));
 }
 
-/// A music library's three listings are grids of square covers: six columns at the posters'
+/// A music library's listings are grids of square covers: six columns at the posters'
 /// pitch, each tile its row's cover asked for square (never as a 2:3 poster, which crops it), and
-/// the focused tile captioned with its title over who it is by, whatever the Under posters setting.
+/// the focused tile captioned with its title over who it is by (a playlist: how many tracks), whatever the Under posters setting.
 #[test]
 fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
-    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
-    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_TRACK};
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Playlists, Primary, Seasons, Tracks};
+    use plx_data::pms::{KIND_ALBUM, KIND_ARTIST, KIND_PLAYLIST, KIND_TRACK};
     use super::layout::Tiles;
-    for listed in [Primary, Albums, Tracks] {
+    for listed in [Primary, Albums, Tracks, Playlists] {
         assert_eq!(super::tiles_of(SecKind::Artist, listed), Tiles::Covers, "{listed:?}");
     }
     for kind in [SecKind::Movie, SecKind::Show] {
@@ -119,8 +119,8 @@ fn a_music_listing_is_a_grid_of_square_covers_captioned_with_their_titles() {
     // No setting takes a cover's title away: the caption is not on the Under posters policy.
     let nothing = plx_ui::caption_policy::CaptionPolicy { title: false, ..POLICY };
     for (kind, byline, line) in [(KIND_ALBUM, Some("Artist"), Some("Artist · 1997")), (KIND_TRACK, Some("Artist"), Some("Artist")),
-        (KIND_ARTIST, None, None)] {
-        let item = PmsMovie { kind, title: "Name".into(), year: 1997, thumb: "/cover".into(), byline: byline.map(str::to_owned),
+        (KIND_ARTIST, None, None), (KIND_PLAYLIST, None, Some("12 tracks"))] {
+        let item = PmsMovie { kind, leaf_count: Some(12), title: "Name".into(), year: 1997, thumb: "/cover".into(), byline: byline.map(str::to_owned),
             ..Default::default() };
         let plx_ui::widgets::Art::Thumb { key, res, .. } = super::parts::grid_art(&item) else {
             panic!("{kind}: a music tile asks for its cover by path, not as a poster");

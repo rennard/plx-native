@@ -16,21 +16,22 @@ use plx_plex::plex::{Client, ClientKey, Metadata, ServerId, Tag};
 use std::panic::catch_unwind;
 use std::sync::Arc;
 
-/// How many rows one window of a listing asks the server for. An artist's albums and an album's
-/// tracks are read whole, window after window (`stores/music.rs` says why), so this bounds one
+/// How many rows one window of a listing asks the server for. An artist's albums, an album's tracks
+/// and a playlist's are read whole, window after window (`stores/music.rs` says why), so this bounds one
 /// response, never the listing.
 pub const WINDOW: usize = PAGE;
 
-/// Which of the store's two pages. Each has its own mailbox, and the tape records which one an
+/// Which of the store's three pages. Each has its own mailbox, and the tape records which one an
 /// admission and a landing belong to as this number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MusicSlot {
     Artist = 0,
     Album = 1,
+    Playlist = 2,
 }
 
 impl MusicSlot {
-    pub const ALL: [MusicSlot; 2] = [MusicSlot::Artist, MusicSlot::Album];
+    pub const ALL: [MusicSlot; 3] = [MusicSlot::Artist, MusicSlot::Album, MusicSlot::Playlist];
 
     /// The slot's number, as the tape records it.
     pub fn ord(self) -> u32 {
@@ -55,6 +56,10 @@ pub(crate) enum Work {
     Album { rk: String },
     /// One window of an album's tracks, from server row `start`.
     Tracks { rk: String, start: usize },
+    /// A playlist's own record.
+    Playlist { rk: String },
+    /// One window of a playlist's tracks, from server row `start`.
+    Items { rk: String, start: usize },
 }
 
 impl Work {
@@ -63,6 +68,7 @@ impl Work {
         match self {
             Self::Artist { .. } | Self::Albums { .. } => MusicSlot::Artist,
             Self::Album { .. } | Self::Tracks { .. } => MusicSlot::Album,
+            Self::Playlist { .. } | Self::Items { .. } => MusicSlot::Playlist,
         }
     }
 }
@@ -104,7 +110,7 @@ pub fn admission_job_is_valid(slot: u64, job: &serde_json::Value) -> bool {
 }
 
 /// A music request's address: its store and the request epoch its listing was opened under. The
-/// two pages draw their epochs from one counter and each has one request out at a time, so no two
+/// three pages draw their epochs from one counter and each has one request out at a time, so no two
 /// requests are in flight at one address.
 pub(crate) fn music_addr(generation: u32) -> Addr {
     Addr { to: MachineId::Store(crate::stores::StoreId::Music.ord()), req: RequestId(generation) }
@@ -132,6 +138,15 @@ pub(crate) struct AlbumHead {
     pub(crate) genres: Vec<String>,
 }
 
+/// A playlist's own record. Its picture is its own when somebody gave it one, else the server's
+/// composite of its covers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PlaylistHead {
+    pub(crate) title: String,
+    pub(crate) summary: String,
+    pub(crate) thumb: String,
+}
+
 fn tags(tags: &[Tag]) -> Vec<String> {
     tags.iter().map(|t| clean(&t.tag)).filter(|t| !t.is_empty()).collect()
 }
@@ -150,6 +165,13 @@ impl AlbumHead {
     }
 }
 
+impl PlaylistHead {
+    fn of(row: &Metadata) -> Self {
+        let thumb = if row.thumb.is_empty() { &row.composite } else { &row.thumb };
+        Self { title: clean(&row.title), summary: row.summary.clone(), thumb: thumb.clone() }
+    }
+}
+
 /// What one request came back with. Recorded on the tape inside [`Mail`], so the variant names are
 /// part of the recorded bytes.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -162,6 +184,9 @@ pub(crate) enum Landing {
     Album(AlbumHead),
     /// One window of an album's tracks, as [`Landing::Albums`].
     Tracks { start: usize, got: usize, rows: Vec<TrackRow>, total: usize },
+    Playlist(PlaylistHead),
+    /// One window of a playlist's tracks, as [`Landing::Albums`].
+    Items { start: usize, got: usize, rows: Vec<TrackRow>, total: usize },
     /// The account may not read the item.
     Denied,
     /// The server holds no such item, or the key names something that is not what the page is for.
@@ -171,11 +196,12 @@ pub(crate) enum Landing {
 }
 
 impl Landing {
-    /// The page a landing can belong to; a failure belongs to either.
+    /// The page a landing can belong to; a failure belongs to any.
     fn slot(&self) -> Option<MusicSlot> {
         match self {
             Self::Artist(..) | Self::Albums { .. } => Some(MusicSlot::Artist),
             Self::Album(..) | Self::Tracks { .. } => Some(MusicSlot::Album),
+            Self::Playlist(..) | Self::Items { .. } => Some(MusicSlot::Playlist),
             Self::Denied | Self::Missing | Self::Transport => None,
         }
     }
@@ -206,12 +232,12 @@ pub fn validate_record(slot: u32, value: &serde_json::Value) -> Result<(), &'sta
     Ok(())
 }
 
-/// The two mailboxes the store's requests answer into, one per page: each is a single-flight claim
+/// The three mailboxes the store's requests answer into, one per page: each is a single-flight claim
 /// and the slot its answer lands in (`stores::Fetch`). A store that is `Reset` takes a new adapter,
 /// and a request still out answers into the retired one, which nobody pumps.
 #[derive(Default)]
 pub struct MusicAdapter {
-    fetch: [crate::stores::Fetch<Mail>; 2],
+    fetch: [crate::stores::Fetch<Mail>; 3],
 }
 
 impl MusicAdapter {
@@ -291,6 +317,8 @@ pub fn finish_music_job(port: &MusicPort, addr: Addr, client: &'static Client, r
     let what = catch_unwind(|| run_job(work, |ask| match ask {
         Ask::Item(rk) => client.music_item(rk),
         Ask::Children(rk, start) => client.music_children(rk, start as i64, WINDOW as i64),
+        Ask::Playlist(rk) => client.playlist_item(rk),
+        Ask::Items(rk, start) => client.playlist_items(rk, start as i64, WINDOW as i64),
     })).unwrap_or(Landing::Transport);
     port.done(addr, MusicAnswer(what));
 }
@@ -302,6 +330,10 @@ pub(crate) enum Ask<'a> {
     Item(&'a str),
     /// `Client::music_children`, a [`WINDOW`] from this server row.
     Children(&'a str, usize),
+    /// `Client::playlist_item`.
+    Playlist(&'a str),
+    /// `Client::playlist_items`, a [`WINDOW`] from this server row.
+    Items(&'a str, usize),
 }
 
 /// A read's page, or the landing its failure is: the one mapping of the server's non-page answers.
@@ -341,6 +373,13 @@ pub(crate) fn run_job(work: Work, ask: impl Fn(Ask<'_>) -> MusicOutcome) -> Land
             Work::Tracks { rk, start } => {
                 let (got, rows, total) = window(answered(ask(Ask::Children(&rk, start)))?, track_row);
                 Landing::Tracks { start, got, rows, total }
+            }
+            Work::Playlist { rk } => answered(ask(Ask::Playlist(&rk)))?.metadata.first()
+                .filter(|row| row.kind == "playlist")
+                .map_or(Landing::Missing, |row| Landing::Playlist(PlaylistHead::of(row))),
+            Work::Items { rk, start } => {
+                let (got, rows, total) = window(answered(ask(Ask::Items(&rk, start)))?, track_row);
+                Landing::Items { start, got, rows, total }
             }
         })
     };

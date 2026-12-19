@@ -65,7 +65,7 @@ use plx_ui::{Rect, Spring};
 use plx_ui::xfade::Xfade;
 use identity::{KeyRegistry, KeyRegion, region_of_elem};
 use layout::{Layout, Block, Tiles, CONTENT_TOP};
-use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, RECOMMENDED, SORTFILTER};
+use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, LISTS, RECOMMENDED, SORTFILTER};
 #[cfg(test)]
 use layout::COLS;
 use parts::{GridPart, RailPart, GRID_GROUP, RAIL_GROUP};
@@ -112,12 +112,12 @@ enum Readout { Loading, Empty, Failed, Grid }
 
 /// The shape of tile a section's listing is drawn in ([`Tiles`]): stills for a TV library's
 /// episodes, square covers for everything a music library lists (its artists, its albums and its
-/// tracks, whose tile is their album's cover), posters for the rest.
+/// tracks, whose tile is their album's cover, and its playlists), posters for the rest.
 fn tiles_of(kind: SecKind, listed: plx_data::browse::LibraryType) -> Tiles {
-    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Playlists, Primary, Seasons, Tracks};
     match (kind, listed) {
         (_, Episodes) => Tiles::Stills,
-        (_, Albums | Tracks) | (SecKind::Artist, Primary) => Tiles::Covers,
+        (_, Albums | Tracks | Playlists) | (SecKind::Artist, Primary) => Tiles::Covers,
         (SecKind::Movie | SecKind::Show, Primary) | (_, Seasons | Collections) => Tiles::Posters,
     }
 }
@@ -128,7 +128,7 @@ fn tiles_of(kind: SecKind, listed: plx_data::browse::LibraryType) -> Tiles {
 /// episodes (`LibraryType::offered`). An exhaustive match on both, not a wildcard: a library kind or
 /// a listing added later must decide for itself.
 fn value_row_kind(kind: SecKind, listed: plx_data::browse::LibraryType) -> Option<std::os::raw::c_int> {
-    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Primary, Seasons, Tracks};
+    use plx_data::browse::LibraryType::{Albums, Collections, Episodes, Playlists, Primary, Seasons, Tracks};
     use plx_data::pms::{KIND_EPISODE, KIND_MOVIE, KIND_SEASON, KIND_SHOW};
     match (kind, listed) {
         (SecKind::Movie | SecKind::Show, Collections) => None,
@@ -137,9 +137,9 @@ fn value_row_kind(kind: SecKind, listed: plx_data::browse::LibraryType) -> Optio
         (SecKind::Show, Seasons) => Some(KIND_SEASON),
         (SecKind::Show, Episodes) => Some(KIND_EPISODE),
         (SecKind::Movie, Seasons | Episodes) => None,
-        // An artist, album or track row shows no sort value yet, and a video library lists none.
+        // An artist, album, track or playlist row shows no sort value yet, and a video library lists none.
         (SecKind::Artist, _) => None,
-        (SecKind::Movie | SecKind::Show, Albums | Tracks) => None,
+        (SecKind::Movie | SecKind::Show, Albums | Tracks | Playlists) => None,
     }
 }
 
@@ -432,12 +432,13 @@ impl LibraryScreen {
     pub fn toolbar_group(&self) -> GroupId { LIBRARY_GROUP }
 
     /// The header row's stops in focus order, each named by what it is (`"library"`, `"collections"`,
-    /// `"recommended"`, `"sort"`, `"crumb"`): the per-stop probe the app-tier route tables walk.
+    /// `"recommended"`, `"lists"`, `"sort"`, `"crumb"`): the per-stop probe the app-tier route tables walk.
     #[cfg(any(test, feature = "test-support"))]
     pub fn probe_header_stops(&self) -> Vec<(&'static str, u32)> {
         self.header_elems().into_iter().map(|elem| (match elem {
             toolbar::COLLECTIONS => "collections",
             toolbar::RECOMMENDED => "recommended",
+            toolbar::LISTS => "lists",
             toolbar::SORTFILTER => "sort",
             toolbar::CRUMB_ROOT => "crumb",
             MORE => "more",
@@ -577,7 +578,7 @@ impl LibraryScreen {
     /// Episodes listing, whose landscape stills are not on the policy like every other landscape
     /// surface (`registry::captions::still_label` words their 92 px block in the 114 px legacy band,
     /// which the policy's 80 / 40 px gap would run under the next row), and for a music library's
-    /// three listings, whose covers are not posters either: a cover does not carry its title the way
+    /// listings, whose covers are not posters either: a cover does not carry its title the way
     /// a poster does, so its block (`registry::captions::cover_label`) is shown under every setting.
     fn grid_policy(&self) -> Option<plx_ui::caption_policy::CaptionPolicy> {
         use plx_data::browse::LibraryType;
@@ -1088,6 +1089,7 @@ impl LibraryScreen {
                 return Handled::Yes;
             }
             SORTFILTER => { self.open_menu(crate::registry::LibraryMenuKind::SortFilter, elem, cx, fx); return Handled::Yes; }
+            LISTS => { self.open_menu(crate::registry::LibraryMenuKind::Type, elem, cx, fx); return Handled::Yes; }
             MORE => { self.open_menu(crate::registry::LibraryMenuKind::Sources, elem, cx, fx); return Handled::Yes; }
             _ => {}
         }
@@ -1228,6 +1230,7 @@ impl LibraryScreen {
             LibraryCmd::OpenMenu(kind) => {
                 use crate::registry::LibraryMenuKind as Kind;
                 let anchor = match kind {
+                    Kind::Type if self.is_header_elem(LISTS) => LISTS,
                     // The scripted single-purpose menus hang off the one control that replaced them.
                     Kind::Type | Kind::Sort | Kind::Filter | Kind::SortFilter => SORTFILTER,
                     Kind::Sources if self.libraries.iter().any(|(elem, _)| *elem == MORE) => MORE,
@@ -1765,7 +1768,7 @@ impl<H: LibraryLike> Focusable<H> for LibraryScreen {
 
     /// **The ids** (`library.<path>`): while the plaintext question is open its answers `alert.<verb>`
     /// (the page beneath is no owner's), else the header row's controls `header.<name>` (`sort`,
-    /// `collections`, `recommended`, `libraries`, `crumb`; a library's own name is `header.left.<n>`,
+    /// `collections`, `recommended`, `lists`, `libraries`, `crumb`; a library's own name is `header.left.<n>`,
     /// its position, since the name is runtime text), the failed read-out's `status.retry`, the rail's
     /// letters `rail.<i>` and the grid's cards `grid.card.<i>`. The header, the alert and the parts
     /// answer for themselves: this page only says which of them a key or a path is for.

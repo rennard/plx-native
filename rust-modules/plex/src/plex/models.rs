@@ -474,6 +474,10 @@ pub struct Metadata {
     /// only; lenient because PMS sends it as `1`, `"1"` or `true` depending on the endpoint.
     #[serde(default, deserialize_with = "de_bool")]
     pub smart: bool,
+    /// A playlist's generated picture (`/playlists/{rk}/composite/{stamp}`), a composite of its items'
+    /// covers. Playlist rows only: a collection's composite arrives in `thumb`.
+    #[serde(default, deserialize_with = "de_str")]
+    pub composite: String,
     /// `addedAt`, unix seconds (0 = the server sent none).
     #[serde(rename = "addedAt", default, deserialize_with = "de_i64")]
     pub added_at: i64,

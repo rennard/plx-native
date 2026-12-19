@@ -11384,12 +11384,12 @@ pub(super) fn adopt_playqueue(
     Some(queue_info_from_result(mid, q))
 }
 
-/// **A music track's server queue** (`route::music`): the audio queue of the album or artist `container`, started at
+/// **A music track's server queue** (`route::music`): the audio queue of the album, artist or playlist `container`, started at
 /// `rk` (or where the server chooses when it is empty), shuffled or not. `None` when the server has no identity to
 /// name or refused the queue: the caller keeps the rows the track was started among.
 pub(super) fn resolve_audio_playqueue(
     c: &plx_plex::plex::Client,
-    container: &str,
+    container: &plx_plex::plex::QueueOf,
     rk: &str,
     shuffle: bool,
     session: &str,

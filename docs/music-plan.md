@@ -196,13 +196,13 @@ No tile reads "Movie". Two things stage 2's tile has to answer:
 `StoreId::Music` (ordinal 14, appended, so no recorded ordinal moves), `StoreCmd::Music` and
 `StoreJob::Music`. In the order a reader of stage 2 needs it:
 
-- **Two pages at once.** The store holds one artist's page and one album's page
-  (`MusicSlot::Artist`, `MusicSlot::Album`), because an album is opened from its artist's page and
+- **Three pages at once** (two until stage 6). The store holds one artist's page, one album's and one
+  playlist's (`MusicSlot::Artist`, `MusicSlot::Album`, `MusicSlot::Playlist`), because an album is opened from its artist's page and
   Back returns to it without reading the artist again. Each page has its own mailbox and one request
-  out at a time; the tape records them as `"store":"music"`, slot 0 and slot 1.
+  out at a time; the tape records them as `"store":"music"`, slots 0, 1 and 2.
 - **What a page reads.** The item's own record (`GET /library/metadata/{rk}`), then its
   `/children` in windows of 60 rows until the server has no more (`docs/pms-api.md` §11, "What the
-  app asks for a page"). Nothing bounds the listing.
+  app asks for a page"); a playlist's are `/playlists/{rk}` and its `/items`. Nothing bounds the listing.
 - **The listing is shown whole or not at all.** An artist's albums are grouped by kind and sorted by
   year, an album's tracks ordered by disc, and §11 does not know the server's order; rows published
   window by window would move under the viewer as later windows sorted in. So a page publishes its
@@ -217,7 +217,7 @@ No tile reads "Movie". Two things stage 2's tile has to answer:
 - **The commands.** `Open { slot, id }` leaves a page already open on that item as it is (one that
   failed asks again at once) and replaces any other. `Close { slot, id }` closes the item it names
   and no other, so a page that closes late cannot take a newer page's listing with it. `Reset` drops
-  both; a change of server or identity sends it (`boot::activate_server_owned`).
+  all three; a change of server or identity sends it (`boot::activate_server_owned`).
 - **Not in it.** No view-state edit and no view-ledger stamp: a music row wears no watched mark, and
   play counts are stage 5's. No re-read when the server's library changes under an open page: a
   page is read again when it is closed and opened. No `ContentArg`, `ARG_SHAPE` or page memory:
@@ -469,6 +469,17 @@ at 90 % or more as a play. The set check waits on point 4 below.
   Collections are from a video library's, and a playlist page that reuses the album page's track table.
 
 *Exit:* simulator captures; a playlist plays through on the set.
+
+### Where stage 6 stands (2026-12-18)
+
+| Part | State |
+|---|---|
+| **What the library lists, on its header.** | Written. A music library's header names it ("Artists" with a chevron, `toolbar::LISTS`) between Recommended and the sort, and OK opens the choice: Artists, Albums, Tracks, Playlists. Before this the choice was only inside the Sort & Filter menu, which still has it. A movie or TV library's header is as it was. |
+| **Playlists as a listing.** | Written. `LibraryType::Playlists` is the server's audio playlists as square covers, each captioned with its title over how many tracks it has. This departs from the plan's "as Collections are": a listing beside the other three, not a page behind a second control. |
+| **The playlist's page.** | Written. `ContentArg::Playlist`, route word `playlist`, page id 38: the album page's own screen (`AlbumScreen::playlist`) over the playlist's order, its rows numbered by place with the track's artist beside the title. Play and Shuffle ask for a queue of the playlist (`QueueOf::Playlist`). The argument shape moved, so the two current replay anchors were recorded again. |
+| **Found on the way.** | Right on Play did not reach Shuffle, on the album's page either: the page never answered a sideways move and the tests reached Shuffle by its id. Fixed for both (`music::tests::right_and_left_walk_between_play_and_shuffle`). |
+| **Search.** | Not started. |
+| **On a server, and on the set.** | Not run. The playlist calls are the spec's (`docs/pms-api.md` §11, "Playlists"); the pages have been walked in the macOS simulator against the mock. `playlist-idle` is unmeasured. |
 
 ## Stage 7: finished, and ready for upstream if it is offered
 

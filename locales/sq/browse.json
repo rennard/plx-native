@@ -314,6 +314,7 @@
   "browse.kind.artists": "Artistë",
   "browse.kind.albums": "Albume",
   "browse.kind.tracks": "Këngë",
+  "browse.kind.playlists": "Listat",
   "browse.count.artists": {
     "one": "{count} artist",
     "other": "{count} artistë"
@@ -326,8 +327,13 @@
     "one": "{count} këngë",
     "other": "{count} këngë"
   },
+  "browse.count.playlists": {
+    "one": "{count} listë",
+    "other": "{count} lista"
+  },
   "browse.library.no_albums": "Nuk ka albume në {library}",
   "browse.library.no_tracks": "Nuk ka këngë në {library}",
+  "browse.library.no_playlists": "Nuk ka lista në {library}",
   "browse.music.singles_eps": "Single dhe EP",
   "browse.music.live": "Albume live",
   "browse.music.compilations": "Përmbledhje",
