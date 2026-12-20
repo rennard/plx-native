@@ -60,10 +60,10 @@ impl MusicBar {
     fn keep(&mut self) { self.kept = true; self.focused = false; }
     fn release(&mut self) { self.kept = false; self.focused = false; }
     /// Keep the session's track, as [`minimise`] does, for a case that sets the session up by hand.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "sim"))]
     pub(crate) fn keep_for_test(&mut self) { self.keep(); }
     /// Whether the bar draws this frame (what [`settle`] took).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "sim"))]
     pub(crate) fn shows_for_test(&self) -> bool { self.shown.is_some() }
 }
 
