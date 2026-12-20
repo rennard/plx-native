@@ -85,7 +85,10 @@ pub(crate) fn ends_on(bar: &MusicBar, ps: &plx_media::route::PlaybackSession, ro
     bar.holds(ps) && is_account_gate(route)
 }
 
-/// **The account changed under a kept track** ([`ends_on`]): the music stops and the bar goes.
+/// **The account changes**: a kept track was the outgoing profile's, so it stops and the bar goes; nothing when no
+/// track is kept. Called by change profile, sign in and sign out when they are asked, before the gate page they park
+/// lands (frames later, at the dip's floor: in between, a track's end would start the next one under credentials
+/// already gone), and by the loop's backstop [`ends_on`] for any other way onto the gates.
 pub(crate) fn end_for_account(
     player: &mut plx_media::player::machine::Player,
     pa: &mut plx_media::player::adapter::PlayerAdapter,
@@ -93,6 +96,7 @@ pub(crate) fn end_for_account(
     pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) {
+    if !bridge.retained.music_bar.holds(&player.session) { return; }
     plx_base::eventlog::log("music: the account changed under the bar");
     stop(player, pa, repause_at, pages, bridge);
 }

@@ -3555,6 +3555,8 @@ pub(super) fn execute_loop_command(req: plx_screens::registry::LoopReq,
             plx_screens::registry::LoopReq::AccountChangeProfile => {
                 bridge.watch_party_leave(clock::now());
                 resources.theme_music.stop_immediate();
+                super::music_bar::end_for_account(resources.player, &mut resources.adapters.player,
+                    resources.repause_at, pages, bridge);
                 super::bridge::execute_session_command(pages,
                     plx_session::auth::SessionCmd::StartSwitch(plx_session::auth::Picker::ChangeProfile));
                 // **`switch_profile`, not a bare `Root(Profiles)`.** Every page of the outgoing
@@ -3565,12 +3567,16 @@ pub(super) fn execute_loop_command(req: plx_screens::registry::LoopReq,
             plx_screens::registry::LoopReq::AccountSignIn => {
                 bridge.watch_party_leave(clock::now());
                 resources.theme_music.stop_immediate();
+                super::music_bar::end_for_account(resources.player, &mut resources.adapters.player,
+                    resources.repause_at, pages, bridge);
                 super::bridge::execute_session_command(pages, plx_session::auth::SessionCmd::StartLogin);
                 super::bridge::nav_root(pages, AppArg::Login);
             }
             plx_screens::registry::LoopReq::AccountSignOut => {
                 bridge.watch_party_leave(clock::now());
                 resources.theme_music.stop_immediate();
+                super::music_bar::end_for_account(resources.player, &mut resources.adapters.player,
+                    resources.repause_at, pages, bridge);
                 super::bridge::execute_session_command(pages, plx_session::auth::SessionCmd::SignOut);
                 super::bridge::nav_root(pages, AppArg::Login);
             }
