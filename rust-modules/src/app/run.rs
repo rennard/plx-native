@@ -3536,6 +3536,9 @@ pub(super) fn execute_loop_command(req: plx_screens::registry::LoopReq,
                 resources.theme_music.stop_immediate();
                 if request_local_erasure(resources.rec, bridge, pages) {
                     *resources.boot_initial = None;
+                    // The sweep signs the account out: its kept track stops now, not when sign-in lands.
+                    super::music_bar::end_for_account(resources.player, &mut resources.adapters.player,
+                        resources.repause_at, pages, bridge);
                 } else { return AppCommandOutcome::Refused; }
             }
             plx_screens::registry::LoopReq::LocalDataErased => {

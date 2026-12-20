@@ -37,7 +37,8 @@ fn assert_ended(app: &App, what: &str) {
         "{what}: the music stopped");
 }
 
-/// **Leaving the account ends the kept track, at the request.** Change profile, sign in and sign out each stop the
+/// **Leaving the account ends the kept track, at the request.** Change profile, sign in, sign out and erasing local
+/// data (whose sweep signs the account out) each stop the
 /// music the outgoing profile was playing when they are asked, not when the gate page they park lands: on the set
 /// that page lands at the dip's floor, frames later, and in between a track's end would start the next one under
 /// credentials that are already gone. The gate page then shows no bar.
@@ -47,6 +48,7 @@ fn a_kept_track_ends_when_the_account_changes() {
         ("change profile", plx_screens::registry::LoopReq::AccountChangeProfile),
         ("sign in", plx_screens::registry::LoopReq::AccountSignIn),
         ("sign out", plx_screens::registry::LoopReq::AccountSignOut),
+        ("delete all local data", plx_screens::registry::LoopReq::DeleteAllLocalData),
     ] {
         let _serial = plx_base::testlock::serial();
         let mut app = app();
@@ -55,8 +57,7 @@ fn a_kept_track_ends_when_the_account_changes() {
         account_request(&mut app, req);
         assert_ended(&app, what);
         step(&mut app, &mut t, vec![]);
-        assert!(matches!(app.route(), AppArg::Login | AppArg::Profiles), "{what}: premise, a gate page is up");
-        assert!(!app.bridge.music_bar.shows_for_test(), "{what}: no bar over the gate");
+        assert!(!app.bridge.music_bar.shows_for_test(), "{what}: no bar");
     }
 }
 

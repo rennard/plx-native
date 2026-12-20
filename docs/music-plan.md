@@ -516,8 +516,8 @@ plays full-screen, like a video") for BACK: STOP still ends the music.
 - It is drawn by a step of its own, for every top page (`Rig::draw_foot`), never with the shared top bar, which
   an album's page does not wear and a scrolled library tucks away.
 - A kept track is the profile's that started it: when the account's gates come up (change profile, sign in, sign
-  out) the music stops when it is asked, not when the gate page lands (`music_bar::end_for_account`); any other way
-  onto the gates, erasing local data among them, stops it on the gate's frame (`music_bar::ends_on`), and the bar is
+  out, erasing local data) the music stops when it is asked, not when the gate page lands
+  (`music_bar::end_for_account`); any other way onto the gates stops it on the gate's frame (`music_bar::ends_on`), and the bar is
   never drawn over sign-in, the profile picker or first-run (`music_bar::shows_over`).
 - Not done: the page under the bar keeps its own focus ring while the bar has focus; the bar has no
   accessibility id, so the harness cannot press it; it is drawn flat, not glass, and is not checked
