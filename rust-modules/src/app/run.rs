@@ -3706,7 +3706,12 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         }
         // The mini-player bar (`app::music_bar::settle`): lets go of a track the player page owns again or that ended,
         // takes what it draws, and owes a frame when that changed (its progress moves once a second); a DOWN no page
-        // could take at its foot gives it focus.
+        // could take at its foot gives it focus. A track kept when the account's gates come up was the outgoing
+        // profile's, and stops first (`music_bar::ends_on`).
+        if super::music_bar::ends_on(&app.bridge.music_bar, &app.player.session, &app.route()) {
+            super::music_bar::end_for_account(&mut app.player, &mut app.adapters.player, &mut app.repause_at,
+                &mut app.pages, &mut app.runtime.bridge(&mut app.bridge));
+        }
         {
             let player_mounted = super::bridge::player(&app.pages).is_some();
             let surface_up = app.pages.surface_up();
@@ -9483,6 +9488,7 @@ pub(in crate::app) mod lifecycle_regression_tests {
     mod watch_party_player_rig {
         include!("watch_party_player_rig_tests.rs");
     }
+    include!("music_bar_account_tests.rs");
 
     // ---- track memory: what the viewer picked on one episode is what the next episode plays -----
 

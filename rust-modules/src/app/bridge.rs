@@ -3724,9 +3724,9 @@ impl Rig<AppHost> for CommandRig<'_, '_, '_> {
 }
 
 impl Rig<AppHost> for Bridge<'_> {
-    /// The mini-player bar, over every page but the player's own (`app::music_bar`).
+    /// The mini-player bar, over every page but the player's own and the account's gates (`music_bar::shows_over`).
     fn draw_foot(&mut self, arg: &AppArg) {
-        if !matches!(arg, AppArg::Player) {
+        if super::music_bar::shows_over(arg) {
             super::music_bar::draw(&self.retained.music_bar, plx_ui::Painter::root());
         }
     }

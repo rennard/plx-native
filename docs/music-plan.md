@@ -515,6 +515,9 @@ plays full-screen, like a video") for BACK: STOP still ends the music.
   (`Dispatcher::take_edge_down`): then OK opens the player, LEFT and RIGHT step, UP or BACK hand focus back.
 - It is drawn by a step of its own, for every top page (`Rig::draw_foot`), never with the shared top bar, which
   an album's page does not wear and a scrolled library tucks away.
+- A kept track is the profile's that started it: when the account's gates come up (change profile, sign in, sign
+  out, erasing local data) the music stops and the bar goes (`music_bar::ends_on`), and the bar is never drawn over
+  sign-in, the profile picker or first-run (`music_bar::shows_over`).
 - Not done: the page under the bar keeps its own focus ring while the bar has focus; the bar has no
   accessibility id, so the harness cannot press it; it is drawn flat, not glass, and is not checked
   against the glass band rules. Whether the set keeps the audio playing while the app draws other pages

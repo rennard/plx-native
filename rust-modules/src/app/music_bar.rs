@@ -5,8 +5,12 @@
 //! - It is set when BACK on a music player asks to minimise ([`minimise`], `PlayerReq::Minimise`) and the track can
 //!   be kept ([`can_keep`]: playing, paused or on its way, nothing failed). Otherwise BACK leaves as Exit does.
 //! - It ends when the player page is shown again ([`open_player`]), when STOP is pressed, when what follows the
-//!   last track is nothing ([`finish`]), and on the frame the session is no longer a music track (a Play of anything
-//!   else stops it: `content::clear_engine_for_play` stops an engine no page holds) ([`settle`]).
+//!   last track is nothing ([`finish`]), on the frame the session is no longer a music track (a Play of anything
+//!   else stops it: `content::clear_engine_for_play` stops an engine no page holds) ([`settle`]), and when the
+//!   account's own pages come up: a change of profile, a sign-in or a sign-out stops the music ([`ends_on`]).
+//!
+//! **Where it shows** ([`shows_over`]): over every page but the player's own and the account's gates (sign-in, the
+//! profile picker, first-run), which belong to no profile's music.
 //!
 //! **While it holds**, the engine is owned as the player page owns it: the end of a track starts what follows under
 //! the bar ([`finish`], from the loop's end-of-stream arm), a step starts nothing on screen (`playback::enter_player`
@@ -21,6 +25,7 @@
 //! Removing the bar is removing this module and its calls: `PlayerReq::Minimise` then performs Exit, and the queue
 //! (`route::queue_add`) is untouched.
 
+use plx_screens::registry::AppArg;
 use plx_ui::consts::Key;
 
 /// The bar's state: whether a kept track plays under it, whether it has focus, and what it draws.
@@ -54,6 +59,42 @@ impl MusicBar {
     pub(crate) fn focused(&self) -> bool { self.focused && self.kept }
     fn keep(&mut self) { self.kept = true; self.focused = false; }
     fn release(&mut self) { self.kept = false; self.focused = false; }
+    /// Keep the session's track, as [`minimise`] does, for a case that sets the session up by hand.
+    #[cfg(test)]
+    pub(crate) fn keep_for_test(&mut self) { self.keep(); }
+    /// Whether the bar draws this frame (what [`settle`] took).
+    #[cfg(test)]
+    pub(crate) fn shows_for_test(&self) -> bool { self.shown.is_some() }
+}
+
+/// **Does the bar show over a page of `route`?** Not over the player's own page, and not over the account's gates
+/// (sign-in, the profile picker, first-run): those are no profile's pages, so they carry no profile's music.
+pub(crate) fn shows_over(route: &AppArg) -> bool {
+    !matches!(route, AppArg::Player) && !is_account_gate(route)
+}
+
+/// The account's own pages: sign-in, the profile picker and first-run.
+fn is_account_gate(route: &AppArg) -> bool {
+    matches!(route, AppArg::Login | AppArg::Profiles | AppArg::Onboard)
+}
+
+/// **Does the kept track end now?** When the app is on one of the account's gates with a track kept: the track was
+/// the outgoing profile's (change profile, sign in, sign out and erasing local data all go there). One rule at the
+/// gate, rather than one call per way out, so a way out added later ends the music too.
+pub(crate) fn ends_on(bar: &MusicBar, ps: &plx_media::route::PlaybackSession, route: &AppArg) -> bool {
+    bar.holds(ps) && is_account_gate(route)
+}
+
+/// **The account changed under a kept track** ([`ends_on`]): the music stops and the bar goes.
+pub(crate) fn end_for_account(
+    player: &mut plx_media::player::machine::Player,
+    pa: &mut plx_media::player::adapter::PlayerAdapter,
+    repause_at: &mut i64,
+    pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    bridge: &mut super::bridge::Bridge,
+) {
+    plx_base::eventlog::log("music: the account changed under the bar");
+    stop(player, pa, repause_at, pages, bridge);
 }
 
 /// **Can the playing track be kept when its page is left?** A music track that is playing, paused or on its way;
@@ -171,7 +212,7 @@ fn shown(bar: &MusicBar, ps: &plx_media::route::PlaybackSession, pa: &plx_media:
     })
 }
 
-/// **Draw the bar** (the chrome pass, over every page but the player), from what [`settle`] took this frame.
+/// **Draw the bar** (the page foot, over the pages [`shows_over`] names), from what [`settle`] took this frame.
 pub(crate) fn draw(bar: &MusicBar, p: plx_ui::Painter) {
     let Some(shown) = &bar.shown else { return };
     plx_appkit::mini_player::draw(p, &plx_appkit::mini_player::MiniPlayer {
@@ -274,6 +315,20 @@ mod tests {
         settle(&mut bar, &ps, &pa, true, false);
         assert!(!bar.kept && !bar.focused(), "the player page is back");
         assert!(!take_focus(&mut bar, &ps), "no focus for a bar that does not show");
+    }
+
+    /// **The bar is no profile's on the account's gates**: it shows over a profile's pages, never over the player's
+    /// own, sign-in, the profile picker or first-run.
+    #[test]
+    fn the_bar_shows_over_a_profiles_pages_and_not_over_the_gates() {
+        for (name, page) in [("Home", AppArg::Home), ("Library", AppArg::Library), ("Search", AppArg::Search),
+            ("Watchlist", AppArg::Watchlist)] {
+            assert!(shows_over(&page), "{name}");
+        }
+        for (name, page) in [("Player", AppArg::Player), ("Login", AppArg::Login), ("Profiles", AppArg::Profiles),
+            ("Onboard", AppArg::Onboard)] {
+            assert!(!shows_over(&page), "{name}");
+        }
     }
 
     /// Nothing is kept that is not a music track playing: an idle session cannot be minimised.
